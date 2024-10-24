@@ -83,26 +83,32 @@ def _app_intents_metadata_bundle_partial_impl(
         bundle_id,
         mac_exec_group,
         cc_toolchains,
-        deps,
+        app_intents,
         flexible_matching,
         label,
         nl_training_tool,
         platform_prerequisites,
         json_tool):
     """Implementation of the AppIntents metadata bundle partial."""
-    if not deps:
-        # No `app_intents` were set by the rule calling this partial.
-        return struct()
 
     # Mirroring Xcode 15+ behavior, the metadata tool only looks at the first split for a given arch
     # rather than every possible set of source files and inputs. Oddly, this only applies to the
     # swift source files and the swiftconstvalues files; the triples and other files do cover all
     # available archs.
     first_cc_toolchain_key = cc_toolchains.keys()[0]
+    app_intents_infos = [
+        target[AppIntentsInfo]
+        for split_attr in app_intents
+        for target in split_attr.get(first_cc_toolchain_key, [])
+        if AppIntentsInfo in target
+    ]
+    if not app_intents_infos:
+        return struct()
+
     metadata_bundle_inputs = [
         bundle_input
-        for dep in deps[first_cc_toolchain_key]
-        for bundle_input in dep[AppIntentsInfo].metadata_bundle_inputs.to_list()
+        for info in app_intents_infos
+        for bundle_input in info.metadata_bundle_inputs.to_list()
     ]
 
     metadata_bundle = generate_app_intents_metadata_bundle(
@@ -165,7 +171,7 @@ def app_intents_metadata_bundle_partial(
         bundle_id = None,
         mac_exec_group,
         cc_toolchains,
-        deps,
+        app_intents,
         flexible_matching = False,
         label,
         nl_training_tool = None,
@@ -184,7 +190,7 @@ def app_intents_metadata_bundle_partial(
         mac_exec_group: The execution group for Mac tools.
         cc_toolchains: Dictionary of CcToolchainInfo and ApplePlatformInfo providers under a split
             transition to relay target platform information.
-        deps: Dictionary of targets under a split transition implementing the AppIntents protocol.
+        app_intents: List of split label-list attributes to search for AppIntentsInfo providers.
         flexible_matching: Whether to generate the App Shortcuts Flexible Matching assets.
         label: Label of the target being built.
         nl_training_tool: A `files_to_run` for the App Intents NL training tool. Required when
@@ -201,7 +207,7 @@ def app_intents_metadata_bundle_partial(
         actions = actions,
         bundle_id = bundle_id,
         cc_toolchains = cc_toolchains,
-        deps = deps,
+        app_intents = app_intents,
         flexible_matching = flexible_matching,
         label = label,
         mac_exec_group = mac_exec_group,

@@ -265,7 +265,7 @@ def _macos_application_impl(ctx):
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            app_intents = [ctx.split_attr.app_intents, ctx.split_attr.deps],
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
@@ -864,7 +864,7 @@ def _macos_extension_impl(ctx):
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            app_intents = [ctx.split_attr.app_intents],
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,

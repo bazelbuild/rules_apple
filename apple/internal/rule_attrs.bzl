@@ -108,7 +108,7 @@ def _app_intents_attrs(*, deps_cfg, supports_flexible_matching = False):
             "app_intents_flexible_matching": attr.bool(
                 default = True,
                 doc = """
-If `True` and `app_intents` is set, generates the assets for App Shortcuts Flexible Matching, which
+If `True` and the bundle has App Intents, generates the assets for App Shortcuts Flexible Matching, which
 lets Siri and Spotlight run an App Shortcut when the user says a phrase similar to one declared in
 the `AppShortcutsProvider`. If `False`, only the declared phrases match. This mirrors Xcode's
 `APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING` build setting. It has no effect with Xcode 14 or earlier.
