@@ -49,7 +49,7 @@ load(
 )
 load(
     "//apple/internal/aspects:app_intents_aspect.bzl",
-    "app_intents_aspect",
+    "legacy_app_intents_aspect",
 )
 load(
     "//apple/internal/aspects:framework_provider_aspect.bzl",
@@ -94,7 +94,7 @@ def _app_intents_attrs(*, deps_cfg, supports_flexible_matching = False):
         "app_intents": attr.label_list(
             doc = "List of dependencies implementing the AppIntents protocol.",
             cfg = deps_cfg,
-            aspects = [app_intents_aspect],
+            aspects = [legacy_app_intents_aspect],
             providers = [SwiftInfo],
         ),
         "_json_tool": attr.label(

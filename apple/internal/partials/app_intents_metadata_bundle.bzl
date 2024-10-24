@@ -99,27 +99,28 @@ def _app_intents_metadata_bundle_partial_impl(
     # swift source files and the swiftconstvalues files; the triples and other files do cover all
     # available archs.
     first_cc_toolchain_key = cc_toolchains.keys()[0]
+    metadata_bundle_inputs = [
+        bundle_input
+        for dep in deps[first_cc_toolchain_key]
+        for bundle_input in dep[AppIntentsInfo].metadata_bundle_inputs.to_list()
+    ]
 
     metadata_bundle = generate_app_intents_metadata_bundle(
         actions = actions,
         apple_fragment = platform_prerequisites.apple_fragment,
         constvalues_files = [
             swiftconstvalues_file
-            for dep in deps[first_cc_toolchain_key]
-            for swiftconstvalues_file in dep[AppIntentsInfo].swiftconstvalues_files
+            for bundle_input in metadata_bundle_inputs
+            for swiftconstvalues_file in bundle_input.swiftconstvalues_files
         ],
-        intents_module_names = [
-            intent_module_name
-            for dep in deps[first_cc_toolchain_key]
-            for intent_module_name in dep[AppIntentsInfo].intent_module_names
-        ],
+        intents_module_names = [bundle_input.module_name for bundle_input in metadata_bundle_inputs],
         label = label,
         mac_exec_group = mac_exec_group,
         platform_prerequisites = platform_prerequisites,
         source_files = [
             swift_source_file
-            for dep in deps[first_cc_toolchain_key]
-            for swift_source_file in dep[AppIntentsInfo].swift_source_files
+            for bundle_input in metadata_bundle_inputs
+            for swift_source_file in bundle_input.swift_source_files
         ],
         target_triples = [
             cc_toolchain[cc_common.CcToolchainInfo].target_gnu_system_name
