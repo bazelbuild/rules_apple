@@ -264,6 +264,7 @@ def _macos_application_impl(ctx):
     processor_partials = [
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
             app_intents = [ctx.split_attr.app_intents, ctx.split_attr.deps],
             label = label,
@@ -863,6 +864,7 @@ def _macos_extension_impl(ctx):
     processor_partials = [
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
             app_intents = [ctx.split_attr.app_intents],
             label = label,

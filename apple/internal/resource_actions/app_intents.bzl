@@ -45,6 +45,7 @@ def generate_app_intents_metadata_bundle(
         actions,
         mac_exec_group,
         apple_fragment,
+        bundle_id,
         constvalues_files,
         intents_module_names,
         label,
@@ -59,6 +60,7 @@ def generate_app_intents_metadata_bundle(
         actions: The actions provider from `ctx.actions`.
         mac_exec_group: The execution group for Mac tools.
         apple_fragment: An Apple fragment (ctx.fragments.apple).
+        bundle_id: The bundle ID of the target.
         constvalues_files: List of swiftconstvalues files generated from Swift source files
             implementing the AppIntents protocol.
         intents_module_names: List of Strings with the module names corresponding to the modules
@@ -128,6 +130,8 @@ an issue with the Apple BUILD rules with repro steps.
             xcode_version_string = str(xcode_version_config.xcode_version()),
         ))
     args.add("--xcode-version", xcode_version_split[3])
+    if xcode_version_config.xcode_version() >= apple_common.dotted_version("16.1"):
+        args.add("--bundle-identifier", bundle_id)
 
     json_tool_path = json_tool.executable.path
 

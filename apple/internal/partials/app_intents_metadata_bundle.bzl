@@ -113,6 +113,7 @@ def _app_intents_metadata_bundle_partial_impl(
     metadata_bundle = generate_app_intents_metadata_bundle(
         actions = actions,
         apple_fragment = platform_prerequisites.apple_fragment,
+        bundle_id = bundle_id,
         constvalues_files = [
             swiftconstvalues_file
             for bundle_input in metadata_bundle_inputs
@@ -167,7 +168,7 @@ def _app_intents_metadata_bundle_partial_impl(
 def app_intents_metadata_bundle_partial(
         *,
         actions,
-        bundle_id = None,
+        bundle_id,
         mac_exec_group,
         cc_toolchains,
         app_intents,
@@ -185,7 +186,7 @@ def app_intents_metadata_bundle_partial(
 
     Args:
         actions: The actions provider from ctx.actions.
-        bundle_id: The bundle ID of the target. Required when `flexible_matching` is True.
+        bundle_id: The bundle ID of the target.
         mac_exec_group: The execution group for Mac tools.
         cc_toolchains: Dictionary of CcToolchainInfo and ApplePlatformInfo providers under a split
             transition to relay target platform information.
