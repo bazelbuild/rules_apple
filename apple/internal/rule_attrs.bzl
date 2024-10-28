@@ -80,6 +80,16 @@ def _common_exec_groups():
     """Returns a set of exec_groups"""
     return apple_toolchain_utils.use_apple_exec_group_toolchain()
 
+def _app_intents_tool_attrs():
+    """Returns the tools used to generate App Intents metadata."""
+    return {
+        "_json_tool": attr.label(
+            cfg = "exec",
+            default = "//tools/json_tool",
+            executable = True,
+        ),
+    }
+
 def _app_intents_attrs(*, deps_cfg, supports_flexible_matching = False):
     """Returns a dictionary with the attribute for Apple platform rules supporting AppIntents.
 
@@ -97,12 +107,8 @@ def _app_intents_attrs(*, deps_cfg, supports_flexible_matching = False):
             aspects = [legacy_app_intents_aspect],
             providers = [SwiftInfo],
         ),
-        "_json_tool": attr.label(
-            cfg = "exec",
-            default = "//tools/json_tool",
-            executable = True,
-        ),
     }
+    attrs.update(_app_intents_tool_attrs())
     if supports_flexible_matching:
         attrs.update({
             "app_intents_flexible_matching": attr.bool(
@@ -727,6 +733,7 @@ _default_infoplist = "//apple/internal/templates:default_application_infoplist"
 rule_attrs = struct(
     app_icon_attrs = _app_icon_attrs,
     app_intents_attrs = _app_intents_attrs,
+    app_intents_tool_attrs = _app_intents_tool_attrs,
     aspects = struct(test_host_aspects = _TEST_HOST_ASPECTS),
     binary_linking_attrs = _binary_linking_attrs,
     common_attrs = _common_attrs,

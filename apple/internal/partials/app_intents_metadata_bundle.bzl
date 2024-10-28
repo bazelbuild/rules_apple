@@ -157,6 +157,8 @@ def _app_intents_metadata_bundle_partial_impl(
         )
 
     return struct(
+        # TODO(b/365825041): Start relaying the providers here so that we can grab them from
+        # extensions and frameworks. Refer to the codesigning dossier partial for implementation.
         bundle_files = [(
             bundle_location,
             "Metadata.appintents",
