@@ -48,6 +48,7 @@ def generate_app_intents_metadata_bundle(
         bundle_id,
         constvalues_files,
         intents_module_names,
+        owned_metadata_bundles,
         label,
         platform_prerequisites,
         source_files,
@@ -63,6 +64,7 @@ def generate_app_intents_metadata_bundle(
         bundle_id: The bundle ID of the target.
         constvalues_files: List of swiftconstvalues files generated from Swift source files
             implementing the AppIntents protocol.
+        owned_metadata_bundles: Depset of metadata bundles provided by embedded targets.
         intents_module_names: List of Strings with the module names corresponding to the modules
             found which have intents compiled.
         label: Label for the current target (`ctx.label`).
@@ -133,6 +135,18 @@ an issue with the Apple BUILD rules with repro steps.
     if xcode_version_config.xcode_version() >= apple_common.dotted_version("16.1"):
         args.add("--bundle-identifier", bundle_id)
 
+    dependency_metadata_args = []
+    if owned_metadata_bundles and xcode_version_config.xcode_version() >= apple_common.dotted_version("16.0"):
+        bundle_files = [entry.bundle for entry in owned_metadata_bundles.to_list()]
+        transitive_inputs.append(depset(bundle_files))
+        dependency_metadata_args = [
+            "--metadata-file-list",
+            _file_list_args(actions = actions, files = [
+                bundle_file.path + "/extract.actionsdata"
+                for bundle_file in bundle_files
+            ]),
+        ]
+
     json_tool_path = json_tool.executable.path
 
     apple_support.run_shell(
@@ -140,6 +154,7 @@ an issue with the Apple BUILD rules with repro steps.
         apple_fragment = apple_fragment,
         arguments = [
             args,
+        ] + dependency_metadata_args + [
             "--source-file-list",
             _file_list_args(actions = actions, files = source_files),
             "--swift-const-vals-list",

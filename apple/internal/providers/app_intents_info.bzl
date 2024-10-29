@@ -42,3 +42,16 @@ providers that must be processed at the top level bundling rule through the
 """,
     },
 )
+
+AppIntentsBundleInfo = provider(
+    doc = "Private provider to propagate AppIntents metadata bundle files to dependencies.",
+    fields = {
+        "owned_metadata_bundles": """
+A depset of structs defined as the following:
+
+*   `bundle`: A File representing the metadata bundle file.
+
+*   `owner`: A String based on the label of the target that provided this metadata bundle.
+""",
+    },
+)

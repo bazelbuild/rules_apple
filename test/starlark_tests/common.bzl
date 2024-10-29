@@ -31,6 +31,7 @@ _skip_ci_tags = [
 # introduced.
 _min_os_ios = struct(
     app_intents_support = "16.0",
+    app_intents_package_support = "17.0",
     appclip_support = "14.0",
     arm_sim_support = "14.0",
     baseline = "12.0",

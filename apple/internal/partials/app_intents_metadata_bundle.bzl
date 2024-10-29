@@ -20,6 +20,7 @@ load("//apple/internal:outputs.bzl", "outputs")
 load("//apple/internal:processor.bzl", "processor")
 load(
     "//apple/internal/providers:app_intents_info.bzl",
+    "AppIntentsBundleInfo",
     "AppIntentsInfo",
 )
 load(
@@ -84,6 +85,8 @@ def _app_intents_metadata_bundle_partial_impl(
         mac_exec_group,
         cc_toolchains,
         app_intents,
+        embedded_bundles,
+        targets_to_avoid,
         flexible_matching,
         label,
         nl_training_tool,
@@ -102,13 +105,28 @@ def _app_intents_metadata_bundle_partial_impl(
         for target in split_attr.get(first_cc_toolchain_key, [])
         if AppIntentsInfo in target
     ]
+    embedded_metadata = depset(transitive = [
+        target[AppIntentsBundleInfo].owned_metadata_bundles
+        for target in embedded_bundles
+        if AppIntentsBundleInfo in target
+    ])
     if not app_intents_infos:
+        if embedded_metadata:
+            return struct(providers = [AppIntentsBundleInfo(owned_metadata_bundles = embedded_metadata)])
         return struct()
 
-    metadata_bundle_inputs = depset(transitive = [
-        info.metadata_bundle_inputs
-        for info in app_intents_infos
-    ]).to_list()
+    framework_metadata = depset(transitive = [
+        target[AppIntentsBundleInfo].owned_metadata_bundles
+        for target in targets_to_avoid
+        if AppIntentsBundleInfo in target
+    ])
+    framework_owners = {entry.owner: True for entry in framework_metadata.to_list()}
+    all_inputs = depset(transitive = [info.metadata_bundle_inputs for info in app_intents_infos])
+    metadata_bundle_inputs = [
+        bundle_input
+        for bundle_input in all_inputs.to_list()
+        if bundle_input.owner not in framework_owners
+    ]
 
     metadata_bundle = generate_app_intents_metadata_bundle(
         actions = actions,
@@ -119,6 +137,7 @@ def _app_intents_metadata_bundle_partial_impl(
             for bundle_input in metadata_bundle_inputs
             for swiftconstvalues_file in bundle_input.swiftconstvalues_files
         ],
+        owned_metadata_bundles = embedded_metadata,
         intents_module_names = [bundle_input.module_name for bundle_input in metadata_bundle_inputs],
         label = label,
         mac_exec_group = mac_exec_group,
@@ -157,8 +176,12 @@ def _app_intents_metadata_bundle_partial_impl(
         )
 
     return struct(
-        # TODO(b/365825041): Start relaying the providers here so that we can grab them from
-        # extensions and frameworks. Refer to the codesigning dossier partial for implementation.
+        providers = [AppIntentsBundleInfo(
+            owned_metadata_bundles = depset(
+                direct = [struct(bundle = metadata_bundle, owner = metadata_bundle_inputs[0].owner)],
+                transitive = [embedded_metadata],
+            ),
+        )],
         bundle_files = [(
             bundle_location,
             "Metadata.appintents",
@@ -174,6 +197,8 @@ def app_intents_metadata_bundle_partial(
         mac_exec_group,
         cc_toolchains,
         app_intents,
+        embedded_bundles,
+        targets_to_avoid = [],
         flexible_matching = False,
         label,
         nl_training_tool = None,
@@ -193,6 +218,8 @@ def app_intents_metadata_bundle_partial(
         cc_toolchains: Dictionary of CcToolchainInfo and ApplePlatformInfo providers under a split
             transition to relay target platform information.
         app_intents: List of split label-list attributes to search for AppIntentsInfo providers.
+        embedded_bundles: Targets whose App Intents metadata is available to this bundle.
+        targets_to_avoid: Frameworks that already own metadata for dependencies of this bundle.
         flexible_matching: Whether to generate the App Shortcuts Flexible Matching assets.
         label: Label of the target being built.
         nl_training_tool: A `files_to_run` for the App Intents NL training tool. Required when
@@ -210,6 +237,8 @@ def app_intents_metadata_bundle_partial(
         bundle_id = bundle_id,
         cc_toolchains = cc_toolchains,
         app_intents = app_intents,
+        embedded_bundles = embedded_bundles,
+        targets_to_avoid = targets_to_avoid,
         flexible_matching = flexible_matching,
         label = label,
         mac_exec_group = mac_exec_group,

@@ -1500,6 +1500,26 @@ swift_library(
     tags = common.fixture_tags,
 )
 
+swift_library(
+    name = "framework_defined_app_intent",
+    srcs = ["framework_defined_app_intent.swift"],
+    aspect_hints = ["//apple/hints:app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    module_name = "FrameworkDefinedHelloWorldIntents",
+    tags = common.fixture_tags,
+)
+
+swift_library(
+    name = "framework_app_intent_dependent_main",
+    srcs = ["framework_app_intent_dependent_main.swift"],
+    aspect_hints = ["//apple/hints:app_intents_hint"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    tags = common.fixture_tags,
+    deps = [
+        ":framework_defined_app_intent",
+    ],
+)
+
 objc_library(
     name = "objc_lib_referencing_app_intent",
     tags = common.fixture_tags,
