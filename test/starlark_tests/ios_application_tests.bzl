@@ -1223,7 +1223,17 @@ def ios_application_test_suite(name):
     analysis_failure_message_test(
         name = "{}_too_many_app_intents_failure_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_transitive_and_direct_app_intents",
-        expected_error = "App Intents must have only one module name for metadata generation to work correctly.",
+        expected_error = """
+Error: Expected only one swift_library defining App Intents exclusive to the given top level Apple target at {app}, but found 2 targets defining App Intents instead.
+
+App Intents bundles were defined by the following targets:
+- {direct_intent}
+- {hinted_intent}
+""".format(
+            app = Label("//test/starlark_tests/targets_under_test/ios:app_with_transitive_and_direct_app_intents"),
+            direct_intent = Label("//test/starlark_tests/resources:app_intent"),
+            hinted_intent = Label("//test/starlark_tests/resources:hinted_app_intent"),
+        ),
         tags = [name],
     )
 
@@ -1245,11 +1255,7 @@ def ios_application_test_suite(name):
     analysis_failure_message_test(
         name = "{}_with_two_app_intents_and_two_modules_fails".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_app_intent_and_widget_configuration_intent",
-        expected_error = (
-            "App Intents must have only one module name for metadata generation to work correctly."
-        ).format(
-            package = "//test/starlark_tests/targets_under_test/ios",
-        ),
+        expected_error = "but found 2 targets defining App Intents instead.",
         tags = [
             name,
         ],
@@ -1633,6 +1639,7 @@ Found "com.bazel.app.example" which does not match previously defined "com.altba
         tags = [name],
     )
 
+    # The app's metadata must reference the framework-defined intent.
     archive_contents_test(
         name = "{}_metadata_app_intents_packagedata_bundle_contents_has_framework_defined_intents_test".format(name),
         build_type = "simulator",
