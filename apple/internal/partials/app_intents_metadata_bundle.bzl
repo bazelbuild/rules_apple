@@ -29,6 +29,8 @@ load(
     "generate_app_intents_nl_training_assets",
 )
 
+_APP_INTENTS_HINT_TARGET = "@build_bazel_rules_apple//apple/hints:app_intents_hint"
+
 def _app_intents_nl_training_partial_impl(
         *,
         actions,
@@ -78,6 +80,63 @@ def _app_intents_nl_training_partial_impl(
         bundle_files = [(processor.location.resource, None, depset(direct = [assets]))],
     )
 
+def _find_exclusively_owned_metadata_bundle_input(*, app_intents_infos, label, targets_to_avoid):
+    """Find the metadata input owned by the host, excluding inputs owned by its frameworks."""
+    framework_metadata = depset(transitive = [
+        target[AppIntentsBundleInfo].owned_metadata_bundles
+        for target in targets_to_avoid
+        if AppIntentsBundleInfo in target
+    ])
+    framework_owners = {entry.owner: True for entry in framework_metadata.to_list()}
+    all_inputs = depset(transitive = [info.metadata_bundle_inputs for info in app_intents_infos])
+    metadata_bundle_inputs = [
+        bundle_input
+        for bundle_input in all_inputs.to_list()
+        if bundle_input.owner not in framework_owners
+    ]
+
+    if len(metadata_bundle_inputs) == 0:
+        fail("""
+Error: Expected one swift_library defining App Intents exclusive to the given top level Apple \
+target at {label}, but only found {number_of_inputs} targets defining App Intents owned by \
+frameworks.
+
+App Intents bundles were defined by the following framework-referenced targets:
+- {bundle_owners}
+
+Please ensure that a single "swift_library" target is marked as providing App Intents metadata \
+exclusively to the given top level Apple target via the "aspect_hints" attribute with \
+{app_intents_hint_target}.
+""".format(
+            app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
+            bundle_owners = "\n- ".join(framework_owners),
+            label = str(label),
+            number_of_inputs = len(framework_owners),
+        ))
+    elif len(metadata_bundle_inputs) != 1:
+        fail("""
+Error: Expected only one swift_library defining App Intents exclusive to the given top level Apple \
+target at {label}, but found {number_of_inputs} targets defining App Intents instead.
+
+App Intents bundles were defined by the following targets:
+- {bundle_owners}
+
+Please ensure that only a single "swift_library" target is marked as providing App Intents \
+metadata exclusively to the given top level Apple target via the "aspect_hints" attribute with \
+{app_intents_hint_target}.
+
+App Intents can also be shared via AppIntentsPackage APIs from a dynamic framework to apps, \
+extensions and other frameworks in Xcode 16+. Please refer to the Apple App Intents documentation \
+for more information: https://developer.apple.com/documentation/appintents/appintentspackage
+""".format(
+            app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
+            bundle_owners = "\n- ".join([x.owner for x in metadata_bundle_inputs]),
+            label = str(label),
+            number_of_inputs = len(metadata_bundle_inputs),
+        ))
+
+    return metadata_bundle_inputs[0]
+
 def _app_intents_metadata_bundle_partial_impl(
         *,
         actions,
@@ -115,60 +174,23 @@ def _app_intents_metadata_bundle_partial_impl(
             return struct(providers = [AppIntentsBundleInfo(owned_metadata_bundles = embedded_metadata)])
         return struct()
 
-    framework_metadata = depset(transitive = [
-        target[AppIntentsBundleInfo].owned_metadata_bundles
-        for target in targets_to_avoid
-        if AppIntentsBundleInfo in target
-    ])
-    framework_owners = {entry.owner: True for entry in framework_metadata.to_list()}
-    all_inputs = depset(transitive = [info.metadata_bundle_inputs for info in app_intents_infos])
-    metadata_bundle_inputs = [
-        bundle_input
-        for bundle_input in all_inputs.to_list()
-        if bundle_input.owner not in framework_owners
-    ]
-
-    if len(metadata_bundle_inputs) != 1:
-        fail("""
-Error: Expected only one swift_library defining App Intents exclusive to the given top level Apple \
-target at {label}, but found {number_of_inputs} targets defining App Intents instead.
-
-App Intents bundles were defined by the following targets:
-- {bundle_owners}
-
-Please ensure that only a single "swift_library" target is marked as providing App Intents \
-metadata exclusively to the given top level Apple target via the "aspect_hints" attribute with \
-{app_intents_hint_target}.
-
-App Intents can also be shared via AppIntentsPackage APIs from a dynamic framework to apps, \
-extensions and other frameworks in Xcode 16+. Please refer to the Apple App Intents documentation \
-for more information: https://developer.apple.com/documentation/appintents/appintentspackage
-""".format(
-            app_intents_hint_target = "@build_bazel_rules_apple//apple/hints:app_intents_hint",
-            bundle_owners = "\n- ".join([x.owner for x in metadata_bundle_inputs]),
-            label = str(label),
-            number_of_inputs = len(metadata_bundle_inputs),
-        ))
+    metadata_bundle_input = _find_exclusively_owned_metadata_bundle_input(
+        app_intents_infos = app_intents_infos,
+        label = label,
+        targets_to_avoid = targets_to_avoid,
+    )
 
     metadata_bundle = generate_app_intents_metadata_bundle(
         actions = actions,
         apple_fragment = platform_prerequisites.apple_fragment,
         bundle_id = bundle_id,
-        constvalues_files = [
-            swiftconstvalues_file
-            for bundle_input in metadata_bundle_inputs
-            for swiftconstvalues_file in bundle_input.swiftconstvalues_files
-        ],
+        constvalues_files = metadata_bundle_input.swiftconstvalues_files,
         owned_metadata_bundles = embedded_metadata,
-        intents_module_names = [bundle_input.module_name for bundle_input in metadata_bundle_inputs],
+        intents_module_names = [metadata_bundle_input.module_name],
         label = label,
         mac_exec_group = mac_exec_group,
         platform_prerequisites = platform_prerequisites,
-        source_files = [
-            swift_source_file
-            for bundle_input in metadata_bundle_inputs
-            for swift_source_file in bundle_input.swift_source_files
-        ],
+        source_files = metadata_bundle_input.swift_source_files,
         target_triples = [
             cc_toolchain[cc_common.CcToolchainInfo].target_gnu_system_name
             for cc_toolchain in cc_toolchains.values()
@@ -200,7 +222,7 @@ for more information: https://developer.apple.com/documentation/appintents/appin
     return struct(
         providers = [AppIntentsBundleInfo(
             owned_metadata_bundles = depset(
-                direct = [struct(bundle = metadata_bundle, owner = metadata_bundle_inputs[0].owner)],
+                direct = [struct(bundle = metadata_bundle, owner = metadata_bundle_input.owner)],
                 transitive = [embedded_metadata],
             ),
         )],
