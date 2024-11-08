@@ -868,7 +868,7 @@ def _macos_extension_impl(ctx):
             actions = actions,
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            app_intents = [ctx.split_attr.app_intents],
+            app_intents = [ctx.split_attr.app_intents, ctx.split_attr.deps],
             embedded_bundles = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
@@ -2655,6 +2655,7 @@ point (typically expressed through Swift's `@main` attribute).""",
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],
