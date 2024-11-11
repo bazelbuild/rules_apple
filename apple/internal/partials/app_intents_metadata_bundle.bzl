@@ -105,11 +105,10 @@ def _app_intents_metadata_bundle_partial_impl(
     if not app_intents_infos:
         return struct()
 
-    metadata_bundle_inputs = [
-        bundle_input
+    metadata_bundle_inputs = depset(transitive = [
+        info.metadata_bundle_inputs
         for info in app_intents_infos
-        for bundle_input in info.metadata_bundle_inputs.to_list()
-    ]
+    ]).to_list()
 
     metadata_bundle = generate_app_intents_metadata_bundle(
         actions = actions,

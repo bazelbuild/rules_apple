@@ -100,6 +100,7 @@ def _generate_metadata_bundle_inputs(*, ctx, module_name, target):
 
     return struct(
         module_name = module_name,
+        owner = str(target.label),
         swift_source_files = tuple([f for f in ctx.rule.files.srcs if f.extension == "swift"]),
         swiftconstvalues_files = swiftconstvalues_files,
     )

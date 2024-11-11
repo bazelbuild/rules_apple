@@ -34,6 +34,8 @@ providers that must be processed at the top level bundling rule through the
 
 *   `module_name`: a String representing the module name that these files belong to.
 
+*   `owner`: The label of the Swift library that provides these inputs, as a string.
+
 *   `swift_source_files`: A tuple of the Swift source files for this module.
 
 *   `swiftconstvalues_files`: A tuple of the swiftconstvalues files for this module.
