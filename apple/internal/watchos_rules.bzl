@@ -255,6 +255,18 @@ def _watchos_framework_impl(ctx):
     )
 
     processor_partials = [
+        partials.app_intents_metadata_bundle_partial(
+            actions = actions,
+            app_intents = [ctx.split_attr.deps],
+            bundle_id = bundle_id,
+            cc_toolchains = cc_toolchain_forwarder,
+            embedded_bundles = ctx.attr.frameworks,
+            label = label,
+            mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
+            platform_prerequisites = platform_prerequisites,
+            json_tool = ctx.attr._json_tool.files_to_run,
+            targets_to_avoid = ctx.attr.frameworks,
+        ),
         partials.apple_bundle_info_partial(
             actions = actions,
             bundle_extension = bundle_extension,
@@ -2109,9 +2121,11 @@ those `watchos_extension` rules.""",
     predeclared_outputs = {"archive": "%{name}.zip"},
     attrs = [
         apple_support.platform_constraint_attrs(),
+        rule_attrs.app_intents_tool_attrs(),
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
                 swift_dynamic_framework_aspect,
