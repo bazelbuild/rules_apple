@@ -32,6 +32,8 @@ A depset of structs with the following fields, which represent providers from ta
 providers that must be processed at the top level bundling rule through the
 `app_intents_metadata_bundle` partial:
 
+*   `direct_app_intents_modules`: A tuple of directly referenced App Intents module names.
+
 *   `module_name`: a String representing the module name that these files belong to.
 
 *   `owner`: The label of the Swift library that provides these inputs, as a string.
@@ -49,7 +51,11 @@ AppIntentsBundleInfo = provider(
         "owned_metadata_bundles": """
 A depset of structs defined as the following:
 
+*   `app_intents_package_typename`: The file containing the AppIntentsPackage type name, if available.
+
 *   `bundle`: A File representing the metadata bundle file.
+
+*   `module_name`: The Swift module that produced this bundle.
 
 *   `owner`: A String based on the label of the target that provided this metadata bundle.
 """,

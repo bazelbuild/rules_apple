@@ -81,11 +81,12 @@ metadata generation.
         ))
     return module_names[0]
 
-def _generate_metadata_bundle_inputs(*, ctx, module_name, target):
+def _generate_metadata_bundle_inputs(*, ctx, direct_app_intents_modules, module_name, target):
     """Helper to generate the metadata bundle inputs struct for the AppIntentsInfo provider.
 
     Args:
         ctx: The aspect context.
+        direct_app_intents_modules: Names of direct Swift dependencies that define App Intents.
         module_name: The module name of the target.
         target: The target to generate the metadata bundle inputs for.
 
@@ -99,6 +100,7 @@ def _generate_metadata_bundle_inputs(*, ctx, module_name, target):
         swiftconstvalues_files = tuple(target[OutputGroupInfo]["const_values"].to_list())
 
     return struct(
+        direct_app_intents_modules = tuple(direct_app_intents_modules),
         module_name = module_name,
         owner = str(target.label),
         swift_source_files = tuple([f for f in ctx.rule.files.srcs if f.extension == "swift"]),
@@ -116,13 +118,15 @@ def _legacy_app_intents_aspect_impl(target, ctx):
 
     return [
         AppIntentsInfo(
-            metadata_bundle_inputs = depset([
-                _generate_metadata_bundle_inputs(
+            metadata_bundle_inputs = depset(
+                [_generate_metadata_bundle_inputs(
                     ctx = ctx,
+                    direct_app_intents_modules = (),
                     module_name = module_name,
                     target = target,
-                ),
-            ]),
+                )],
+                order = "postorder",
+            ),
         ),
     ]
 
@@ -144,20 +148,30 @@ def _has_app_intents_hint(aspect_hints):
 def _app_intents_aspect_impl(target, ctx):
     """Implementation of the App Intents aspect for transitive App Intents processing."""
 
+    is_hinted = ctx.rule.kind == "swift_library" and _has_app_intents_hint(ctx.rule.attr.aspect_hints)
+    direct_app_intents_modules = []
     transitive_metadata_bundle_inputs = []
 
     for attr in _APP_INTENTS_ATTR_ASPECTS:
-        for found_attr in getattr(ctx.rule.attr, attr, []):
-            if AppIntentsInfo in found_attr:
-                transitive_metadata_bundle_inputs.append(
-                    found_attr[AppIntentsInfo].metadata_bundle_inputs,
-                )
+        for dep in getattr(ctx.rule.attr, attr, []):
+            if AppIntentsInfo not in dep:
+                continue
+            dep_inputs = dep[AppIntentsInfo].metadata_bundle_inputs
+            transitive_metadata_bundle_inputs.append(dep_inputs)
+            if is_hinted and SwiftInfo in dep:
+                direct_modules = {m.name: True for m in dep[SwiftInfo].direct_modules if m.swift}
+                direct_app_intents_modules.extend([
+                    entry.module_name
+                    for entry in dep_inputs.to_list()
+                    if entry.module_name in direct_modules
+                ])
 
-    if ctx.rule.kind == "swift_library" and _has_app_intents_hint(ctx.rule.attr.aspect_hints):
+    if is_hinted:
         _verify_app_intents_dependency(target = target)
         module_name = _find_valid_module_name(label = ctx.label, target = target)
         direct_metadata_bundle_input = _generate_metadata_bundle_inputs(
             ctx = ctx,
+            direct_app_intents_modules = collections.uniq(direct_app_intents_modules),
             module_name = module_name,
             target = target,
         )
@@ -165,6 +179,7 @@ def _app_intents_aspect_impl(target, ctx):
             metadata_bundle_inputs = depset(
                 [direct_metadata_bundle_input],
                 transitive = transitive_metadata_bundle_inputs,
+                order = "postorder",
             ),
         )]
 
@@ -172,6 +187,7 @@ def _app_intents_aspect_impl(target, ctx):
         return [AppIntentsInfo(
             metadata_bundle_inputs = depset(
                 transitive = transitive_metadata_bundle_inputs,
+                order = "postorder",
             ),
         )]
 

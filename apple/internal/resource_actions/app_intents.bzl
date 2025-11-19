@@ -47,11 +47,13 @@ def generate_app_intents_metadata_bundle(
         apple_fragment,
         bundle_id,
         constvalues_files,
-        intents_module_names,
-        owned_metadata_bundles,
+        embedded_metadata_bundles,
+        intents_module_name,
         label,
+        main_bundle_output,
         platform_prerequisites,
         source_files,
+        static_library_metadata_bundles,
         target_triples,
         xcode_version_config,
         json_tool):
@@ -64,26 +66,27 @@ def generate_app_intents_metadata_bundle(
         bundle_id: The bundle ID of the target.
         constvalues_files: List of swiftconstvalues files generated from Swift source files
             implementing the AppIntents protocol.
-        owned_metadata_bundles: Depset of metadata bundles provided by embedded targets.
-        intents_module_names: List of Strings with the module names corresponding to the modules
-            found which have intents compiled.
+        embedded_metadata_bundles: Depset of metadata bundles provided by embedded targets.
+        intents_module_name: Name of the Swift module whose intents are being processed.
         label: Label for the current target (`ctx.label`).
+        main_bundle_output: Whether the resulting bundle is packaged in the top-level target.
         platform_prerequisites: Struct containing information on the platform being targeted.
         source_files: List of Swift source files implementing the AppIntents protocol.
+        static_library_metadata_bundles: Intermediate metadata outputs from static Swift modules.
         target_triples: List of Apple target triples from `CcToolchainInfo` providers.
         xcode_version_config: The `apple_common.XcodeVersionConfig` provider from the current ctx.
         json_tool: A `files_to_run` wrapping Python's `json.tool` module
             (https://docs.python.org/3.5/library/json.html#module-json.tool) for deterministic
             JSON handling.
     Returns:
-        File referencing the Metadata.appintents bundle.
+        A struct with the metadata bundle, its module name and an optional AppIntentsPackage type-name file.
     """
 
     output = intermediates.directory(
         actions = actions,
         target_name = label.name,
         output_discriminator = None,
-        dir_name = "Metadata.appintents",
+        dir_name = "Metadata.appintents" if main_bundle_output else "static/{}.appintents/Metadata.appintents".format(intents_module_name),
     )
 
     args = actions.args()
@@ -95,21 +98,7 @@ def generate_app_intents_metadata_bundle(
     # required by the appintentsmetadataprocessor.
     args.add("--binary-file", "/bazel_rules_apple/fakepath")
 
-    if len(intents_module_names) > 1:
-        fail("""
-Found the following module names in the top level target {label} for app_intents: {intents_module_names}
-
-App Intents must have only one module name for metadata generation to work correctly.
-""".format(
-            intents_module_names = ", ".join(intents_module_names),
-            label = str(label),
-        ))
-    elif len(intents_module_names) == 0:
-        fail("""
-Could not find a module name for app_intents. One is required for App Intents metadata generation.
-""")
-
-    args.add("--module-name", intents_module_names[0])
+    args.add("--module-name", intents_module_name)
     args.add("--output", output.dirname)
     transitive_inputs = [depset(source_files)]
     args.add("--sdk-root", apple_support.path_placeholders.sdkroot())
@@ -135,17 +124,23 @@ an issue with the Apple BUILD rules with repro steps.
     if xcode_version_config.xcode_version() >= apple_common.dotted_version("16.1"):
         args.add("--bundle-identifier", bundle_id)
 
+    metadata_file_lists = []
+    if embedded_metadata_bundles and xcode_version_config.xcode_version() >= apple_common.dotted_version("16.0"):
+        metadata_file_lists.append(("--metadata-file-list", embedded_metadata_bundles.to_list()))
+    if static_library_metadata_bundles:
+        metadata_file_lists.append(("--static-metadata-file-list", static_library_metadata_bundles))
+
     dependency_metadata_args = []
-    if owned_metadata_bundles and xcode_version_config.xcode_version() >= apple_common.dotted_version("16.0"):
-        bundle_files = [entry.bundle for entry in owned_metadata_bundles.to_list()]
+    for flag, bundles in metadata_file_lists:
+        bundle_files = [entry.bundle for entry in bundles]
         transitive_inputs.append(depset(bundle_files))
-        dependency_metadata_args = [
-            "--metadata-file-list",
+        dependency_metadata_args.extend([
+            flag,
             _file_list_args(actions = actions, files = [
                 bundle_file.path + "/extract.actionsdata"
                 for bundle_file in bundle_files
             ]),
-        ]
+        ])
 
     json_tool_path = json_tool.executable.path
 
@@ -217,7 +212,11 @@ fi
         xcode_config = xcode_version_config,
     )
 
-    return output
+    return struct(
+        app_intents_package_typename = None,
+        bundle = output,
+        module_name = intents_module_name,
+    )
 
 def generate_app_intents_nl_training_assets(
         *,
