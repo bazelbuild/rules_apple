@@ -55,6 +55,8 @@ A depset of structs defined as the following:
 
 *   `bundle`: A File representing the metadata bundle file.
 
+*   `should_include_in_bundle`: True if the metadata is packaged in the owning Apple bundle.
+
 *   `module_name`: The Swift module that produced this bundle.
 
 *   `owner`: A String based on the label of the target that provided this metadata bundle.

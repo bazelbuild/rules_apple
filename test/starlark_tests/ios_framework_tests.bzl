@@ -15,6 +15,10 @@
 """ios_framework Starlark tests."""
 
 load(
+    "//apple/build_settings:build_settings.bzl",
+    "build_settings_labels",
+)
+load(
     "//test/starlark_tests/rules:analysis_failure_message_test.bzl",
     "analysis_failure_message_test",
 )
@@ -706,6 +710,21 @@ Please remove one of the two from your rule definition.
         name = "{}_with_app_intents_contains_app_intents_metadata_bundle_test".format(name),
         build_type = "simulator",
         target_under_test = "//test/starlark_tests/targets_under_test/ios:framework_with_app_intents",
+        contains = [
+            "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+            "$BUNDLE_ROOT/Metadata.appintents/version.json",
+        ],
+        tags = [name],
+    )
+
+    # Test framework with multi-module App Intents generates and bundles Metadata.appintents bundle.
+    archive_contents_test(
+        name = "{}_with_multi_module_app_intents_contains_app_intents_metadata_bundle_test".format(name),
+        build_settings = {
+            build_settings_labels.enable_wip_features: "True",
+        },
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:framework_with_multi_module_app_intents",
         contains = [
             "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
             "$BUNDLE_ROOT/Metadata.appintents/version.json",

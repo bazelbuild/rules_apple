@@ -149,3 +149,5 @@ watchos_framework(
         "//test/starlark_tests/resources:objc_shared_lib",
     ],
 )
+
+# TODO: b/449684440 - Add targets for App Intents, mirroring iOS targets.

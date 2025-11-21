@@ -25,5 +25,3 @@ struct FrameworkDefinedHelloWorldIntent: AppIntent {
     return .result(value: "Hello world")
   }
 }
-
-public struct FrameworkDefinedHelloWorldIntents: AppIntentsPackage {}

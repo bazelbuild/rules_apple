@@ -80,14 +80,8 @@ def _app_intents_nl_training_partial_impl(
         bundle_files = [(processor.location.resource, None, depset(direct = [assets]))],
     )
 
-def _find_exclusively_owned_metadata_bundle_inputs(*, app_intents_infos, enable_wip_features, label, targets_to_avoid):
+def _find_exclusively_owned_metadata_bundle_inputs(*, app_intents_infos, enable_wip_features, framework_owners, label):
     """Find the host's metadata inputs in dependency order, excluding framework-owned inputs."""
-    framework_metadata = depset(transitive = [
-        target[AppIntentsBundleInfo].owned_metadata_bundles
-        for target in targets_to_avoid
-        if AppIntentsBundleInfo in target
-    ])
-    framework_owners = {entry.owner: True for entry in framework_metadata.to_list()}
     all_inputs = depset(
         transitive = [info.metadata_bundle_inputs for info in app_intents_infos],
         order = "postorder",
@@ -156,7 +150,7 @@ def _app_intents_metadata_bundle_partial_impl(
         cc_toolchains,
         app_intents,
         embedded_bundles,
-        targets_to_avoid,
+        frameworks,
         flexible_matching,
         label,
         nl_training_tool,
@@ -192,46 +186,48 @@ def _app_intents_metadata_bundle_partial_impl(
         app_intents_infos = app_intents_infos,
         enable_wip_features = platform_prerequisites.build_settings.enable_wip_features,
         label = label,
-        targets_to_avoid = targets_to_avoid,
+        framework_owners = {
+            entry.owner: True
+            for framework in frameworks
+            if AppIntentsBundleInfo in framework
+            for entry in framework[AppIntentsBundleInfo].owned_metadata_bundles.to_list()
+        },
     )
-    common_args = dict(
-        actions = actions,
-        apple_fragment = platform_prerequisites.apple_fragment,
-        bundle_id = bundle_id,
-        embedded_metadata_bundles = embedded_metadata,
-        label = label,
-        mac_exec_group = mac_exec_group,
-        platform_prerequisites = platform_prerequisites,
-        target_triples = [
-            cc_toolchain[cc_common.CcToolchainInfo].target_gnu_system_name
-            for cc_toolchain in cc_toolchains.values()
-        ],
-        xcode_version_config = platform_prerequisites.xcode_version_config,
-        json_tool = json_tool,
-    )
-
-    # Only the main module's metadata is packaged. Its action reads the intermediate
-    # bundles produced for the static modules.
-    static_library_metadata_bundles = [
-        generate_app_intents_metadata_bundle(
-            constvalues_files = entry.swiftconstvalues_files,
-            intents_module_name = entry.module_name,
-            main_bundle_output = False,
-            source_files = entry.swift_source_files,
-            static_library_metadata_bundles = [],
-            **common_args
-        )
-        for entry in metadata_bundle_inputs[:-1]
+    target_triples = [
+        cc_toolchain[cc_common.CcToolchainInfo].target_gnu_system_name
+        for cc_toolchain in cc_toolchains.values()
     ]
-    main_input = metadata_bundle_inputs[-1]
-    metadata_bundle_output = generate_app_intents_metadata_bundle(
-        constvalues_files = main_input.swiftconstvalues_files,
-        intents_module_name = main_input.module_name,
-        main_bundle_output = True,
-        source_files = main_input.swift_source_files,
-        static_library_metadata_bundles = static_library_metadata_bundles,
-        **common_args
-    )
+
+    # Dependencies precede their consumers. Each module reads its direct static
+    # dependencies; only the final module's bundle is packaged.
+    metadata_outputs = []
+    outputs_by_module = {}
+    for index, entry in enumerate(metadata_bundle_inputs):
+        output = generate_app_intents_metadata_bundle(
+            actions = actions,
+            apple_fragment = platform_prerequisites.apple_fragment,
+            bundle_id = bundle_id,
+            constvalues_files = entry.swiftconstvalues_files,
+            direct_app_intents_modules = [
+                outputs_by_module[name]
+                for name in entry.direct_app_intents_modules
+                if name in outputs_by_module
+            ],
+            embedded_metadata_bundles = embedded_metadata,
+            intents_module_name = entry.module_name,
+            label = label,
+            mac_exec_group = mac_exec_group,
+            main_bundle_output = index == len(metadata_bundle_inputs) - 1,
+            owner = entry.owner,
+            platform_prerequisites = platform_prerequisites,
+            source_files = entry.swift_source_files,
+            target_triples = target_triples,
+            xcode_version_config = platform_prerequisites.xcode_version_config,
+            json_tool = json_tool,
+        )
+        metadata_outputs.append(output)
+        outputs_by_module[entry.module_name] = output
+    metadata_bundle_output = metadata_outputs[-1]
 
     bundle_location = processor.location.bundle
     if str(platform_prerequisites.platform_type) == "macos":
@@ -256,12 +252,7 @@ def _app_intents_metadata_bundle_partial_impl(
     return struct(
         providers = [AppIntentsBundleInfo(
             owned_metadata_bundles = depset(
-                direct = [struct(
-                    app_intents_package_typename = metadata_bundle_output.app_intents_package_typename,
-                    bundle = metadata_bundle_output.bundle,
-                    module_name = metadata_bundle_output.module_name,
-                    owner = main_input.owner,
-                )],
+                direct = metadata_outputs,
                 transitive = [embedded_metadata],
                 order = "topological",
             ),
@@ -282,7 +273,7 @@ def app_intents_metadata_bundle_partial(
         cc_toolchains,
         app_intents,
         embedded_bundles,
-        targets_to_avoid = [],
+        frameworks = [],
         flexible_matching = False,
         label,
         nl_training_tool = None,
@@ -303,7 +294,7 @@ def app_intents_metadata_bundle_partial(
             transition to relay target platform information.
         app_intents: List of split label-list attributes to search for AppIntentsInfo providers.
         embedded_bundles: Targets whose App Intents metadata is available to this bundle.
-        targets_to_avoid: Frameworks that already own metadata for dependencies of this bundle.
+        frameworks: Frameworks that already own metadata for dependencies of this bundle.
         flexible_matching: Whether to generate the App Shortcuts Flexible Matching assets.
         label: Label of the target being built.
         nl_training_tool: A `files_to_run` for the App Intents NL training tool. Required when
@@ -322,7 +313,7 @@ def app_intents_metadata_bundle_partial(
         cc_toolchains = cc_toolchains,
         app_intents = app_intents,
         embedded_bundles = embedded_bundles,
-        targets_to_avoid = targets_to_avoid,
+        frameworks = frameworks,
         flexible_matching = flexible_matching,
         label = label,
         mac_exec_group = mac_exec_group,

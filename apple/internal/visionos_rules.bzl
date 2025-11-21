@@ -254,11 +254,11 @@ Resolved Xcode is version {xcode_version}.
             cc_toolchains = cc_toolchain_forwarder,
             app_intents = [ctx.split_attr.app_intents],
             embedded_bundles = embeddable_targets,
+            frameworks = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
             json_tool = ctx.attr._json_tool.files_to_run,
-            targets_to_avoid = ctx.attr.frameworks,
         ),
         partials.apple_bundle_info_partial(
             actions = actions,

@@ -47,13 +47,14 @@ def generate_app_intents_metadata_bundle(
         apple_fragment,
         bundle_id,
         constvalues_files,
+        direct_app_intents_modules,
         embedded_metadata_bundles,
         intents_module_name,
         label,
         main_bundle_output,
+        owner,
         platform_prerequisites,
         source_files,
-        static_library_metadata_bundles,
         target_triples,
         xcode_version_config,
         json_tool):
@@ -66,20 +67,21 @@ def generate_app_intents_metadata_bundle(
         bundle_id: The bundle ID of the target.
         constvalues_files: List of swiftconstvalues files generated from Swift source files
             implementing the AppIntents protocol.
+        direct_app_intents_modules: Metadata outputs from direct static Swift module dependencies.
         embedded_metadata_bundles: Depset of metadata bundles provided by embedded targets.
         intents_module_name: Name of the Swift module whose intents are being processed.
         label: Label for the current target (`ctx.label`).
         main_bundle_output: Whether the resulting bundle is packaged in the top-level target.
+        owner: Label of the Swift target that defines this module, as a string.
         platform_prerequisites: Struct containing information on the platform being targeted.
         source_files: List of Swift source files implementing the AppIntents protocol.
-        static_library_metadata_bundles: Intermediate metadata outputs from static Swift modules.
         target_triples: List of Apple target triples from `CcToolchainInfo` providers.
         xcode_version_config: The `apple_common.XcodeVersionConfig` provider from the current ctx.
         json_tool: A `files_to_run` wrapping Python's `json.tool` module
             (https://docs.python.org/3.5/library/json.html#module-json.tool) for deterministic
             JSON handling.
     Returns:
-        A struct with the metadata bundle, its module name and an optional AppIntentsPackage type-name file.
+        A metadata entry for AppIntentsBundleInfo.owned_metadata_bundles.
     """
 
     output = intermediates.directory(
@@ -126,9 +128,11 @@ an issue with the Apple BUILD rules with repro steps.
 
     metadata_file_lists = []
     if embedded_metadata_bundles and xcode_version_config.xcode_version() >= apple_common.dotted_version("16.0"):
-        metadata_file_lists.append(("--metadata-file-list", embedded_metadata_bundles.to_list()))
-    if static_library_metadata_bundles:
-        metadata_file_lists.append(("--static-metadata-file-list", static_library_metadata_bundles))
+        packaged_bundles = [entry for entry in embedded_metadata_bundles.to_list() if entry.should_include_in_bundle]
+        if packaged_bundles:
+            metadata_file_lists.append(("--metadata-file-list", packaged_bundles))
+    if direct_app_intents_modules:
+        metadata_file_lists.append(("--static-metadata-file-list", direct_app_intents_modules))
 
     dependency_metadata_args = []
     for flag, bundles in metadata_file_lists:
@@ -216,6 +220,8 @@ fi
         app_intents_package_typename = None,
         bundle = output,
         module_name = intents_module_name,
+        owner = owner,
+        should_include_in_bundle = main_bundle_output,
     )
 
 def generate_app_intents_nl_training_assets(
