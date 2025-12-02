@@ -99,11 +99,20 @@ def _generate_metadata_bundle_inputs(*, ctx, direct_app_intents_modules, module_
     if xcode_version_config.xcode_version() >= apple_common.dotted_version("15.0"):
         swiftconstvalues_files = tuple(target[OutputGroupInfo]["const_values"].to_list())
 
+    srcs = getattr(ctx.rule.files, "srcs", [])
+    if not srcs:
+        srcs = [
+            src
+            for module in target[SwiftInfo].direct_modules
+            if module.swift and module.compilation_context
+            for src in module.compilation_context.direct_sources
+        ]
+
     return struct(
         direct_app_intents_modules = tuple(direct_app_intents_modules),
         module_name = module_name,
         owner = str(target.label),
-        swift_source_files = tuple([f for f in ctx.rule.files.srcs if f.extension == "swift"]),
+        swift_source_files = tuple([f for f in srcs if f.extension == "swift"]),
         swiftconstvalues_files = swiftconstvalues_files,
     )
 
@@ -148,7 +157,7 @@ def _has_app_intents_hint(aspect_hints):
 def _app_intents_aspect_impl(target, ctx):
     """Implementation of the App Intents aspect for transitive App Intents processing."""
 
-    is_hinted = ctx.rule.kind == "swift_library" and _has_app_intents_hint(ctx.rule.attr.aspect_hints)
+    is_hinted = SwiftInfo in target and _has_app_intents_hint(ctx.rule.attr.aspect_hints)
     direct_app_intents_modules = []
     transitive_metadata_bundle_inputs = []
 
@@ -197,5 +206,5 @@ app_intents_aspect = aspect(
     implementation = _app_intents_aspect_impl,
     attr_aspects = _APP_INTENTS_ATTR_ASPECTS,
     attrs = apple_support.action_required_attrs(),
-    doc = "Collects App Intents metadata dependencies from swift_library targets.",
+    doc = "Collects App Intents metadata dependencies from hinted targets that provide SwiftInfo.",
 )
