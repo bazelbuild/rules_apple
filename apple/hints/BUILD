@@ -19,6 +19,11 @@ app_intents_hint(
     name = "app_intents_hint",
 )
 
+app_intents_hint(
+    name = "shared_library_app_intents_hint",
+    static_metadata = True,
+)
+
 # Consumed by bazel tests.
 filegroup(
     name = "for_bazel_tests",

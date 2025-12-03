@@ -81,12 +81,13 @@ metadata generation.
         ))
     return module_names[0]
 
-def _generate_metadata_bundle_inputs(*, ctx, direct_app_intents_modules, module_name, target):
+def _generate_metadata_bundle_inputs(*, ctx, direct_app_intents_modules, is_static_metadata, module_name, target):
     """Helper to generate the metadata bundle inputs struct for the AppIntentsInfo provider.
 
     Args:
         ctx: The aspect context.
         direct_app_intents_modules: Names of direct Swift dependencies that define App Intents.
+        is_static_metadata: Whether the module provides shared library metadata.
         module_name: The module name of the target.
         target: The target to generate the metadata bundle inputs for.
 
@@ -110,6 +111,7 @@ def _generate_metadata_bundle_inputs(*, ctx, direct_app_intents_modules, module_
 
     return struct(
         direct_app_intents_modules = tuple(direct_app_intents_modules),
+        is_static_metadata = is_static_metadata,
         module_name = module_name,
         owner = str(target.label),
         swift_source_files = tuple([f for f in srcs if f.extension == "swift"]),
@@ -131,6 +133,7 @@ def _legacy_app_intents_aspect_impl(target, ctx):
                 [_generate_metadata_bundle_inputs(
                     ctx = ctx,
                     direct_app_intents_modules = (),
+                    is_static_metadata = False,
                     module_name = module_name,
                     target = target,
                 )],
@@ -147,17 +150,26 @@ legacy_app_intents_aspect = aspect(
 
 _APP_INTENTS_ATTR_ASPECTS = ["deps", "private_deps"]
 
-def _has_app_intents_hint(aspect_hints):
-    """Returns True if the target has an AppIntentsHintInfo provider."""
+def _app_intents_hint_info(aspect_hints):
+    """Returns the AppIntentsHintInfo if the target has an AppIntentsHintInfo provider."""
+    app_intents_hint_target = None
     for hint in aspect_hints:
         if AppIntentsHintInfo in hint:
-            return True
-    return False
+            if app_intents_hint_target:
+                fail(("Conflicting App Intents hint info from aspect hints " +
+                      "'{hint1}' and '{hint2}'. Only one is allowed.").format(
+                    hint1 = str(app_intents_hint_target.label),
+                    hint2 = str(hint.label),
+                ))
+            app_intents_hint_target = hint
+    return app_intents_hint_target[AppIntentsHintInfo] if app_intents_hint_target else None
 
 def _app_intents_aspect_impl(target, ctx):
     """Implementation of the App Intents aspect for transitive App Intents processing."""
 
-    is_hinted = SwiftInfo in target and _has_app_intents_hint(ctx.rule.attr.aspect_hints)
+    app_intents_hint_info = None
+    if SwiftInfo in target:
+        app_intents_hint_info = _app_intents_hint_info(ctx.rule.attr.aspect_hints)
     direct_app_intents_modules = []
     transitive_metadata_bundle_inputs = []
 
@@ -167,7 +179,7 @@ def _app_intents_aspect_impl(target, ctx):
                 continue
             dep_inputs = dep[AppIntentsInfo].metadata_bundle_inputs
             transitive_metadata_bundle_inputs.append(dep_inputs)
-            if is_hinted and SwiftInfo in dep:
+            if app_intents_hint_info and SwiftInfo in dep:
                 direct_modules = {m.name: True for m in dep[SwiftInfo].direct_modules if m.swift}
                 direct_app_intents_modules.extend([
                     entry.module_name
@@ -175,12 +187,13 @@ def _app_intents_aspect_impl(target, ctx):
                     if entry.module_name in direct_modules
                 ])
 
-    if is_hinted:
+    if app_intents_hint_info:
         _verify_app_intents_dependency(target = target)
         module_name = _find_valid_module_name(label = ctx.label, target = target)
         direct_metadata_bundle_input = _generate_metadata_bundle_inputs(
             ctx = ctx,
             direct_app_intents_modules = collections.uniq(direct_app_intents_modules),
+            is_static_metadata = app_intents_hint_info.static_metadata,
             module_name = module_name,
             target = target,
         )

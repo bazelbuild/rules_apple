@@ -81,7 +81,7 @@ def _app_intents_nl_training_partial_impl(
     )
 
 def _find_exclusively_owned_metadata_bundle_inputs(*, app_intents_infos, enable_wip_features, framework_owners, label):
-    """Find the host's metadata inputs in dependency order, excluding framework-owned inputs."""
+    """Returns shared inputs in dependency order, followed by the host's single main input."""
     all_inputs = depset(
         transitive = [info.metadata_bundle_inputs for info in app_intents_infos],
         order = "postorder",
@@ -91,16 +91,23 @@ def _find_exclusively_owned_metadata_bundle_inputs(*, app_intents_infos, enable_
         if entry.owner in framework_owners:
             continue
 
-        # A target reached through both app_intents and deps can also carry direct
-        # module dependencies from the hint. Keep that entry in dependency order.
+        # A target reached through both app_intents and deps can carry shared metadata or
+        # direct module dependencies from its hint. Keep that entry in dependency order.
         if entry.owner in inputs_by_owner:
-            if not entry.direct_app_intents_modules:
+            if not (entry.is_static_metadata or entry.direct_app_intents_modules):
                 continue
             inputs_by_owner.pop(entry.owner)
         inputs_by_owner[entry.owner] = entry
-    metadata_bundle_inputs = inputs_by_owner.values()
+    main_inputs = []
+    static_inputs = []
+    for entry in inputs_by_owner.values():
+        if entry.is_static_metadata:
+            if enable_wip_features:
+                static_inputs.append(entry)
+        else:
+            main_inputs.append(entry)
 
-    if len(metadata_bundle_inputs) == 0:
+    if not main_inputs:
         fail("""
 Error: Expected one swift_library defining App Intents exclusive to the given top level Apple \
 target at {label}, but only found {number_of_inputs} targets defining App Intents owned by \
@@ -118,7 +125,7 @@ exclusively to the given top level Apple target via the "aspect_hints" attribute
             label = str(label),
             number_of_inputs = len(framework_owners),
         ))
-    elif len(metadata_bundle_inputs) != 1 and not enable_wip_features:
+    if len(main_inputs) != 1:
         fail("""
 Error: Expected only one swift_library defining App Intents exclusive to the given top level Apple \
 target at {label}, but found {number_of_inputs} targets defining App Intents instead.
@@ -133,14 +140,17 @@ metadata exclusively to the given top level Apple target via the "aspect_hints" 
 App Intents can also be shared via AppIntentsPackage APIs from a dynamic framework to apps, \
 extensions and other frameworks in Xcode 16+. Please refer to the Apple App Intents documentation \
 for more information: https://developer.apple.com/documentation/appintents/appintentspackage
+
+For shared Swift libraries that define an AppIntentsPackage, use the
+"@build_bazel_rules_apple//apple/hints:shared_library_app_intents_hint" aspect hint.
 """.format(
             app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
-            bundle_owners = "\n- ".join([x.owner for x in metadata_bundle_inputs]),
+            bundle_owners = "\n- ".join([x.owner for x in main_inputs]),
             label = str(label),
-            number_of_inputs = len(metadata_bundle_inputs),
+            number_of_inputs = len(main_inputs),
         ))
 
-    return metadata_bundle_inputs
+    return static_inputs + main_inputs
 
 def _app_intents_metadata_bundle_partial_impl(
         *,
@@ -175,7 +185,7 @@ def _app_intents_metadata_bundle_partial_impl(
             for target in embedded_bundles
             if AppIntentsBundleInfo in target
         ],
-        order = "topological",
+        order = "postorder",
     )
     if not app_intents_infos:
         if embedded_metadata:
@@ -202,7 +212,7 @@ def _app_intents_metadata_bundle_partial_impl(
     # dependencies; only the final module's bundle is packaged.
     metadata_outputs = []
     outputs_by_module = {}
-    for index, entry in enumerate(metadata_bundle_inputs):
+    for entry in metadata_bundle_inputs:
         output = generate_app_intents_metadata_bundle(
             actions = actions,
             apple_fragment = platform_prerequisites.apple_fragment,
@@ -217,7 +227,7 @@ def _app_intents_metadata_bundle_partial_impl(
             intents_module_name = entry.module_name,
             label = label,
             mac_exec_group = mac_exec_group,
-            main_bundle_output = index == len(metadata_bundle_inputs) - 1,
+            main_bundle_output = not entry.is_static_metadata,
             owner = entry.owner,
             platform_prerequisites = platform_prerequisites,
             source_files = entry.swift_source_files,
@@ -254,7 +264,7 @@ def _app_intents_metadata_bundle_partial_impl(
             owned_metadata_bundles = depset(
                 direct = metadata_outputs,
                 transitive = [embedded_metadata],
-                order = "topological",
+                order = "postorder",
             ),
         )],
         bundle_files = [(
