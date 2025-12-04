@@ -30,6 +30,7 @@ load(
 )
 
 _APP_INTENTS_HINT_TARGET = "@build_bazel_rules_apple//apple/hints:app_intents_hint"
+_SHARED_LIBRARY_APP_INTENTS_HINT_TARGET = "@build_bazel_rules_apple//apple/hints:shared_library_app_intents_hint"
 
 def _app_intents_nl_training_partial_impl(
         *,
@@ -80,7 +81,7 @@ def _app_intents_nl_training_partial_impl(
         bundle_files = [(processor.location.resource, None, depset(direct = [assets]))],
     )
 
-def _find_exclusively_owned_metadata_bundle_inputs(*, app_intents_infos, enable_wip_features, framework_owners, label):
+def _find_exclusively_owned_metadata_bundle_inputs(*, app_intents_infos, framework_owners, label):
     """Returns shared inputs in dependency order, followed by the host's single main input."""
     all_inputs = depset(
         transitive = [info.metadata_bundle_inputs for info in app_intents_infos],
@@ -102,12 +103,11 @@ def _find_exclusively_owned_metadata_bundle_inputs(*, app_intents_infos, enable_
     static_inputs = []
     for entry in inputs_by_owner.values():
         if entry.is_static_metadata:
-            if enable_wip_features:
-                static_inputs.append(entry)
+            static_inputs.append(entry)
         else:
             main_inputs.append(entry)
 
-    if not main_inputs:
+    if not main_inputs and not static_inputs:
         fail("""
 Error: Expected one swift_library defining App Intents exclusive to the given top level Apple \
 target at {label}, but only found {number_of_inputs} targets defining App Intents owned by \
@@ -116,7 +116,7 @@ frameworks.
 App Intents bundles were defined by the following framework-referenced targets:
 - {bundle_owners}
 
-Please ensure that a single "swift_library" target is marked as providing App Intents metadata \
+Please ensure that one "swift_library" target is marked as providing App Intents metadata \
 exclusively to the given top level Apple target via the "aspect_hints" attribute with \
 {app_intents_hint_target}.
 """.format(
@@ -125,6 +125,30 @@ exclusively to the given top level Apple target via the "aspect_hints" attribute
             label = str(label),
             number_of_inputs = len(framework_owners),
         ))
+
+    if not main_inputs:
+        fail("""
+Error: Expected one swift_library defining App Intents exclusive to the given top level Apple \
+target at {label}, but only found {number_of_inputs} targets defining App Intents owned by \
+shared libraries.
+
+Shared library App Intents were defined by the following targets:
+- {shared_library_metadata_owners}
+
+Please ensure that one "swift_library" target is marked as providing App Intents metadata \
+exclusively to the given top level Apple target via the "aspect_hints" attribute with \
+{app_intents_hint_target} to indicate that it is the main target for App Intents.
+
+That target should have direct references to all the other App Intents defined by shared libraries \
+with {shared_library_app_intents_hint_target} that it depends on via "deps".
+""".format(
+            app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
+            shared_library_metadata_owners = "\n- ".join([entry.owner for entry in static_inputs]),
+            label = str(label),
+            number_of_inputs = len(static_inputs),
+            shared_library_app_intents_hint_target = _SHARED_LIBRARY_APP_INTENTS_HINT_TARGET,
+        ))
+
     if len(main_inputs) != 1:
         fail("""
 Error: Expected only one swift_library defining App Intents exclusive to the given top level Apple \
@@ -142,12 +166,13 @@ extensions and other frameworks in Xcode 16+. Please refer to the Apple App Inte
 for more information: https://developer.apple.com/documentation/appintents/appintentspackage
 
 For shared Swift libraries that define an AppIntentsPackage, use the
-"@build_bazel_rules_apple//apple/hints:shared_library_app_intents_hint" aspect hint.
+"{shared_library_app_intents_hint_target}" aspect hint.
 """.format(
             app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
             bundle_owners = "\n- ".join([x.owner for x in main_inputs]),
             label = str(label),
             number_of_inputs = len(main_inputs),
+            shared_library_app_intents_hint_target = _SHARED_LIBRARY_APP_INTENTS_HINT_TARGET,
         ))
 
     return static_inputs + main_inputs
@@ -194,7 +219,6 @@ def _app_intents_metadata_bundle_partial_impl(
 
     metadata_bundle_inputs = _find_exclusively_owned_metadata_bundle_inputs(
         app_intents_infos = app_intents_infos,
-        enable_wip_features = platform_prerequisites.build_settings.enable_wip_features,
         label = label,
         framework_owners = {
             entry.owner: True
