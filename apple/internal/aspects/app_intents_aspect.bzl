@@ -170,6 +170,9 @@ def _app_intents_aspect_impl(target, ctx):
     app_intents_hint_info = None
     if SwiftInfo in target:
         app_intents_hint_info = _app_intents_hint_info(ctx.rule.attr.aspect_hints)
+        if app_intents_hint_info:
+            _verify_app_intents_dependency(target = target)
+
     direct_app_intents_modules = []
     transitive_metadata_bundle_inputs = []
 
@@ -188,7 +191,6 @@ def _app_intents_aspect_impl(target, ctx):
                 ])
 
     if app_intents_hint_info:
-        _verify_app_intents_dependency(target = target)
         module_name = _find_valid_module_name(label = ctx.label, target = target)
         direct_metadata_bundle_input = _generate_metadata_bundle_inputs(
             ctx = ctx,
