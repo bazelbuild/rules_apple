@@ -139,8 +139,8 @@ Please ensure that one "swift_library" target is marked as providing App Intents
 exclusively to the given top level Apple target via the "aspect_hints" attribute with \
 {app_intents_hint_target} to indicate that it is the main target for App Intents.
 
-That target should have direct references to all the other App Intents defined by shared libraries \
-with {shared_library_app_intents_hint_target} that it depends on via "deps".
+Add shared libraries marked with {shared_library_app_intents_hint_target} to that target's "deps".
+Reference these libraries directly without using AppIntentsPackage APIs.
 """.format(
             app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
             shared_library_metadata_owners = "\n- ".join([entry.owner for entry in static_inputs]),
@@ -165,8 +165,8 @@ App Intents can also be shared via AppIntentsPackage APIs from a dynamic framewo
 extensions and other frameworks in Xcode 16+. Please refer to the Apple App Intents documentation \
 for more information: https://developer.apple.com/documentation/appintents/appintentspackage
 
-For shared Swift libraries that define an AppIntentsPackage, use the
-"{shared_library_app_intents_hint_target}" aspect hint.
+Shared swift_library targets can provide App Intents without declaring an AppIntentsPackage.
+Mark them with the "{shared_library_app_intents_hint_target}" aspect hint.
 """.format(
             app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
             bundle_owners = "\n- ".join([x.owner for x in main_inputs]),
