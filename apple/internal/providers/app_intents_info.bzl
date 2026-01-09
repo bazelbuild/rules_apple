@@ -63,8 +63,6 @@ AppIntentsBundleInfo = provider(
         "owned_metadata_bundles": """
 A depset of structs defined as the following:
 
-*   `app_intents_package_typename`: The file containing the AppIntentsPackage type name, if available.
-
 *   `bundle`: A File representing the metadata bundle file.
 
 *   `should_include_in_bundle`: True if the metadata is packaged in the owning Apple bundle.

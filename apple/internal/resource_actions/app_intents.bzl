@@ -217,7 +217,6 @@ fi
     )
 
     return struct(
-        app_intents_package_typename = None,
         bundle = output,
         module_name = intents_module_name,
         owner = owner,
