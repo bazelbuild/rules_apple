@@ -16,8 +16,8 @@
 
 load("@bazel_skylib//lib:partial.bzl", "partial")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("//apple/internal:location_enum.bzl", "location_enum")
 load("//apple/internal:outputs.bzl", "outputs")
-load("//apple/internal:processor.bzl", "processor")
 load("//apple/internal:skills_bundle_support.bzl", "skills_bundle_support")
 load(
     "//apple/internal/providers:app_intents_info.bzl",
@@ -77,7 +77,7 @@ def _app_intents_nl_training_partial_impl(
     )
 
     return struct(
-        bundle_files = [(processor.location.resource, None, depset(direct = [assets]))],
+        bundle_files = [(location_enum.resource, None, depset(direct = [assets]))],
     )
 
 def _find_exclusively_owned_metadata_bundle_inputs(*, app_intents_infos, framework_owners, label):
@@ -307,9 +307,9 @@ def _app_intents_metadata_bundle_partial_impl(
         outputs_by_module[entry.module_name] = output
     metadata_bundle_output = metadata_outputs[-1]
 
-    bundle_location = processor.location.bundle
+    bundle_location = location_enum.bundle
     if str(platform_prerequisites.platform_type) == "macos":
-        bundle_location = processor.location.resource
+        bundle_location = location_enum.resource
 
     # appintentsnltrainingprocessor ships with Xcode 15 and later.
     deferred_partial = None

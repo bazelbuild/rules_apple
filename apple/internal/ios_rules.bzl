@@ -73,6 +73,10 @@ load(
     "linking_support",
 )
 load(
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
+)
+load(
     "//apple/internal:outputs.bzl",
     "outputs",
 )
@@ -715,7 +719,7 @@ def _ios_app_clip_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.app_clip,
+            bundle_location = location_enum.app_clip,
             bundle_name = bundle_name,
             embedded_targets = embeddable_targets,
             entitlements = entitlements.codesigning,
@@ -1072,7 +1076,7 @@ def _ios_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -1341,10 +1345,10 @@ def _ios_extension_impl(ctx):
     bundle_location = ""
     embedded_bundles_args = {}
     if rule_descriptor.product_type == apple_product_type.app_extension:
-        bundle_location = processor.location.plugin
+        bundle_location = location_enum.plugin
         embedded_bundles_args["plugins"] = [archive_for_embedding]
     elif rule_descriptor.product_type == apple_product_type.extensionkit_extension:
-        bundle_location = processor.location.extension
+        bundle_location = location_enum.extension
         embedded_bundles_args["extensions"] = [archive_for_embedding]
     else:
         fail("Internal Error: Unexpectedly found product_type " + rule_descriptor.product_type)
@@ -1693,7 +1697,7 @@ def _ios_dynamic_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -2363,7 +2367,7 @@ def _ios_imessage_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -2624,7 +2628,7 @@ def _ios_sticker_pack_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             entitlements = entitlements.codesigning,
             label_name = label.name,

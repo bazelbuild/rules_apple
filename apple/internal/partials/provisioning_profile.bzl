@@ -23,8 +23,8 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 
 def _provisioning_profile_partial_impl(
@@ -67,7 +67,7 @@ def provisioning_profile_partial(
         *,
         actions,
         extension = "mobileprovision",
-        location = processor.location.resource,
+        location = location_enum.resource,
         output_discriminator = None,
         profile_artifact,
         rule_label):
