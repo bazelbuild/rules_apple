@@ -58,6 +58,7 @@ bzl_library(
         "//apple/internal:apple_xcframework_import",
         "//apple/internal:local_provisioning_profiles",
         "//apple/internal:xcframework_rules",
+        "//apple/testing/default_runner:apple_xctestrun_runner",
         "@rules_cc//cc:find_cc_toolchain",
         "@rules_cc//cc/common:cc_common",
         "@rules_cc//cc/common:cc_info",

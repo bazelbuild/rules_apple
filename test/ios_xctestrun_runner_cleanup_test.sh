@@ -22,7 +22,7 @@
 
 source "$TEST_SRCDIR/$TEST_WORKSPACE/test/unittest.bash" || exit 1
 
-readonly template="$TEST_SRCDIR/$TEST_WORKSPACE/apple/testing/default_runner/ios_xctestrun_runner.template.sh"
+readonly template="$TEST_SRCDIR/$TEST_WORKSPACE/apple/testing/default_runner/apple_xctestrun_runner.template.sh"
 readonly udid="FAKE-SIMULATOR-UDID"
 
 # Writes an executable script at $1 with body $2.
@@ -91,13 +91,20 @@ esac"
     "pre_action_binary=$work/pre_action"
     "reuse_simulator=false"
     "screen_capture_format="
-    "sdk_version=18.0"
+    "ios_sdk_version=18.0"
+    "macos_sdk_version=15.0"
+    "macos_xctestrun_insert_libraries="
+    "test_platform_type=ios"
+    "tvos_sdk_version=18.0"
+    "visionos_sdk_version=2.0"
+    "watchos_sdk_version=11.0"
     "test_bundle_path=$work/Tests.zip"
     "test_coverage_manifest="
     "test_env="
     "test_env_inherit=()"
     "test_filter="
     "test_host_path="
+    "test_minimum_os_version=15.0"
     "test_order=ordered"
     "test_type=XCTEST"
     "xcodebuild_args="
