@@ -1618,7 +1618,7 @@ swift_library(
 
 swift_library(
     name = "shared_library_widget_configuration_intent",
-    srcs = ["widget_configuration_intent.swift"],
+    srcs = ["shared_library_widget_configuration_intent.swift"],
     aspect_hints = ["//apple/hints:shared_library_app_intents_hint"],
     linkopts = ["-Wl,-framework,AppIntents"],
     module_name = "FavoriteSoup",
