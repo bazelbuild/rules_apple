@@ -268,6 +268,7 @@ Resolved Xcode is version {xcode_version}.
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
             json_tool = ctx.attr._json_tool.files_to_run,
+            sdk_tool_files = apple_mac_toolchain_info.sdk_tool_files,
         ),
         partials.apple_bundle_info_partial(
             actions = actions,

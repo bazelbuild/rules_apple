@@ -284,6 +284,7 @@ def _macos_application_impl(ctx):
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
             json_tool = ctx.attr._json_tool.files_to_run,
+            sdk_tool_files = apple_mac_toolchain_info.sdk_tool_files,
         ),
         partials.apple_bundle_info_partial(
             actions = actions,
@@ -895,6 +896,7 @@ def _macos_extension_impl(ctx):
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
             json_tool = ctx.attr._json_tool.files_to_run,
+            sdk_tool_files = apple_mac_toolchain_info.sdk_tool_files,
         ),
         partials.apple_bundle_info_partial(
             actions = actions,
@@ -3139,6 +3141,7 @@ def _macos_framework_impl(ctx):
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
             json_tool = ctx.attr._json_tool.files_to_run,
+            sdk_tool_files = apple_mac_toolchain_info.sdk_tool_files,
         ),
         partials.apple_bundle_info_partial(
             actions = actions,
