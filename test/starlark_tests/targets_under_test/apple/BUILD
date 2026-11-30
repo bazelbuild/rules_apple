@@ -4,6 +4,7 @@ load(
 )
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load(
     "//apple:apple_imports.bzl",
     "apple_dynamic_xcframework_import",
