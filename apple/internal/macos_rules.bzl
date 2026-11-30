@@ -86,6 +86,7 @@ load(
     "AppleLinkmapInfo",
     "AppleResourceInfo",
     "AppleRunfilesInfo",
+    "MacosApplicationBundleInfo",
     "MacosExtensionBundleInfo",
     "MacosFrameworkBundleInfo",
     "MacosXPCServiceBundleInfo",
@@ -340,6 +341,14 @@ def _macos_application_impl(ctx):
         ),
         bundling_tasks.app_intents_metadata_bundle(
             actions = actions,
+            additional_contents_app_intents_providers = targets.providers(
+                [
+                    target
+                    for target in ctx.attr.additional_contents.keys()
+                    if MacosApplicationBundleInfo not in target
+                ],
+                AppIntentsBundleInfo,
+            ),
             app_intents_providers = targets.providers(
                 ctx.split_attr.deps,
                 AppIntentsInfo,
@@ -1262,6 +1271,14 @@ def _macos_extension_impl(ctx):
     pending_bundling_tasks = [
         bundling_tasks.app_intents_metadata_bundle(
             actions = actions,
+            additional_contents_app_intents_providers = targets.providers(
+                [
+                    target
+                    for target in ctx.attr.additional_contents.keys()
+                    if MacosApplicationBundleInfo not in target
+                ],
+                AppIntentsBundleInfo,
+            ),
             app_intents_providers = targets.providers(
                 ctx.split_attr.deps,
                 AppIntentsInfo,

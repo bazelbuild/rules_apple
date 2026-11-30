@@ -96,6 +96,20 @@ bzl_library(
 )
 
 bzl_library(
+    name = "skills_bundle",
+    srcs = ["skills_bundle.bzl"],
+    visibility = [
+        "//apple/internal/bundling_tasks:__pkg__",
+    ],
+    deps = [
+        "//apple/internal:intermediates",
+        "//apple/internal:shared_environment",
+        "@bazel_skylib//lib:paths",
+        "@build_bazel_apple_support//lib:apple_support",
+    ],
+)
+
+bzl_library(
     name = "texture_atlas",
     srcs = ["texture_atlas.bzl"],
     visibility = [

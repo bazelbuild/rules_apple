@@ -19,12 +19,20 @@ load(
     "location_enum",
 )
 load(
+    "@build_bazel_rules_apple//apple/internal:skills_bundle_support.bzl",
+    "skills_bundle_support",
+)
+load(
     "@build_bazel_rules_apple//apple/internal/providers:app_intents_info.bzl",
     "AppIntentsBundleInfo",
 )
 load(
     "@build_bazel_rules_apple//apple/internal/resource_actions:app_intents.bzl",
     "generate_app_intents_metadata_bundle",
+)
+load(
+    "@build_bazel_rules_apple//apple/internal/resource_actions:skills_bundle.bzl",
+    "generate_skills_bundle",
 )
 
 visibility("@build_bazel_rules_apple//apple/...")
@@ -240,6 +248,7 @@ def _validate_app_intents_conformances(
 def _app_intents_metadata_bundle_bundling_task_impl(
         *,
         actions,
+        additional_contents_app_intents_providers,
         app_intents_providers,
         apple_mac_toolchain_info,
         apple_xplat_toolchain_info,
@@ -249,6 +258,7 @@ def _app_intents_metadata_bundle_bundling_task_impl(
         framework_app_intents_providers,
         label,
         mac_exec_group,
+        output_discriminator,
         platform_prerequisites,
         xplat_exec_group):
     """Implementation of the AppIntents metadata bundle bundling task."""
@@ -257,17 +267,32 @@ def _app_intents_metadata_bundle_bundling_task_impl(
         x.owned_metadata_bundles
         for x in embedded_bundle_app_intents_providers
     ]
+    embedded_owned_skills_depsets = [
+        getattr(x, "owned_skills", depset())
+        for x in embedded_bundle_app_intents_providers + additional_contents_app_intents_providers
+    ]
+    embedded_owned_skills = depset(transitive = embedded_owned_skills_depsets)
 
     if not app_intents_providers:
-        # No `app_intents_providers` were set by the rule or any of its transitive deps; just
-        # propagate the embedded metadata bundles if any were found.
-        if owned_embedded_metadata_bundles:
+        # No `app_intents_providers` were set by the rule or any of its transitive deps; validate
+        # cross-bundle skill uniqueness across embedded bundles and propagate providers if present.
+        embedded_owned_skills_list = embedded_owned_skills.to_list()
+        if embedded_owned_skills_list:
+            cross_bundle_error = skills_bundle_support.validate_cross_bundle_skills(
+                embedded_owned_skills = embedded_owned_skills_list,
+                label = label,
+                own_skills = [],
+            )
+            if cross_bundle_error:
+                fail(cross_bundle_error)
+        if owned_embedded_metadata_bundles or embedded_owned_skills_list:
             return struct(
                 providers = [AppIntentsBundleInfo(
                     owned_metadata_bundles = depset(
                         transitive = owned_embedded_metadata_bundles,
                         order = "postorder",
                     ),
+                    owned_skills = embedded_owned_skills,
                 )],
             )
         return struct()
@@ -286,6 +311,55 @@ def _app_intents_metadata_bundle_bundling_task_impl(
             ],
         )
     )
+
+    reachable_inputs = skills_bundle_support.collect_reachable_metadata_bundle_inputs(
+        main_metadata_bundle_input = main_metadata_bundle_input,
+        static_metadata_bundle_inputs = static_metadata_bundle_inputs,
+    )
+    raw_own_skills = depset(
+        transitive = [
+            getattr(bundle_input, "skills", depset())
+            for bundle_input in reachable_inputs
+        ],
+    ).to_list()
+
+    # 1. Intra-bundle skill deduplication and case-insensitive collision check.
+    dedup_result = skills_bundle_support.dedup_and_validate_skills(
+        label = label,
+        skills = raw_own_skills,
+    )
+    if dedup_result.error:
+        fail(dedup_result.error)
+    own_skills = dedup_result.skills
+
+    # 2. Platform support check (watchOS and tvOS rejected BEFORE the Xcode version check).
+    platform_error = skills_bundle_support.validate_platform_for_skills(
+        label = label,
+        own_skills = own_skills,
+        platform_type = platform_prerequisites.platform_type,
+    )
+    if platform_error:
+        fail(platform_error)
+
+    # 3. Cross-bundle skill uniqueness check (including diamond-embedded framework dedup).
+    embedded_owned_skills_list = embedded_owned_skills.to_list()
+    if own_skills or embedded_owned_skills_list:
+        cross_bundle_error = skills_bundle_support.validate_cross_bundle_skills(
+            embedded_owned_skills = embedded_owned_skills_list,
+            label = label,
+            own_skills = own_skills,
+        )
+        if cross_bundle_error:
+            fail(cross_bundle_error)
+
+    # 4. Xcode 27.3+ version gate (skipped when own_skills is empty).
+    xcode_error = skills_bundle_support.validate_xcode_version_for_skills(
+        label = label,
+        own_skills = own_skills,
+        xcode_version_config = platform_prerequisites.xcode_version_config,
+    )
+    if xcode_error:
+        fail(xcode_error)
 
     validation_outputs = []
     if apple_xplat_toolchain_info.build_settings.validate_app_intents:
@@ -360,12 +434,48 @@ def _app_intents_metadata_bundle_bundling_task_impl(
     if platform_prerequisites.platform_type == "macos":
         bundle_location = location_enum.resource
 
+    bundle_files = [(
+        bundle_location,
+        "Metadata.appintents",
+        depset(direct = [metadata_bundle_output.bundle]),
+    )]
+
+    if own_skills:
+        out_skillsc = generate_skills_bundle(
+            actions = actions,
+            apple_mac_toolchain_info = apple_mac_toolchain_info,
+            label = label,
+            mac_exec_group = mac_exec_group,
+            output_discriminator = output_discriminator,
+            platform_prerequisites = platform_prerequisites,
+            skills = own_skills,
+        )
+        bundle_files.append((
+            bundle_location,
+            "Metadata.appintents",
+            depset(direct = [out_skillsc]),
+        ))
+
+    own_skill_entries = [
+        struct(
+            bundle_label = str(label),
+            name = skill.name,
+            short_path = skill.file.short_path,
+        )
+        for skill in own_skills
+    ]
+    all_owned_skills = depset(
+        direct = own_skill_entries,
+        transitive = embedded_owned_skills_depsets,
+    )
+
     providers = [AppIntentsBundleInfo(
         owned_metadata_bundles = depset(
             direct = static_library_metadata_bundle_outputs + [metadata_bundle_output],
             transitive = owned_embedded_metadata_bundles,
             order = "postorder",
         ),
+        owned_skills = all_owned_skills,
     )]
 
     output_groups = {}
@@ -373,11 +483,7 @@ def _app_intents_metadata_bundle_bundling_task_impl(
         output_groups["_validation"] = depset(validation_outputs)
 
     return struct(
-        bundle_files = [(
-            bundle_location,
-            "Metadata.appintents",
-            depset(direct = [metadata_bundle_output.bundle]),
-        )],
+        bundle_files = bundle_files,
         output_groups = output_groups,
         providers = providers,
     )
@@ -385,6 +491,7 @@ def _app_intents_metadata_bundle_bundling_task_impl(
 def app_intents_metadata_bundle_bundling_task(
         *,
         actions,
+        additional_contents_app_intents_providers = [],
         app_intents_providers = [],
         apple_mac_toolchain_info,
         apple_xplat_toolchain_info,
@@ -394,15 +501,20 @@ def app_intents_metadata_bundle_bundling_task(
         framework_app_intents_providers = [],
         label,
         mac_exec_group,
+        output_discriminator = None,
         platform_prerequisites,
         xplat_exec_group):
     """Constructor for the AppIntents metadata bundle processing bundling task.
 
     This bundling task generates the Metadata.appintents bundle required for AppIntents
-    functionality.
+    functionality, including compiled `Skills.skillsc` bundles when `apple_skills_bundle` aspect
+    hints are attached.
 
     Args:
         actions: The actions provider from ctx.actions.
+        additional_contents_app_intents_providers: A list of `AppIntentsBundleInfo` providers from
+            non-application macOS `additional_contents` targets for cross-bundle skill collision
+            checking.
         app_intents_providers: A list of `AppIntentsInfo` providers collected from targets under a
             split transition (typically the first split).
         apple_mac_toolchain_info: `struct` of tools from the shared Apple Mac toolchain.
@@ -417,6 +529,8 @@ def app_intents_metadata_bundle_bundling_task(
             `embedded_bundle_app_intents_providers`.
         label: Label of the target being built.
         mac_exec_group: A String. The exec_group for actions using the mac toolchain.
+        output_discriminator: An optional string to differentiate intermediate files for multi-slice
+            bundles, or `None`.
         platform_prerequisites: Struct containing information on the platform being targeted.
         xplat_exec_group: A String. The exec_group for actions using the xplat toolchain.
     Returns:
@@ -424,6 +538,7 @@ def app_intents_metadata_bundle_bundling_task(
     """
     return lambda *args, **kwargs: _app_intents_metadata_bundle_bundling_task_impl(
         actions = actions,
+        additional_contents_app_intents_providers = additional_contents_app_intents_providers,
         app_intents_providers = app_intents_providers,
         apple_mac_toolchain_info = apple_mac_toolchain_info,
         apple_xplat_toolchain_info = apple_xplat_toolchain_info,
@@ -433,6 +548,7 @@ def app_intents_metadata_bundle_bundling_task(
         framework_app_intents_providers = framework_app_intents_providers,
         label = label,
         mac_exec_group = mac_exec_group,
+        output_discriminator = output_discriminator,
         platform_prerequisites = platform_prerequisites,
         xplat_exec_group = xplat_exec_group,
         *args,

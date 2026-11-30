@@ -81,6 +81,10 @@ load(
     "resources_support",
 )
 load(
+    "@build_bazel_rules_apple//apple/internal/providers:app_intents_info.bzl",
+    "AppleSkillsBundleInfo",
+)
+load(
     "@build_bazel_rules_apple//apple/internal/utils:bundle_paths.bzl",
     "bundle_paths",
 )
@@ -249,7 +253,17 @@ def _bucketize_data(
             resource_depset = depset([resource])
 
             # For each type of resource, place in the appropriate bucket.
-            if (resource_short_path.endswith(".mergeable.strings")):
+            resource_short_path_lower = resource_short_path.lower()
+            if (".skillsbundle/" in resource_short_path_lower or
+                resource_short_path_lower.endswith(".skillsbundle")):
+                fail("""
+Raw .skillsbundle directories are not supported as resources, but one was found from {target}
+
+Found at: {resource_short_path}
+
+Use apple_skills_bundle in aspect_hints alongside app_intents_hint instead.
+""".format(target = str(target.label), resource_short_path = resource_short_path))
+            elif (resource_short_path.endswith(".mergeable.strings")):
                 bucket_name = "mergeable_strings"
             elif (resource_short_path.endswith(".strings") or
                   resource_short_path.endswith(".stringsdict")):
@@ -663,6 +677,17 @@ def _collect(
 
         binary_attr = True if res_attr in _KNOWN_BINARY_ATTRS else False
         for target in targets_for_attr:
+            if AppleSkillsBundleInfo in target:
+                fail("""
+Error: {parent_target} references apple_skills_bundle target {target} in `{res_attr}`.
+
+apple_skills_bundle targets cannot be passed as resources or data. Attach them via `aspect_hints` \
+on a swift_library target alongside app_intents_hint or shared_library_app_intents_hint instead.\
+""".format(
+                    parent_target = str(rule_label),
+                    res_attr = res_attr,
+                    target = str(target.label),
+                ))
             if AppleFrameworkBundleInfo in target:
                 continue
             if not target.files:

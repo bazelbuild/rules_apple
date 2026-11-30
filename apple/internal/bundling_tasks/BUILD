@@ -24,8 +24,10 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:location_enum",
+        "//apple/internal:skills_bundle_support",
         "//apple/internal/providers:app_intents_info",
         "//apple/internal/resource_actions:app_intents",
+        "//apple/internal/resource_actions:skills_bundle",
     ],
 )
 

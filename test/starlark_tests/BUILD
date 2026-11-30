@@ -3,6 +3,7 @@ load(":apple_bundle_version_tests.bzl", "apple_bundle_version_test_suite")
 load(":apple_capability_tests.bzl", "apple_capability_test_suite")
 load(":apple_dynamic_xcframework_import_tests.bzl", "apple_dynamic_xcframework_import_test_suite")
 load(":apple_mergeable_strings_tests.bzl", "apple_mergeable_strings_test_suite")
+load(":apple_skills_bundle_tests.bzl", "apple_skills_bundle_test_suite")
 load(":apple_static_library_tests.bzl", "apple_static_library_test_suite")
 load(":apple_static_xcframework_import_tests.bzl", "apple_static_xcframework_import_test_suite")
 load(":apple_static_xcframework_tests.bzl", "apple_static_xcframework_test_suite")
@@ -50,6 +51,8 @@ apple_mergeable_strings_test_suite(name = "apple_mergeable_strings")
 apple_capability_test_suite(name = "apple_capability")
 
 apple_dynamic_xcframework_import_test_suite(name = "apple_dynamic_xcframework_import")
+
+apple_skills_bundle_test_suite(name = "apple_skills_bundle")
 
 apple_static_library_test_suite(name = "apple_static_library")
 
@@ -135,6 +138,7 @@ bzl_library(
         "//apple/build_settings",
         "//apple/internal:entitlements_support",
         "//apple/internal:secure_features_support",
+        "//apple/internal:skills_bundle_support",
         "//apple/internal/aspects:resource_aspect",
         "//test/starlark_tests/rules:test_rules",
         "//tools/build_defs/build_test",

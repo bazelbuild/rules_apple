@@ -34,6 +34,7 @@ load(
     "@build_bazel_rules_apple//apple/internal/providers:app_intents_info.bzl",
     "AppIntentsHintInfo",
     "AppIntentsInfo",
+    "AppleSkillsBundleInfo",
 )
 load(
     "@build_bazel_rules_apple//apple/internal/providers:extension_foundation_info.bzl",
@@ -51,6 +52,9 @@ load(
 visibility([
     "@build_bazel_rules_apple//apple/internal/...",
 ])
+
+_APP_INTENTS_HINT_TARGET = "@build_bazel_rules_apple//apple/hints:app_intents_hint"
+_SHARED_LIBRARY_APP_INTENTS_HINT_TARGET = "@build_bazel_rules_apple//apple/hints:shared_library_app_intents_hint"
 
 _SUPPORTED_FRAMEWORKS = [
     "AppIntents",
@@ -225,13 +229,45 @@ def _swift_const_values_aspect_impl(target, ctx):
     app_intents_typename_file = None
     validation_outputs = []
 
+    aspect_hints = getattr(ctx.rule.attr, "aspect_hints", [])
+    skills_bundle_hints = [
+        hint
+        for hint in aspect_hints
+        if AppleSkillsBundleInfo in hint
+    ]
+    if skills_bundle_hints and SwiftInfo not in target:
+        fail("""\
+Target '{target_label}' includes apple_skills_bundle target(s) in aspect_hints ({skills_hints}), \
+but is not a Swift library target (missing SwiftInfo).
+
+Attach apple_skills_bundle targets only to swift_library targets alongside \
+{app_intents_hint_target} or {shared_library_app_intents_hint_target}.\
+""".format(
+            app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
+            shared_library_app_intents_hint_target = _SHARED_LIBRARY_APP_INTENTS_HINT_TARGET,
+            skills_hints = ", ".join(sorted([str(h.label) for h in skills_bundle_hints])),
+            target_label = target.label,
+        ))
+
     if SwiftInfo in target:
-        aspect_hints = ctx.rule.attr.aspect_hints
         app_intents_hint = _hint_info(
             aspect_hints = aspect_hints,
             hint_name = "App Intents hint info",
             provider = AppIntentsHintInfo,
         )
+        if skills_bundle_hints and not app_intents_hint:
+            fail("""\
+Target '{target_label}' includes apple_skills_bundle target(s) in aspect_hints ({skills_hints}), \
+but does not have an App Intents aspect hint.
+
+Add {app_intents_hint_target} (for the bundle's main App Intents swift_library) or \
+{shared_library_app_intents_hint_target} (for a shared static swift_library) to aspect_hints.\
+""".format(
+                app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
+                shared_library_app_intents_hint_target = _SHARED_LIBRARY_APP_INTENTS_HINT_TARGET,
+                skills_hints = ", ".join(sorted([str(h.label) for h in skills_bundle_hints])),
+                target_label = target.label,
+            ))
         extension_foundation_hint = _hint_info(
             aspect_hints = aspect_hints,
             hint_name = "Extension Foundation hint info",
@@ -339,6 +375,12 @@ def _swift_const_values_aspect_impl(target, ctx):
             is_static_metadata = app_intents_hint.static_metadata,
             module_name = module_name,
             owner = str(ctx.label),
+            skills = depset(
+                transitive = [
+                    hint[AppleSkillsBundleInfo].skills
+                    for hint in skills_bundle_hints
+                ],
+            ),
             swift_source_files = [f for f in ctx.rule.files.srcs if f.extension == "swift"],
             swiftconstvalues_files = const_values.to_list() if const_values else [],
         ))
@@ -394,6 +436,7 @@ swift_const_values_aspect = aspect(
     required_aspect_hints_providers = [
         [AppExtensionPointHintInfo],
         [AppIntentsHintInfo],
+        [AppleSkillsBundleInfo],
         [ExtensionFoundationHintInfo],
     ],
     doc = """\

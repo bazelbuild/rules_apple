@@ -109,6 +109,14 @@ load(
     "apple_resource_aspect",
 )
 load(
+    "@build_bazel_rules_apple//apple/internal/aspects:swift_const_values_aspect.bzl",
+    "swift_const_values_aspect",
+)
+load(
+    "@build_bazel_rules_apple//apple/internal/providers:app_intents_info.bzl",
+    "AppIntentsInfo",
+)
+load(
     "@build_bazel_rules_apple//apple/internal/toolchains:apple_toolchains.bzl",
     "apple_toolchain_utils",
 )
@@ -229,6 +237,25 @@ def _visionos_application_impl(ctx):
             app_icons = ctx.files.app_icons,
             platform_prerequisites = platform_prerequisites,
             product_type = rule_descriptor.product_type,
+        ),
+        bundling_tasks.app_intents_metadata_bundle(
+            actions = actions,
+            app_intents_providers = targets.providers(
+                ctx.split_attr.deps,
+                AppIntentsInfo,
+                first_split_only = True,
+            ),
+            apple_mac_toolchain_info = apple_mac_toolchain_info,
+            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+            bundle_id = bundle_id,
+            cc_toolchain_providers = targets.providers(
+                cc_toolchain_forwarder,
+                cc_common.CcToolchainInfo,
+            ),
+            label = label,
+            mac_exec_group = mac_exec_group,
+            platform_prerequisites = platform_prerequisites,
+            xplat_exec_group = xplat_exec_group,
         ),
         bundling_tasks.apple_bundle_info(
             actions = actions,
@@ -422,6 +449,7 @@ visionos_application = rule_factory.create_apple_rule(
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                swift_const_values_aspect,
                 apple_resource_aspect,
             ],
             is_test_supporting_rule = False,

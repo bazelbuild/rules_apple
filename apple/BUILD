@@ -33,6 +33,14 @@ bzl_library(
 )
 
 bzl_library(
+    name = "apple_skills_bundle",
+    srcs = ["apple_skills_bundle.bzl"],
+    deps = [
+        "//apple/internal/resource_rules:apple_skills_bundle",
+    ],
+)
+
+bzl_library(
     name = "apple_universal_binary",
     srcs = ["apple_universal_binary.bzl"],
     deps = [
