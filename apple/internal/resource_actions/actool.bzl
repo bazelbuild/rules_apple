@@ -444,6 +444,13 @@ def compile_asset_catalog(
     """
     platform = platform_prerequisites.platform
     actool_platform = platform.name_in_plist.lower()
+    xcassets = group_files_by_directory(
+        asset_files,
+        ["icon", "xcassets"],
+        attr = "asset_catalogs",
+    ).keys()
+
+    allow_collisions = build_settings.allow_asset_catalog_collisions
 
     args = actions.args()
     args.add("actool")
@@ -459,8 +466,13 @@ def compile_asset_catalog(
         "--mute-error=substring=RuntimeRoot/System/Library/CoreImage/PortraitFilters.cifilter",
         # Downgrade errors for requiring a 1024x1024 PNG for App Store distribution. (b/246165573)
         "--downgrade-error=substring=1024x1024",
-        # Downgrade errors for icons referenced by multiple xcassets imagesets. (b/139094648)
-        "--downgrade-error=substring=is used by multiple",
+    ])
+
+    if allow_collisions:
+        # Downgrade errors for icons referenced by multiple xcassets imagesets.
+        args.add("--downgrade-error=substring=is used by multiple")
+
+    args.add_all([
         # Downgrade errors for the use of launch images in iOS and tvOS apps.
         "--downgrade-error=substring=Launch images are deprecated in iOS 13.0",
         "--downgrade-error=substring=Launch images are deprecated in tvOS 13.0",
@@ -510,12 +522,6 @@ def compile_asset_catalog(
         args.add("--filter-for-device-model", build_settings.thin_for_device_model)
     if build_settings.thin_for_os_version:
         args.add("--filter-for-device-os-version", build_settings.thin_for_os_version)
-
-    xcassets = group_files_by_directory(
-        asset_files,
-        ["icon", "xcassets"],
-        attr = "asset_catalogs",
-    ).keys()
 
     args.add_all([xctoolrunner_support.prefixed_path(xcasset) for xcasset in xcassets])
 

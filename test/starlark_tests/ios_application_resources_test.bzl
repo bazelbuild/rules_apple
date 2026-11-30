@@ -15,12 +15,17 @@
 """apple_bundle_version Starlark tests."""
 
 load(
+    "//apple/build_settings:build_settings.bzl",
+    "build_settings_labels",
+)
+load(
     "//test/starlark_tests/rules:analysis_failure_message_test.bzl",
     "analysis_failure_message_test",
 )
 load(
     "//test/starlark_tests/rules:analysis_target_actions_test.bzl",
     "analysis_target_actions_test",
+    "make_analysis_target_actions_test",
 )
 load(
     "//test/starlark_tests/rules:common_verification_tests.bzl",
@@ -32,6 +37,13 @@ load(
 )
 
 visibility("private")
+
+_disallow_asset_catalog_collisions_actions_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.allow_asset_catalog_collisions: False,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
 
 def ios_application_resources_test_suite(name):
     """Test suite for apple_bundle_version.
@@ -718,9 +730,20 @@ Each apple_bundle_import target must reference files from a single .bundle direc
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app",
         target_mnemonic = "AssetCatalogCompile",
         expected_argv = [
+            "--downgrade-error=substring=is used by multiple",
             "--compile",
             "--minimum-deployment-target " + common.min_os_ios.min_deployment_target,
             "--platform iphonesimulator",
+        ],
+        tags = [name],
+    )
+
+    _disallow_asset_catalog_collisions_actions_test(
+        name = "{}_xcasset_actool_disallow_collisions_flag_argv".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app",
+        target_mnemonic = "AssetCatalogCompile",
+        not_expected_argv = [
+            "--downgrade-error=substring=is used by multiple",
         ],
         tags = [name],
     )

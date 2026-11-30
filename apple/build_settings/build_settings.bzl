@@ -30,6 +30,12 @@ Forces adding the `get-task-allow` debugger entitlement when true.
 """,
         default = False,
     ),
+    "allow_asset_catalog_collisions": struct(
+        doc = """
+Downgrades `actool` duplicate asset-set ("is used by multiple") errors to warnings when true.
+""",
+        default = True,
+    ),
     "direct_bundle_archive": struct(
         doc = """
 When true, `BundleApp` (`bundletool_swift archive`) directly produces the final archive (including
