@@ -118,9 +118,10 @@ Enables Bazel's tree artifacts for Apple bundle rules (instead of archives).
     "use_zip_writer_on_mac": struct(
         doc = """
 Enables `ZipWriter` instead of `/usr/bin/ditto` when creating archives on macOS in `Archive` actions
-(`ImportedDynamicFrameworkProcessor`, `ClangRuntimeLibsCopy`, and `GenerateCodesigningDossier`).
+(`ImportedDynamicFrameworkProcessor`, `ClangRuntimeLibsCopy`, and `GenerateCodesigningDossier`). Can
+be set to false as an emergency rollback valve.
 """,
-        default = False,
+        default = True,
     ),
     "warnings_as_errors": struct(
         doc = """
