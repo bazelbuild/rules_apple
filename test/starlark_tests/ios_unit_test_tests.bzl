@@ -70,6 +70,14 @@ def ios_unit_test_test_suite(name):
         tags = [name],
     )
 
+    apple_verification_test(
+        name = "{}_device_codesign_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:unit_test",
+        verifier_script = "verifier_scripts/codesign_verifier.sh",
+        tags = [name],
+    )
+
     archive_contents_test(
         name = "{}_resources_test".format(name),
         build_type = "simulator",

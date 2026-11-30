@@ -390,10 +390,6 @@ def _apple_test_bundle_impl(*, ctx, product_type):
     apple_xplat_toolchain_info = apple_toolchain_utils.get_xplat_toolchain(ctx)
     xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group()
 
-    cc_configured_features = features_support.cc_configured_features(
-        ctx = ctx,
-        extra_requested_features = ["link_bundle"],
-    )
     cc_toolchain_forwarder = ctx.split_attr._cc_toolchain_forwarder
     label = ctx.label
     platform_prerequisites = platform_support.platform_prerequisites(
@@ -406,6 +402,14 @@ def _apple_test_bundle_impl(*, ctx, product_type):
         explicit_minimum_os = ctx.attr.minimum_os_version,
         uses_swift = swift_support.uses_swift(ctx.attr.deps),
         xcode_version_config = ctx.attr._xcode_config[XcodeVersionInfo],
+    )
+
+    # Request `link_bundle` for loadable executable bundles (like `macos_bundle`).
+    extra_requested_features = ["link_bundle"]
+
+    cc_configured_features = features_support.cc_configured_features(
+        ctx = ctx,
+        extra_requested_features = extra_requested_features,
     )
 
     _validate_test_host_shared_attributes(
