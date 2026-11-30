@@ -120,6 +120,10 @@ load(
     "transition_support",
 )
 load(
+    "//apple/internal/aspects:app_intents_aspect.bzl",
+    "app_intents_aspect",
+)
+load(
     "//apple/internal/aspects:framework_provider_aspect.bzl",
     "framework_provider_aspect",
 )
@@ -253,6 +257,7 @@ Resolved Xcode is version {xcode_version}.
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
             app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
             embedded_bundles = embeddable_targets,
             frameworks = ctx.attr.frameworks,
             label = label,
@@ -1533,6 +1538,7 @@ visionos_application = rule_factory.create_apple_rule(
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],

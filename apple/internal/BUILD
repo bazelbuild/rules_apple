@@ -576,6 +576,7 @@ bzl_library(
         "//apple:providers",
         "//apple/internal:providers",
         "//apple/internal/partials/support:resources_support",
+        "//apple/internal/providers:app_intents_info",
         "//apple/internal/utils:bundle_paths",
         "@bazel_skylib//lib:partial",
         "@bazel_skylib//lib:paths",
@@ -692,6 +693,18 @@ bzl_library(
 )
 
 bzl_library(
+    name = "skills_bundle_support",
+    srcs = ["skills_bundle_support.bzl"],
+    visibility = [
+        "//apple/internal:__subpackages__",
+        "//test:__subpackages__",
+    ],
+    deps = [
+        "@bazel_skylib//lib:paths",
+    ],
+)
+
+bzl_library(
     name = "transition_support",
     srcs = ["transition_support.bzl"],
     visibility = [
@@ -772,6 +785,7 @@ bzl_library(
         ":stub_support",
         ":swift_support",
         "//apple:providers",
+        "//apple/internal/aspects:app_intents_aspect",
         "//apple/internal/aspects:framework_provider_aspect",
         "//apple/internal/aspects:resource_aspect",
         "//apple/internal/aspects:resource_aspect_hint",

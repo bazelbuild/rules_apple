@@ -18,6 +18,7 @@ load("@bazel_skylib//lib:partial.bzl", "partial")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//apple/internal:outputs.bzl", "outputs")
 load("//apple/internal:processor.bzl", "processor")
+load("//apple/internal:skills_bundle_support.bzl", "skills_bundle_support")
 load(
     "//apple/internal/providers:app_intents_info.bzl",
     "AppIntentsBundleInfo",
@@ -28,6 +29,7 @@ load(
     "generate_app_intents_metadata_bundle",
     "generate_app_intents_nl_training_assets",
 )
+load("//apple/internal/resource_actions:skills_bundle.bzl", "generate_skills_bundle")
 
 _APP_INTENTS_HINT_TARGET = "@build_bazel_rules_apple//apple/hints:app_intents_hint"
 _SHARED_LIBRARY_APP_INTENTS_HINT_TARGET = "@build_bazel_rules_apple//apple/hints:shared_library_app_intents_hint"
@@ -183,6 +185,7 @@ def _app_intents_metadata_bundle_partial_impl(
         bundle_id,
         mac_exec_group,
         cc_toolchains,
+        additional_contents,
         app_intents,
         deps,
         embedded_bundles,
@@ -215,11 +218,6 @@ def _app_intents_metadata_bundle_partial_impl(
         ],
         order = "postorder",
     )
-    if not app_intents_infos:
-        if embedded_metadata:
-            return struct(providers = [AppIntentsBundleInfo(owned_metadata_bundles = embedded_metadata)])
-        return struct()
-
     metadata_bundle_inputs = _find_exclusively_owned_metadata_bundle_inputs(
         app_intents_infos = app_intents_infos,
         label = label,
@@ -229,7 +227,53 @@ def _app_intents_metadata_bundle_partial_impl(
             if AppIntentsBundleInfo in framework
             for entry in framework[AppIntentsBundleInfo].owned_metadata_bundles.to_list()
         },
+    ) if app_intents_infos else []
+    reachable_inputs = skills_bundle_support.collect_reachable_metadata_bundle_inputs(
+        main_metadata_bundle_input = metadata_bundle_inputs[-1],
+        static_metadata_bundle_inputs = metadata_bundle_inputs[:-1],
+    ) if metadata_bundle_inputs else []
+    result = skills_bundle_support.dedup_and_validate_skills(
+        label = label,
+        skills = depset(transitive = [entry.skills for entry in reachable_inputs]).to_list(),
     )
+    if result.error:
+        fail(result.error)
+    own_skills = result.skills
+    platform_error = skills_bundle_support.validate_platform_for_skills(
+        label = label,
+        own_skills = own_skills,
+        platform_type = str(platform_prerequisites.platform_type),
+    )
+    if platform_error:
+        fail(platform_error)
+
+    embedded_skills = depset(transitive = [
+        target[AppIntentsBundleInfo].owned_skills
+        for target in embedded_bundles + additional_contents
+        if AppIntentsBundleInfo in target
+    ])
+    collision = skills_bundle_support.validate_cross_bundle_skills(
+        embedded_owned_skills = embedded_skills.to_list(),
+        label = label,
+        own_skills = own_skills,
+    )
+    if collision:
+        fail(collision)
+    if not app_intents_infos:
+        if embedded_metadata or embedded_skills:
+            return struct(providers = [AppIntentsBundleInfo(
+                owned_metadata_bundles = embedded_metadata,
+                owned_skills = embedded_skills,
+            )])
+        return struct()
+    version_error = skills_bundle_support.validate_xcode_version_for_skills(
+        label = label,
+        own_skills = own_skills,
+        xcode_version_config = platform_prerequisites.xcode_version_config,
+    )
+    if version_error:
+        fail(version_error)
+
     target_triples = [
         cc_toolchain[cc_common.CcToolchainInfo].target_gnu_system_name
         for cc_toolchain in cc_toolchains.values()
@@ -286,6 +330,15 @@ def _app_intents_metadata_bundle_partial_impl(
             platform_prerequisites = platform_prerequisites,
         )
 
+    metadata_files = [metadata_bundle_output.bundle]
+    if own_skills:
+        metadata_files.append(generate_skills_bundle(
+            actions = actions,
+            label = label,
+            mac_exec_group = mac_exec_group,
+            platform_prerequisites = platform_prerequisites,
+            skills = own_skills,
+        ))
     return struct(
         providers = [AppIntentsBundleInfo(
             owned_metadata_bundles = depset(
@@ -293,11 +346,18 @@ def _app_intents_metadata_bundle_partial_impl(
                 transitive = [embedded_metadata],
                 order = "postorder",
             ),
+            owned_skills = depset(
+                direct = [
+                    struct(bundle_label = str(label), name = skill.name, short_path = skill.file.short_path)
+                    for skill in own_skills
+                ],
+                transitive = [embedded_skills],
+            ),
         )],
         bundle_files = [(
             bundle_location,
             "Metadata.appintents",
-            depset(direct = [metadata_bundle_output.bundle]),
+            depset(direct = metadata_files),
         )],
         deferred_partial = deferred_partial,
     )
@@ -308,6 +368,7 @@ def app_intents_metadata_bundle_partial(
         bundle_id,
         mac_exec_group,
         cc_toolchains,
+        additional_contents = [],
         app_intents = {},
         deps = {},
         embedded_bundles,
@@ -330,6 +391,7 @@ def app_intents_metadata_bundle_partial(
         mac_exec_group: The execution group for Mac tools.
         cc_toolchains: Dictionary of CcToolchainInfo and ApplePlatformInfo providers under a split
             transition to relay target platform information.
+        additional_contents: Non-application macOS bundles to check for duplicate skill names.
         app_intents: Split app_intents attribute. Each target in the first split must provide AppIntentsInfo.
         deps: Split deps attribute to search for AppIntentsInfo from hinted dependencies.
         embedded_bundles: Targets whose App Intents metadata is available to this bundle.
@@ -350,6 +412,7 @@ def app_intents_metadata_bundle_partial(
         actions = actions,
         bundle_id = bundle_id,
         cc_toolchains = cc_toolchains,
+        additional_contents = additional_contents,
         app_intents = app_intents,
         deps = deps,
         embedded_bundles = embedded_bundles,

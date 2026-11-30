@@ -95,6 +95,7 @@ load(
 load(
     "//apple/internal:providers.bzl",
     "AppleExecutableBinaryInfo",
+    "MacosApplicationBundleInfo",
     "new_applebinaryinfo",
     "new_appleexecutablebinaryinfo",
     "new_appleframeworkbundleinfo",
@@ -266,6 +267,11 @@ def _macos_application_impl(ctx):
             actions = actions,
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
+            additional_contents = [
+                target
+                for target in ctx.attr.additional_contents
+                if MacosApplicationBundleInfo not in target
+            ],
             app_intents = ctx.split_attr.app_intents,
             deps = ctx.split_attr.deps,
             embedded_bundles = embedded_targets,
@@ -869,6 +875,11 @@ def _macos_extension_impl(ctx):
             actions = actions,
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
+            additional_contents = [
+                target
+                for target in ctx.attr.additional_contents
+                if MacosApplicationBundleInfo not in target
+            ],
             app_intents = ctx.split_attr.app_intents,
             deps = ctx.split_attr.deps,
             embedded_bundles = ctx.attr.frameworks,
