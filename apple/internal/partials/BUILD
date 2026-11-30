@@ -28,8 +28,10 @@ bzl_library(
     deps = [
         "//apple/internal:outputs",
         "//apple/internal:processor",
+        "//apple/internal:skills_bundle_support",
         "//apple/internal/providers:app_intents_info",
         "//apple/internal/resource_actions:app_intents",
+        "//apple/internal/resource_actions:skills_bundle",
         "@bazel_skylib//lib:partial",
     ],
 )
