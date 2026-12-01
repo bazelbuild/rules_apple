@@ -77,7 +77,7 @@ Linux. This is an emergency valve so the default can be flipped if we ever have 
 Apple `imported_dynamic_framework_processor` binary on Linux, and should not be used or set by
 anyone except Apple BUILD rule maintainers.
 """,
-        default = True,
+        default = False,
     ),
     "force_plisttool_on_mac": struct(
         doc = """

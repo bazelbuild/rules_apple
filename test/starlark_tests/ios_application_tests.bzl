@@ -2907,7 +2907,9 @@ directories.
         tags = [name],
     )
 
-    analysis_target_actions_test(
+    # Pin force_imported_dynamic_framework_processor_on_mac=True so this continues testing
+    # use_zip_writer_on_mac on macOS ImportedDynamicFrameworkProcessor actions.
+    analysis_target_actions_macos_imported_framework_processor_test(
         name = "{}_imported_xcframework_sets_zip_writer_env_by_default_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
@@ -2957,7 +2959,7 @@ directories.
         tags = [name],
     )
 
-    # When force_imported_dynamic_framework_processor_on_mac is True (the default),
+    # When force_imported_dynamic_framework_processor_on_mac is True,
     # ImportedDynamicFrameworkProcessor stays on macOS even when signing is disabled.
     analysis_target_actions_macos_imported_framework_processor_test(
         name = "{}_imported_xcframework_forced_on_mac_requires_darwin_test".format(name),
@@ -3073,6 +3075,9 @@ directories.
         name = "{}_use_zip_writer_on_mac_imported_xcframework_contents_test".format(name),
         build_type = "simulator",
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
+        build_settings = {
+            build_settings_labels.force_imported_dynamic_framework_processor_on_mac: "True",
+        },
         contains = [
             "$BUNDLE_ROOT/Frameworks/generated_dynamic_xcframework_with_headers.framework/generated_dynamic_xcframework_with_headers",
             "$BUNDLE_ROOT/Frameworks/generated_dynamic_xcframework_with_headers.framework/Info.plist",
