@@ -201,6 +201,12 @@ Tri-state string ('true', 'false', or '') to force zip compression on or off, ov
         default = "",
         values = ["true", "false", ""],
     ),
+    "locales_to_include": struct(
+        doc = """
+Comma-separated list of locales to include in the bundle, overriding `--define=apple.locales_to_include` when non-empty.
+""",
+        default = "",
+    ),
 }
 
 _local_build_settings_packages_by_name = {k: _BUILD_SETTINGS_PACKAGE for k in build_settings.keys()}

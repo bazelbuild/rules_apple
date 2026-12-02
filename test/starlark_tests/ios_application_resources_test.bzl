@@ -21,6 +21,8 @@ load(
 load(
     "//test/starlark_tests/rules:analysis_failure_message_test.bzl",
     "analysis_failure_message_test",
+    "analysis_failure_message_with_warnings_as_errors_test",
+    "make_analysis_failure_message_test",
 )
 load(
     "//test/starlark_tests/rules:analysis_target_actions_test.bzl",
@@ -41,6 +43,29 @@ visibility("private")
 _disallow_asset_catalog_collisions_actions_test = make_analysis_target_actions_test(
     config_settings = {
         build_settings_labels.allow_asset_catalog_collisions: False,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+_locales_it_and_sw_warnings_as_errors_failure_test = make_analysis_failure_message_test(
+    config_settings = {
+        build_settings_labels.locales_to_include: "it,sw",
+        build_settings_labels.warnings_as_errors: True,
+        "//command_line_option:platforms": "//buildenv/platforms/apple:darwin_arm64",
+    },
+)
+
+_locales_all_and_sw_warnings_as_errors_actions_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.locales_to_include: "en,fr,it,sw",
+        build_settings_labels.warnings_as_errors: True,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+_warnings_as_errors_actions_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.warnings_as_errors: True,
         "//command_line_option:macos_cpus": "arm64",
     },
 )
@@ -943,6 +968,63 @@ Each apple_bundle_import target must reference files from a single .bundle direc
             "$BUNDLE_ROOT/ios_device_dependent_text_file.bundle/ios_foo_device.txt",
         ],
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_device_dependent_resource_bundle",
+        tags = [name],
+    )
+
+    # Verify locale filtering warnings when resources are dropped vs not dropped, both via the
+    # locales_to_include build setting (proxy for --define=apple.locales_to_include) and via
+    # apple_resource_locales.
+    _locales_it_and_sw_warnings_as_errors_failure_test(
+        name = "{}_locales_to_include_unmatched_locale_warns_when_dropped_test".format(name),
+        expected_error = "did not have resources that matched",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:ios_locale_unfiltered",
+        tags = [name],
+    )
+    archive_contents_test(
+        name = "{}_locales_to_include_unmatched_locale_does_not_fail_build_test".format(name),
+        build_type = "simulator",
+        build_settings = {
+            build_settings_labels.locales_to_include: "it,sw",
+        },
+        contains = [
+            "$RESOURCE_ROOT/it.lproj/localized.strings",
+        ],
+        not_contains = [
+            "$RESOURCE_ROOT/en.lproj/greetings.strings",
+            "$RESOURCE_ROOT/fr.lproj/localized.strings",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:ios_locale_unfiltered",
+        tags = [name],
+    )
+    _locales_all_and_sw_warnings_as_errors_actions_test(
+        name = "{}_locales_to_include_unmatched_locale_no_warning_when_none_dropped_test".format(name),
+        target_mnemonic = "CompileRootInfoPlist",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:ios_locale_unfiltered",
+        tags = [name],
+    )
+    analysis_failure_message_with_warnings_as_errors_test(
+        name = "{}_apple_resource_locales_unmatched_locale_warns_when_dropped_test".format(name),
+        expected_error = "did not have resources that matched",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:ios_locale_it_and_sw",
+        tags = [name],
+    )
+    archive_contents_test(
+        name = "{}_apple_resource_locales_unmatched_locale_does_not_fail_build_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$RESOURCE_ROOT/it.lproj/localized.strings",
+        ],
+        not_contains = [
+            "$RESOURCE_ROOT/en.lproj/greetings.strings",
+            "$RESOURCE_ROOT/fr.lproj/localized.strings",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:ios_locale_it_and_sw",
+        tags = [name],
+    )
+    _warnings_as_errors_actions_test(
+        name = "{}_apple_resource_locales_unmatched_locale_no_warning_when_none_dropped_test".format(name),
+        target_mnemonic = "CompileRootInfoPlist",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:ios_locale_all_and_sw",
         tags = [name],
     )
 

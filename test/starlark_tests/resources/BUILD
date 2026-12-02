@@ -1212,6 +1212,22 @@ apple_resource_locales(
     locales_to_include = [],
 )
 
+apple_resource_locales(
+    name = "locales_it_and_sw",
+    default_locale = "it",
+    locales_to_include = ["sw"],
+)
+
+apple_resource_locales(
+    name = "locales_all_and_sw",
+    default_locale = "en",
+    locales_to_include = [
+        "fr",
+        "it",
+        "sw",
+    ],
+)
+
 objc_library(
     name = "fmwk_structured_resources_lib",
     data = [":structured_resources"],

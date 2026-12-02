@@ -272,22 +272,27 @@ def _deduplicate(
 
     return deduped_tuples
 
-def _locales_requested(*, config_vars, resource_locales):
+def _locales_requested(*, build_settings, config_vars, resource_locales):
     """Determines which locales to include when resource actions.
 
-    If the user has specified "apple.locales_to_include" we use those. Otherwise if there is an
+    If `build_settings.locales_to_include` is non-empty or the user has specified
+    "apple.locales_to_include", we use those. Otherwise if there is an
     allow list specified in the `resource_locales` attribute we use those.
     Otherwise we don't filter.
     'Base' is included by default to any given list of locales to include.
 
     Args:
+        build_settings: A `dict`-like struct describing build settings.
         config_vars: A dictionary (String to String) of config variables. Typically from `ctx.var`.
         resource_locales: An allow list of locales to be included in the bundle.
 
     Returns:
         A Starlark set of locales to include or None if all should be included.
     """
-    requested_locales = config_vars.get("apple.locales_to_include")
+    if build_settings.locales_to_include:
+        requested_locales = build_settings.locales_to_include
+    else:
+        requested_locales = config_vars.get("apple.locales_to_include")
     if requested_locales != None:
         return set(["Base"] + [x.strip() for x in requested_locales.split(",")])
     elif resource_locales != None:
@@ -295,20 +300,24 @@ def _locales_requested(*, config_vars, resource_locales):
     else:
         return None
 
-def _validate_processed_locales(*, label, locales_dropped, locales_included, locales_requested):
-    """Prints a warning if locales were dropped and none of the requested ones were included."""
+def _validate_processed_locales(
+        *,
+        label,
+        locales_dropped,
+        locales_included,
+        locales_requested,
+        warning_handler):
+    """Emits a warning if locales were dropped and any requested locales were unmatched."""
     if locales_dropped:
         # Display a warning if a locale was dropped and there are unfulfilled locale requests; it
         # could mean that the user made a mistake in defining the locales they want to keep.
         if locales_requested != locales_included:
             unused_locales = locales_requested - locales_included
-
-            # There is no way to issue a warning, so print is the only way
-            # to message.
-            # buildifier: disable=print
-            print("Warning: " + str(label) + " did not have resources that matched " +
-                  str(unused_locales) + " in locale filter. Please verify " +
-                  "apple.locales_to_include or your bundle's resource_locales is defined properly.")
+            warning_handler(
+                str(label) + " did not have resources that matched " +
+                str(unused_locales) + " in locale filter. Please verify " +
+                "apple.locales_to_include or your bundle's resource_locales is defined properly.",
+            )
 
 def _collect_strings_for_validation(
         *,
@@ -446,6 +455,7 @@ def _resources_bundling_task_impl(
     infoplists = []
 
     locales_requested = _locales_requested(
+        build_settings = apple_xplat_toolchain_info.build_settings,
         config_vars = platform_prerequisites.config_vars,
         resource_locales = resource_locales,
     )
@@ -658,6 +668,7 @@ def _resources_bundling_task_impl(
             locales_dropped = locales_dropped,
             locales_included = locales_included,
             locales_requested = locales_requested,
+            warning_handler = apple_xplat_toolchain_info.warning_handler,
         )
 
     if not avoid_root_infoplist and not bundle_id:
