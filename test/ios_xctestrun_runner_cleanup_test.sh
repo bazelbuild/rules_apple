@@ -103,18 +103,21 @@ esac"
     "xctestrun_template=unused"
     "xctrunner_entitlements_template=unused"
   )
-  local contents substitution placeholder value
-  contents="$(<"$template")"
+  # Substitute with sed: bash 3.2's ${var//pattern/replacement} takes many
+  # seconds on a string the size of the template.
+  local -a sed_args=()
+  local substitution value
   for substitution in "${substitutions[@]}"; do
-    placeholder="%(${substitution%%=*})s"
     value="${substitution#*=}"
-    # Bash 3.2 keeps quotes in the replacement literally, so leave it unquoted.
-    contents="${contents//"$placeholder"/$value}"
+    if [[ "$value" == *[\\\&\|]* ]]; then
+      fail "substitution value needs sed escaping: $value"
+    fi
+    sed_args+=(-e "s|%(${substitution%%=*})s|${value}|g")
   done
-  if [[ "$contents" == *"%("*")s"* ]]; then
+  sed "${sed_args[@]}" "$template" > "$work/runner.sh"
+  if grep -q '%([a-z_]*)s' "$work/runner.sh"; then
     fail "unsubstituted placeholder in the runner template"
   fi
-  printf '%s\n' "$contents" > "$work/runner.sh"
   chmod +x "$work/runner.sh"
 }
 
