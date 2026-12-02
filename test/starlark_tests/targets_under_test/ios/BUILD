@@ -35,6 +35,7 @@ load(
 load(
     "//apple:resources.bzl",
     "apple_resource_group",
+    "apple_resource_locales",
     "apple_runfiles_data",
 )
 load(
@@ -6652,6 +6653,75 @@ ios_application(
     deps = [
         "//test/starlark_tests/resources:objc_main_lib",
         "//test/starlark_tests/resources:similarly_named_bundles_import_lib",
+    ],
+)
+
+apple_resource_locales(
+    name = "locales_en_only",
+    default_locale = "en",
+    locales_to_include = ["en"],
+    tags = common.fixture_tags,
+)
+
+ios_application(
+    name = "app_with_mergeable_strings_locales_en_only",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resource_locales = ":locales_en_only",
+    resources = [
+        "//test/starlark_tests/resources:mergeable_strings_resources",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+apple_resource_group(
+    name = "structured_resources_with_strings",
+    structured_resources = [
+        "//test/starlark_tests/resources:en.lproj/files.stringsdict",
+        "//test/starlark_tests/resources:nonlocalized.strings",
+    ],
+    tags = common.fixture_tags,
+)
+
+apple_resource_group(
+    name = "unowned_resources_with_strings",
+    resources = [
+        "//test/starlark_tests/resources:nonlocalized.strings",
+    ],
+    tags = common.fixture_tags,
+)
+
+objc_library(
+    name = "resource_only_objc_lib_with_strings",
+    data = [
+        "//test/starlark_tests/resources:nonlocalized.strings",
+    ],
+    tags = common.fixture_tags,
+)
+
+ios_application(
+    name = "app_with_structured_resources_strings",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [
+        ":structured_resources_with_strings",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
     ],
 )
 

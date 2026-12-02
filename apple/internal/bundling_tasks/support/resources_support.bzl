@@ -418,10 +418,6 @@ def _mlmodels(
         infoplists = infoplists,
     )
 
-def _is_strings_file(file):
-    """Returns whether `file` is a `.strings` or `.stringsdict` file."""
-    return file.basename.endswith((".strings", ".stringsdict"))
-
 def _plists_and_strings(
         *,
         actions,
@@ -438,10 +434,9 @@ def _plists_and_strings(
     """Processes plists and string files.
 
     If compilation mode is `opt`, the plist and strings files are compiled into binary via
-    `plisttool` to make them smaller (without running strings validation). Otherwise, they are
-    copied verbatim to avoid the extra processing time, or validated and copied by `plisttool` when
-    `validate_strings_with_plisttool` is enabled. Targets on the strings validation allowlist skip
-    validation.
+    `plisttool` to make them smaller. Otherwise, they are bundled verbatim without intermediate
+    copies (non-opt strings validation runs separately in a single batched per-bundle
+    `ValidateStrings` validation action).
 
     Args:
         actions: The actions provider from `ctx.actions`.
@@ -461,24 +456,7 @@ def _plists_and_strings(
         A struct containing a `files` field with tuples as described in apple_bundler.bzl.
     """
     is_opt = platform_prerequisites.config_vars["COMPILATION_MODE"] == "opt"
-    build_settings = apple_xplat_toolchain_info.build_settings
-    file_list = files.to_list()
-
-    # Only validate individual strings files in non-optimized builds (and only consult the allowlist
-    # when there are strings to validate, since it warns for listed targets).
-    validate_strings = (
-        not is_opt and
-        build_settings.validate_strings_with_plisttool and
-        any([_is_strings_file(f) for f in file_list]) and
-        not resource_actions.is_strings_validation_exempt(
-            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-            rule_label = rule_label,
-        )
-    )
-
-    # If this is not an optimized build and the strings won't be validated, then just copy the
-    # files.
-    if not is_opt and not validate_strings:
+    if not is_opt:
         return _noop(
             parent_dir = parent_dir,
             files = files,
@@ -486,13 +464,7 @@ def _plists_and_strings(
 
     plist_files = []
     processed_origins = {}
-    for file in file_list:
-        is_strings = _is_strings_file(file)
-        if not is_opt and not is_strings:
-            processed_origins[file.short_path] = [file.short_path]
-            plist_files.append(file)
-            continue
-
+    for file in files.to_list():
         plist_file = intermediates.file(
             actions = actions,
             target_name = rule_label.name,
@@ -500,33 +472,17 @@ def _plists_and_strings(
             file_name = paths.join(parent_dir or "", file.basename),
         )
         processed_origins[plist_file.short_path] = [file.short_path]
-        if is_strings:
-            resource_actions.process_strings_with_plisttool(
-                actions = actions,
-                apple_mac_toolchain_info = apple_mac_toolchain_info,
-                apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-                binary = is_opt,
-                copy_input_on_success = not is_opt,
-                input_file = file,
-                mac_exec_group = mac_exec_group,
-                output_file = plist_file,
-                platform_prerequisites = platform_prerequisites,
-                rule_label = rule_label,
-                validate_strings = validate_strings,
-                xplat_exec_group = xplat_exec_group,
-            )
-        else:
-            resource_actions.compile_plist(
-                actions = actions,
-                apple_mac_toolchain_info = apple_mac_toolchain_info,
-                apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-                input_file = file,
-                mac_exec_group = mac_exec_group,
-                output_file = plist_file,
-                platform_prerequisites = platform_prerequisites,
-                rule_label = rule_label,
-                xplat_exec_group = xplat_exec_group,
-            )
+        resource_actions.compile_plist(
+            actions = actions,
+            apple_mac_toolchain_info = apple_mac_toolchain_info,
+            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+            input_file = file,
+            mac_exec_group = mac_exec_group,
+            output_file = plist_file,
+            platform_prerequisites = platform_prerequisites,
+            rule_label = rule_label,
+            xplat_exec_group = xplat_exec_group,
+        )
         plist_files.append(plist_file)
 
     return struct(
@@ -761,13 +717,8 @@ def _mergeable_strings(
         rule_label,
         xplat_exec_group,
         **_kwargs):
-    """Merges mergeable strings into a single file.
-
-    Mergeable strings are only processed by the bundling rule, so the strings validation allowlist
-    is checked against the bundle's label, not the labels of the targets that own the files.
-    """
+    """Merges mergeable strings into a single file."""
     merged = []
-    build_settings = apple_xplat_toolchain_info.build_settings
 
     # Group the mergeable strings files by table name.
     # ["a/baz.mergeable.strings", "a/qux.mergeable.strings"] ->
@@ -778,15 +729,6 @@ def _mergeable_strings(
         table_name = mergeable_file.basename.removesuffix(".mergeable.strings") + ".strings"
         mergeable_tables.setdefault(table_name, []).append(mergeable_file)
 
-    validate_strings = (
-        build_settings.validate_strings_with_plisttool and
-        bool(mergeable_tables) and
-        not resource_actions.is_strings_validation_exempt(
-            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-            rule_label = rule_label,
-        )
-    )
-
     for table_name, table_files in mergeable_tables.items():
         merged_strings_file = intermediates.file(
             actions = actions,
@@ -794,16 +736,13 @@ def _mergeable_strings(
             output_discriminator = output_discriminator,
             file_name = paths.join("merged_strings", parent_dir or "", table_name),
         )
-        control_fields = {
-            "binary": True,
-            "output": merged_strings_file.path,
-            "plists": [f.path for f in table_files],
-            "skip_substitutions": True,
-            "target": str(rule_label),
-        }
-        if validate_strings:
-            control_fields["validate_strings"] = True
-        plisttool_control = struct(**control_fields)
+        plisttool_control = struct(
+            binary = True,
+            output = merged_strings_file.path,
+            plists = [f.path for f in table_files],
+            skip_substitutions = True,
+            target = str(rule_label),
+        )
 
         resource_actions.plisttool_action(
             actions = actions,

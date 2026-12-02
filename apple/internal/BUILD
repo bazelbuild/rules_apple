@@ -544,6 +544,7 @@ bzl_library(
     srcs = ["resource_actions.bzl"],
     visibility = [
         "//apple:__subpackages__",
+        "//test:__subpackages__",
     ],
     deps = [
         "//apple/internal/resource_actions:actool",

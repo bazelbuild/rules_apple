@@ -502,6 +502,7 @@ def _tvos_application_impl(ctx):
             rule_descriptor = rule_descriptor,
             rule_label = label,
             runfiles_providers = targets.providers(resource_deps, AppleRunfilesInfo),
+            settings_bundle = ctx.attr.settings_bundle[AppleResourceInfo] if ctx.attr.settings_bundle else None,
             top_level_infoplists = top_level_infoplists,
             top_level_resources = top_level_resources,
             version = ctx.attr.version,

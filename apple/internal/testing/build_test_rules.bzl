@@ -181,12 +181,16 @@ def _apple_build_test_rule_impl(ctx):
         is_executable = True,
     )
 
-    return [DefaultInfo(
+    providers = [DefaultInfo(
         executable = ctx.outputs.executable,
         runfiles = ctx.runfiles(
             transitive_files = depset(transitive = transitive_files),
         ),
     )]
+    strings_validation_outputs = getattr(resource_artifacts, "strings_validation_outputs", [])
+    if strings_validation_outputs:
+        providers.append(OutputGroupInfo(_validation = depset(strings_validation_outputs)))
+    return providers
 
 def apple_build_test_rule(doc, platform_type):
     """Creates and returns an Apple build test rule for the given platform.

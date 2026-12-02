@@ -551,6 +551,9 @@ def _ios_application_impl(ctx):
                 resource_deps + ctx.attr.frameworks,
                 AppleRunfilesInfo,
             ),
+            settings_bundle = (
+                ctx.attr.settings_bundle[AppleResourceInfo] if ctx.attr.settings_bundle else None
+            ),
             top_level_infoplists = top_level_infoplists,
             top_level_resources = top_level_resources,
             version = ctx.attr.version,

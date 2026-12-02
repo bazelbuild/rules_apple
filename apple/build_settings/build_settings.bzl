@@ -146,9 +146,8 @@ identifier and provisioning profile.
     ),
     "validate_strings_with_plisttool": struct(
         doc = """
-Validates `.strings` and `.stringsdict` files with the Linux `plisttool` in non-optimized builds
-(validating and then copying the original bytes), and adds strings validation to `MergeStrings` in
-both optimized and non-optimized builds.
+Validates `.strings` and `.stringsdict` files (including `*.mergeable.strings`) in a single batched
+`ValidateStrings` validation action per bundle using `plisttool` in non-optimized builds.
 """,
         default = False,
     ),

@@ -42,8 +42,11 @@ load(
 
 visibility("@build_bazel_rules_apple//apple/internal/...")
 
-_ALLOWED_USERS_OF_UNVALIDATED_STRINGS = []
+_UNVALIDATED_STRINGS_FILES = set()
 _UNVALIDATED_STRINGS_ALLOWLIST = "the strings validation allowlist"
+_STRINGS_VALIDATION_DOC_URL = "the strings validation documentation"
+
+_MAX_WARNING_PREVIEW_ENTRIES = 5
 
 def plisttool_action(
         *,
@@ -51,6 +54,7 @@ def plisttool_action(
         apple_mac_toolchain_info,
         apple_xplat_toolchain_info,
         control,
+        extra_arguments = [],
         inputs,
         mac_exec_group,
         mnemonic = None,
@@ -68,7 +72,8 @@ def plisttool_action(
       apple_mac_toolchain_info: `struct` of tools from the shared Apple toolchain.
       apple_xplat_toolchain_info: An AppleXPlatToolsToolchainInfo provider.
       control: A struct containing the arguments to be passed to plisttool as the control file.
-      inputs: Any `File`s that should be treated as inputs to the underlying action.
+      extra_arguments: Optional list of additional `actions.args()` objects passed before `control`.
+      inputs: Any `File`s (list or `depset`) that should be treated as inputs to the action.
       mac_exec_group: The exec_group associated with apple_mac_toolchain.
       mnemonic: The mnemonic to display when the action executes. Defaults to None.
       outputs: Any `File`s that should be treated as outputs of the underlying action.
@@ -85,11 +90,12 @@ def plisttool_action(
         )
     control_args = actions.args()
     control_args.add(json.encode(control))
+    arguments = extra_arguments + [control_args]
     if apple_xplat_toolchain_info.build_settings.force_plisttool_on_mac:
         apple_support.run(
             actions = actions,
             apple_platform_info = platform_prerequisites.apple_platform_info,
-            arguments = [control_args],
+            arguments = arguments,
             env = shared_environment.default_env,
             exec_group = mac_exec_group,
             executable = apple_mac_toolchain_info.plisttool,
@@ -100,7 +106,7 @@ def plisttool_action(
         )
     else:
         actions.run(
-            arguments = [control_args],
+            arguments = arguments,
             env = shared_environment.default_env,
             exec_group = xplat_exec_group,
             executable = apple_xplat_toolchain_info.plisttool,
@@ -109,90 +115,131 @@ def plisttool_action(
             outputs = outputs,
         )
 
-def is_strings_validation_exempt(*, apple_xplat_toolchain_info, rule_label):
-    """Returns whether a target is exempt from strings validation, warning if it is.
+def match_unvalidated_strings_allowlist(short_path):
+    """Returns the matching allowlist entry for `short_path`, or `None` if not allowlisted.
 
-    Call this only where the target's strings would otherwise be validated, since an exempt target
-    gets an analysis-time warning (or failure, with `warnings_as_errors`) on every call.
+    Checks exact `short_path` membership first, then O(1) `*.lproj/` locale wildcard membership
+    (replacing only the locale directory segment immediately preceding `.lproj/` with `*`).
+
+    Args:
+      short_path: Canonical workspace-relative `File.short_path` of a strings file.
+
+    Returns:
+      The matching string entry from `_UNVALIDATED_STRINGS_FILES`, or `None`.
+    """
+    if not _UNVALIDATED_STRINGS_FILES:
+        return None
+    if short_path in _UNVALIDATED_STRINGS_FILES:
+        return short_path
+    prefix, sep, suffix = short_path.partition(".lproj/")
+    if sep:
+        dir_prefix, slash, locale = prefix.rpartition("/")
+        if locale:
+            wildcard_key = dir_prefix + slash + "*.lproj/" + suffix
+            if wildcard_key in _UNVALIDATED_STRINGS_FILES:
+                return wildcard_key
+    return None
+
+def warn_skipped_strings_validation(
+        *,
+        apple_xplat_toolchain_info,
+        matched_allowlist_entries,
+        rule_label,
+        skipped_file_count):
+    """Emits a single consolidated analysis-time warning for allowlisted strings files in a bundle.
 
     Args:
       apple_xplat_toolchain_info: An AppleXPlatToolsToolchainInfo provider.
-      rule_label: The label of the target whose strings are being processed.
-
-    Returns:
-      True if the target is on the strings validation allowlist and must not be validated.
+      matched_allowlist_entries: Iterable/set of matched allowlist entry strings.
+      rule_label: The label of the bundle target skipping validation.
+      skipped_file_count: Total number of distinct strings files skipped in this bundle.
     """
+    if not matched_allowlist_entries:
+        return
+    sorted_entries = sorted(matched_allowlist_entries)
+    if len(sorted_entries) > _MAX_WARNING_PREVIEW_ENTRIES:
+        preview = ", ".join(sorted_entries[:_MAX_WARNING_PREVIEW_ENTRIES]) + (
+            ", ... and {} more".format(len(sorted_entries) - _MAX_WARNING_PREVIEW_ENTRIES)
+        )
+    else:
+        preview = ", ".join(sorted_entries)
     full_label = "//{package}:{name}".format(
         package = rule_label.package,
         name = rule_label.name,
     )
-    if full_label not in _ALLOWED_USERS_OF_UNVALIDATED_STRINGS:
-        return False
+    file_word = "file" if skipped_file_count == 1 else "files"
+    entry_word = "entry" if len(sorted_entries) == 1 else "entries"
     apple_xplat_toolchain_info.warning_handler(
-        ("Skipping .strings and .stringsdict validation for {label}, which is listed in " +
-         "{allowlist}. Fix its strings (see b/493928590) and remove it from the list.").format(
+        (
+            "Skipping .strings and .stringsdict validation for {count} {file_word} in " +
+            "{label} matched by {allowlist}: {preview}. Fix these strings (see " +
+            "b/493928590) and remove the {entry_word} from the allowlist. See {doc_url}."
+        ).format(
             allowlist = _UNVALIDATED_STRINGS_ALLOWLIST,
+            count = skipped_file_count,
+            doc_url = _STRINGS_VALIDATION_DOC_URL,
+            entry_word = entry_word,
+            file_word = file_word,
             label = full_label,
+            preview = preview,
         ),
     )
-    return True
 
-def process_strings_with_plisttool(
+def _format_validation_entry(file):
+    """Formats a `File` as a tab-delimited `exec_path\\tshort_path\\towner` validation line."""
+    return "{}\t{}\t{}".format(
+        file.path,
+        file.short_path,
+        str(file.owner) if file.owner else "",
+    )
+
+def validate_strings_files(
         *,
         actions,
         apple_mac_toolchain_info,
         apple_xplat_toolchain_info,
-        binary,
-        copy_input_on_success = False,
-        input_file,
+        input_files,
         mac_exec_group,
         output_file,
         platform_prerequisites,
         rule_label,
-        validate_strings,
         xplat_exec_group):
-    """Validates and/or compiles a `.strings` or `.stringsdict` file using `plisttool`.
+    """Registers a single batched `ValidateStrings` action validating all strings in a bundle.
+
+    Uses a lazy multiline param file (`--validate-files=%s`) evaluated at execution time so
+    Starlark analysis never retains formatted path strings in Bazel JVM heap and registers zero
+    `ParameterFileWriteAction`s.
 
     Args:
       actions: The actions provider from `ctx.actions`.
       apple_mac_toolchain_info: `struct` of tools from the shared Apple toolchain.
       apple_xplat_toolchain_info: An AppleXPlatToolsToolchainInfo provider.
-      binary: Whether the output should be encoded as a binary property list.
-      copy_input_on_success: If True, writes the original input bytes after validation.
-      input_file: The `.strings` or `.stringsdict` file to process.
+      input_files: A `depset` of `.strings`/`.stringsdict` `File`s to validate.
       mac_exec_group: The exec_group associated with apple_mac_toolchain.
-      output_file: The output file reference.
+      output_file: The validation stamp `File` written on success.
       platform_prerequisites: Struct containing information on the platform being targeted.
-      rule_label: The label of the target being analyzed.
-      validate_strings: If True, `plisttool` validates the strings and fails on any finding.
+      rule_label: The label of the bundle target being analyzed.
       xplat_exec_group: A string. The exec_group for actions using xplat toolchain.
     """
-    if not binary:
-        mnemonic = "ValidateStrings"
-    elif input_file.basename.endswith(".stringsdict"):
-        mnemonic = "CompilePlist"
-    else:
-        mnemonic = "CompileStrings"
+    files_args = actions.args()
+    files_args.add_all(input_files, map_each = _format_validation_entry)
+    files_args.set_param_file_format("multiline")
+    files_args.use_param_file("--validate-files=%s", use_always = True)
 
-    control_fields = {
-        "binary": binary,
-        "individual_plist": input_file.path,
-        "output": output_file.path,
-        "target": str(rule_label),
-    }
-    if copy_input_on_success:
-        control_fields["copy_input_on_success"] = True
-    if validate_strings:
-        control_fields["validate_strings"] = True
-
+    control = struct(
+        output = output_file.path,
+        target = str(rule_label),
+        validate_strings = True,
+    )
     plisttool_action(
         actions = actions,
         apple_mac_toolchain_info = apple_mac_toolchain_info,
         apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-        control = struct(**control_fields),
-        inputs = [input_file],
+        control = control,
+        extra_arguments = [files_args],
+        inputs = input_files,
         mac_exec_group = mac_exec_group,
-        mnemonic = mnemonic,
+        mnemonic = "ValidateStrings",
         outputs = [output_file],
         platform_prerequisites = platform_prerequisites,
         xplat_exec_group = xplat_exec_group,

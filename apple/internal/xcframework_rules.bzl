@@ -786,6 +786,10 @@ bundle_id on the target.
     framework_output_files = []
     framework_output_groups = []
     framework_deps = []
+    strings_validation_warnings_collector = {
+        "allowlist_entries": set(),
+        "skipped_files": set(),
+    }
 
     for library_identifier, link_output in link_outputs_by_library_identifier.items():
         binary_artifact = link_output.binary
@@ -912,6 +916,7 @@ bundle_id on the target.
                 rule_descriptor = rule_descriptor,
                 rule_label = rule_label,
                 runfiles_providers = targets.providers(resource_deps, AppleRunfilesInfo),
+                strings_validation_warnings_collector = strings_validation_warnings_collector,
                 targets_to_avoid_must_be_owned = targets_to_avoid_must_be_owned,
                 top_level_infoplists = top_level_infoplists,
                 top_level_resources = top_level_resources,
@@ -1157,6 +1162,14 @@ ignored. Use the "hdrs" attribute on the swift_library defining the module inste
             library_path = bundle_name + nested_bundle_extension,
             platform = link_output.platform,
         ))
+
+    if strings_validation_warnings_collector["allowlist_entries"]:
+        resource_actions.warn_skipped_strings_validation(
+            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+            matched_allowlist_entries = strings_validation_warnings_collector["allowlist_entries"],
+            rule_label = rule_label,
+            skipped_file_count = len(strings_validation_warnings_collector["skipped_files"]),
+        )
 
     return struct(
         available_libraries = available_libraries,

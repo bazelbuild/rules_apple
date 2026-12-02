@@ -96,6 +96,10 @@ validation_output_contents_test = rule(
     implementation = _validation_output_contents_test_impl,
     test = True,
     attrs = apple_support.action_required_attrs() | {
+        "build_settings": attr.string_dict(
+            default = {},
+            doc = "Additional build settings to apply via apple_verification_transition.",
+        ),
         "build_type": attr.string(
             default = "simulator",
             doc = "Type of build for the target under test. Possible values are `simulator` or `device`.",

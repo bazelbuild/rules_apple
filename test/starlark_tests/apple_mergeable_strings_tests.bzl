@@ -204,8 +204,9 @@ def apple_mergeable_strings_test_suite(name):
         tags = [name],
     )
 
-    # Tests that MergeStrings emits binary and enables validation on Linux when
-    # validate_strings_with_plisttool is enabled.
+    # Tests that MergeStrings does not enable validate_strings when validate_strings_with_plisttool
+    # is enabled (mergeable strings are validated in the bundle's batched ValidateStrings action in
+    # non-opt builds instead).
     _merge_strings_validate_test(
         name = "{}_merge_strings_validate_opt_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
@@ -213,11 +214,13 @@ def apple_mergeable_strings_test_suite(name):
         expected_control_dict = json.encode({
             "binary": True,
             "skip_substitutions": True,
-            "validate_strings": True,
             "target": "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
             "plists": ["*"],
         }),
-        unexpected_control_keys = ["copy_input_on_success"],
+        unexpected_control_keys = [
+            "copy_input_on_success",
+            "validate_strings",
+        ],
         not_expected_execution_requirements = ["requires-darwin"],
         tags = [name],
     )

@@ -180,9 +180,10 @@ def _deduplicate(
       owners: The owners map for resources_provider computed by _expand_owners.
       processed_origins: The processed resources map for resources_provider computed by
           _expand_processed_origins.
-      processed_deduplication_map: A dictionary of keys to lists of short paths referencing already-
-          deduplicated resources that can be referenced by the resource processing aspect to avoid
-          duplicating files referenced by library targets and top level targets.
+      processed_deduplication_map: A dictionary of keys to structs holding sets of short paths
+          referencing already-deduplicated resources that can be referenced by the resource
+          processing aspect to avoid duplicating files referenced by library targets and top level
+          targets.
 
     Returns:
       A list of tuples with the resources present in avoid_providers removed from
@@ -208,11 +209,15 @@ def _deduplicate(
         multi_architecture_deduplication_set = {}
 
         # Update the deduplication map for this key, representing the domain of this library
-        # processable resource in bundling, and use that as our deduplication list for library
-        # processable resources.
-        if not processed_deduplication_map.get(key, None):
-            processed_deduplication_map[key] = []
-        processed_deduplication_list = processed_deduplication_map[key]
+        # processable resource in bundling, using O(1) sets for both exact processed origin tuples
+        # and individual origin short paths.
+        dedup_state = processed_deduplication_map.get(key, None)
+        if not dedup_state:
+            dedup_state = struct(
+                origin_tuples = set(),
+                origin_paths = set(),
+            )
+            processed_deduplication_map[key] = dedup_state
 
         deduped_files = []
         for to_bundle_file in files.to_list():
@@ -246,20 +251,19 @@ def _deduplicate(
                 # Check for duplicates referencing our map of where the processed resources were
                 # based from.
                 path_origins = processed_origins[short_path]
-                if path_origins in processed_deduplication_list:
+                path_origins_tuple = tuple(path_origins)
+                if path_origins_tuple in dedup_state.origin_tuples:
                     continue
-                processed_deduplication_list.append(path_origins)
+                dedup_state.origin_tuples.add(path_origins_tuple)
+                for path_origin in path_origins:
+                    dedup_state.origin_paths.add(path_origin)
             elif field in _PROCESSED_FIELDS:
                 # Check for duplicates across fields that can be processed by a resource aspect, to
                 # avoid dupes between top-level fields and fields processed by the resource aspect.
-                all_path_origins = [
-                    path_origin
-                    for path_origins in processed_deduplication_list
-                    for path_origin in path_origins
-                ]
-                if short_path in all_path_origins:
+                if short_path in dedup_state.origin_paths:
                     continue
-                processed_deduplication_list.append([short_path])
+                dedup_state.origin_tuples.add((short_path,))
+                dedup_state.origin_paths.add(short_path)
 
             deduped_files.append(to_bundle_file)
 
@@ -306,6 +310,28 @@ def _validate_processed_locales(*, label, locales_dropped, locales_included, loc
                   str(unused_locales) + " in locale filter. Please verify " +
                   "apple.locales_to_include or your bundle's resource_locales is defined properly.")
 
+def _collect_strings_for_validation(
+        *,
+        files,
+        matched_allowlist_entries,
+        seen_paths,
+        skipped_files,
+        strings_to_validate):
+    """Collects non-allowlisted `.strings`/`.stringsdict` files for batched validation."""
+    for file in files.to_list():
+        if not file.basename.endswith((".strings", ".stringsdict")):
+            continue
+        short_path = file.short_path
+        if short_path in seen_paths:
+            continue
+        seen_paths.add(short_path)
+        matched_entry = resource_actions.match_unvalidated_strings_allowlist(short_path)
+        if matched_entry:
+            matched_allowlist_entries.add(matched_entry)
+            skipped_files.add(short_path)
+            continue
+        strings_to_validate.append(file)
+
 def _resources_bundling_task_impl(
         *,
         actions,
@@ -330,6 +356,8 @@ def _resources_bundling_task_impl(
         rule_descriptor,
         rule_label,
         runfiles_providers,
+        settings_bundle,
+        strings_validation_warnings_collector,
         targets_to_avoid_must_be_owned,
         top_level_infoplists,
         top_level_resources,
@@ -447,6 +475,15 @@ def _resources_bundling_task_impl(
         default_lproj = "en.lproj"
 
     all_validation_outputs = []
+    strings_validation_outputs = []
+    build_settings = apple_xplat_toolchain_info.build_settings
+    is_opt = platform_prerequisites.config_vars["COMPILATION_MODE"] == "opt"
+    should_validate_strings = not is_opt and build_settings.validate_strings_with_plisttool
+    strings_to_validate = []
+    seen_validation_paths = set()
+    matched_allowlist_entries = set()
+    skipped_strings_files = set()
+
     for field in fields:
         deduplicated = _deduplicate(
             avoid_owners = avoid_owners,
@@ -473,6 +510,21 @@ def _resources_bundling_task_impl(
         BUG_URL = "https://github.com/bazelbuild/rules_apple/issues/new"
 
         for parent_dir, swift_module, files in deduplicated:
+            # Aspect-visited `.strings`/`.stringsdict` files move into `"processed"` via a
+            # zero-copy noop in non-opt builds (preserving original `File` objects), while
+            # top-level and custom-provider strings remain in `"strings"` and mergeable strings
+            # remain in `"mergeable_strings"`. `_collect_strings_for_validation` filters by file
+            # extension so non-strings artifacts in `"processed"` (such as `.plist` or `.png`)
+            # are ignored.
+            if should_validate_strings and field in ("processed", "strings", "mergeable_strings"):
+                _collect_strings_for_validation(
+                    files = files,
+                    matched_allowlist_entries = matched_allowlist_entries,
+                    seen_paths = seen_validation_paths,
+                    skipped_files = skipped_strings_files,
+                    strings_to_validate = strings_to_validate,
+                )
+
             if field == "mergeable_strings":
                 if not files:
                     fail("No files found for parent_dir: %s. This is a tooling error, please report a bug %s" % (parent_dir, BUG_URL))
@@ -550,6 +602,56 @@ def _resources_bundling_task_impl(
                         outputs = [validation_output],
                     )
 
+    if should_validate_strings:
+        if settings_bundle:
+            # Scan `"processed"` (aspect-visited `apple_resource_bundle`/`objc_library` settings
+            # bundles) alongside `"strings"` and `"mergeable_strings"`, keeping prebuilt
+            # `apple_bundle_import` settings bundles in `"unprocessed"` excluded (matching `opt`).
+            for settings_field in ("processed", "strings", "mergeable_strings"):
+                for _, _, files in getattr(settings_bundle, settings_field, None) or []:
+                    _collect_strings_for_validation(
+                        files = files,
+                        matched_allowlist_entries = matched_allowlist_entries,
+                        seen_paths = seen_validation_paths,
+                        skipped_files = skipped_strings_files,
+                        strings_to_validate = strings_to_validate,
+                    )
+
+        if matched_allowlist_entries:
+            if strings_validation_warnings_collector != None:
+                for entry in matched_allowlist_entries:
+                    strings_validation_warnings_collector["allowlist_entries"].add(entry)
+                for skipped_path in skipped_strings_files:
+                    strings_validation_warnings_collector["skipped_files"].add(skipped_path)
+            else:
+                resource_actions.warn_skipped_strings_validation(
+                    apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+                    matched_allowlist_entries = matched_allowlist_entries,
+                    rule_label = rule_label,
+                    skipped_file_count = len(skipped_strings_files),
+                )
+
+        if strings_to_validate:
+            strings_validation_output = intermediates.file(
+                actions = actions,
+                target_name = rule_label.name,
+                output_discriminator = output_discriminator,
+                file_name = "strings_validation.stamp",
+            )
+            resource_actions.validate_strings_files(
+                actions = actions,
+                apple_mac_toolchain_info = apple_mac_toolchain_info,
+                apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+                input_files = depset(strings_to_validate),
+                mac_exec_group = mac_exec_group,
+                output_file = strings_validation_output,
+                platform_prerequisites = platform_prerequisites,
+                rule_label = rule_label,
+                xplat_exec_group = xplat_exec_group,
+            )
+            all_validation_outputs.append(strings_validation_output)
+            strings_validation_outputs.append(strings_validation_output)
+
     if locales_requested:
         _validate_processed_locales(
             label = rule_label,
@@ -624,6 +726,7 @@ with dependencies where applicable. Please add a bundle ID to your target defini
         bundle_zips = bundle_zips,
         providers = returned_providers,
         output_groups = {"_validation": depset(all_validation_outputs)} if all_validation_outputs else {},
+        strings_validation_outputs = strings_validation_outputs,
     )
 
 def resources_bundling_task(
@@ -650,6 +753,8 @@ def resources_bundling_task(
         rule_descriptor,
         rule_label,
         runfiles_providers = [],
+        settings_bundle = None,
+        strings_validation_warnings_collector = None,
         targets_to_avoid_must_be_owned = True,
         top_level_infoplists = [],
         top_level_resources = {},
@@ -702,6 +807,12 @@ def resources_bundling_task(
         rule_descriptor: A rule descriptor for platform and product types from the rule context.
         rule_label: The label of the target being analyzed.
         runfiles_providers: List of `AppleRunfilesInfo` providers from dependencies to propagate.
+        settings_bundle: Optional `AppleResourceInfo` provider from the bundle's `settings_bundle`
+            target, whose strings are included in the bundle's batched `ValidateStrings` action.
+        strings_validation_warnings_collector: Optional dict with `"allowlist_entries"` and
+            `"skipped_files"` sets; when provided, allowlisted strings matches are added to the
+            collector instead of immediately emitting a warning so multi-slice rules (such as
+            `apple_xcframework`) can emit one deduplicated warning.
         targets_to_avoid_must_be_owned: Bool. Triggers validation confirming all
             `resource_providers_to_avoid` have been assigned owners. This is expected if
             `resource_providers_to_avoid` comes from a framework target rather than a list of
@@ -742,6 +853,8 @@ def resources_bundling_task(
         rule_descriptor = rule_descriptor,
         rule_label = rule_label,
         runfiles_providers = runfiles_providers,
+        settings_bundle = settings_bundle,
+        strings_validation_warnings_collector = strings_validation_warnings_collector,
         targets_to_avoid_must_be_owned = targets_to_avoid_must_be_owned,
         top_level_infoplists = top_level_infoplists,
         top_level_resources = top_level_resources,

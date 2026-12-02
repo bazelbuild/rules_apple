@@ -135,8 +135,10 @@ bzl_library(
     srcs = glob(["**/*.bzl"]),
     deps = [
         "//apple:linker",
+        "//apple:providers",
         "//apple/build_settings",
         "//apple/internal:entitlements_support",
+        "//apple/internal:resource_actions",
         "//apple/internal:secure_features_support",
         "//apple/internal:skills_bundle_support",
         "//apple/internal/aspects:resource_aspect",

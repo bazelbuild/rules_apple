@@ -13,6 +13,10 @@ load(
     "apple_xcframework",
 )
 load(
+    "//apple:resources.bzl",
+    "apple_resource_bundle",
+)
+load(
     "//apple:tvos.bzl",
     "tvos_application",
     "tvos_extension",
@@ -1570,5 +1574,29 @@ tvos_unit_test(
     test_host = ":app",
     deps = [
         "//test/starlark_tests/resources:objc_test_lib",
+    ],
+)
+
+apple_resource_bundle(
+    name = "settings_bundle_with_strings",
+    resources = [
+        "//test/starlark_tests/resources:nonlocalized.strings",
+        "//test/starlark_tests/resources:sample.plist",
+    ],
+    tags = common.fixture_tags,
+)
+
+tvos_application(
+    name = "app_with_settings_bundle_strings",
+    bundle_id = "com.google.example",
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_tvos.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    settings_bundle = ":settings_bundle_with_strings",
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
     ],
 )
