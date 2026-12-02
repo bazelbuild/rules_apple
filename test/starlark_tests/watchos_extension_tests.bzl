@@ -40,6 +40,10 @@ load(
     "linkmap_test",
 )
 load(
+    "//test/starlark_tests/rules:plisttool_action_test.bzl",
+    "plisttool_action_test",
+)
+load(
     "//test/starlark_tests/rules:validation_action_artifact_test.bzl",
     "validation_output_contents_test",
 )
@@ -277,6 +281,18 @@ def watchos_extension_test_suite(name):
         expected_contents = [
             "HelloWorldAppIntentsPackage",
         ],
+        tags = [name],
+    )
+
+    plisttool_action_test(
+        name = "{}_root_infoplist_requires_version_keys_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos:generic_ext",
+        target_mnemonic = "CompileRootInfoPlist",
+        expected_control_dict = json.encode({
+            "info_plist_options": {
+                "version_keys_required": True,
+            },
+        }),
         tags = [name],
     )
 

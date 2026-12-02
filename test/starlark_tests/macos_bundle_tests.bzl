@@ -35,6 +35,10 @@ load(
     "infoplist_contents_test",
 )
 load(
+    "//test/starlark_tests/rules:plisttool_action_test.bzl",
+    "plisttool_action_test",
+)
+load(
     ":common.bzl",
     "common",
 )
@@ -203,6 +207,18 @@ def macos_bundle_test_suite(name):
         text_test_values = [
             "^post-processed$",
         ],
+        tags = [name],
+    )
+
+    plisttool_action_test(
+        name = "{}_root_infoplist_requires_version_keys_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:bundle",
+        target_mnemonic = "CompileRootInfoPlist",
+        expected_control_dict = json.encode({
+            "info_plist_options": {
+                "version_keys_required": True,
+            },
+        }),
         tags = [name],
     )
 

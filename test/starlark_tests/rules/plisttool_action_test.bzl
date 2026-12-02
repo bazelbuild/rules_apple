@@ -21,6 +21,73 @@ load(
 
 visibility("//test/starlark_tests/...")
 
+def _assert_control_value_matches(env, root_expected, root_actual):
+    """Asserts that `root_actual` matches `root_expected`, using subset matching for dicts."""
+
+    # Starlark disallows recursion, so traverse nested dicts/lists with an explicit stack.
+    stack = [("", root_expected, root_actual)]
+    for _ in range(1000):
+        if not stack:
+            break
+        path, expected_value, actual_value = stack.pop()
+        if expected_value == "*":
+            continue
+
+        if type(expected_value) == "dict" and type(actual_value) == "dict":
+            for sub_key, sub_expected in expected_value.items():
+                sub_path = "{}.{}".format(path, sub_key) if path else sub_key
+                if sub_key not in actual_value:
+                    analysistest.fail(
+                        env,
+                        "Key '{}' not found in plisttool control dict. Actual dict: {}".format(
+                            sub_path,
+                            actual_value,
+                        ),
+                    )
+                    continue
+                stack.append((sub_path, sub_expected, actual_value[sub_key]))
+        elif type(expected_value) == "list" and type(actual_value) == "list":
+            if expected_value == ["*"]:
+                continue
+            if len(expected_value) != len(actual_value):
+                analysistest.fail(
+                    env,
+                    "Length of '{}' (expected: {}, actual: {}) doesn't match".format(
+                        path,
+                        len(expected_value),
+                        len(actual_value),
+                    ),
+                )
+                continue
+            for i, (e, a) in enumerate(zip(expected_value, actual_value)):
+                stack.append(("{}[{}]".format(path, i), e, a))
+        elif (
+            type(expected_value) == "string" and
+            type(actual_value) == "string" and
+            expected_value.startswith("*") and
+            len(expected_value) > 1
+        ):
+            if not actual_value.endswith(expected_value[1:]):
+                analysistest.fail(
+                    env,
+                    "Value of '{}' (expected suffix: {}, actual: {}) doesn't match".format(
+                        path,
+                        expected_value[1:],
+                        actual_value,
+                    ),
+                )
+        elif expected_value != actual_value:
+            analysistest.fail(
+                env,
+                "Value of '{}' (expected: {}, actual: {}) doesn't match".format(
+                    path,
+                    expected_value,
+                    actual_value,
+                ),
+            )
+    if stack:
+        analysistest.fail(env, "Exceeded max traversal depth while matching plisttool control dict.")
+
 def _plisttool_action_test_impl(ctx):
     env = analysistest.begin(ctx)
     target_under_test = analysistest.target_under_test(env)
@@ -50,46 +117,7 @@ def _plisttool_action_test_impl(ctx):
 
     expected_dict = json.decode(ctx.attr.expected_control_dict)
 
-    for key, expected_value in expected_dict.items():
-        if key not in actual_dict:
-            analysistest.fail(env, "Key '{}' not found in plisttool control dict. Actual dict: {}".format(key, actual_dict))
-            continue
-
-        actual_value = actual_dict[key]
-
-        if type(expected_value) == "list" and type(actual_value) == "list":
-            if len(expected_value) != len(actual_value):
-                # If expected value is just ["*"], we might just allow any list of any length?
-                # The user asked: "potentially have a '*' for each of the incoming files"
-                # This implies the length should match and each element in expected could be "*".
-                if expected_value != ["*"]:
-                    analysistest.fail(env, "Length of '{}' (expected: {}, actual: {}) doesn't match".format(key, len(expected_value), len(actual_value)))
-                    continue
-
-            # If the expected value is exactly ["*"], we don't need to match element by element
-            if expected_value == ["*"]:
-                continue
-
-            for i, (e, a) in enumerate(zip(expected_value, actual_value)):
-                if e != "*" and e != a:
-                    analysistest.fail(env, "List item {} of '{}' (expected: {}, actual: {}) doesn't match".format(i, key, e, a))
-        elif (
-            type(expected_value) == "string" and
-            type(actual_value) == "string" and
-            expected_value.startswith("*") and
-            len(expected_value) > 1
-        ):
-            if not actual_value.endswith(expected_value[1:]):
-                analysistest.fail(
-                    env,
-                    "Value of '{}' (expected suffix: {}, actual: {}) doesn't match".format(
-                        key,
-                        expected_value[1:],
-                        actual_value,
-                    ),
-                )
-        elif expected_value != "*" and expected_value != actual_value:
-            analysistest.fail(env, "Value of '{}' (expected: {}, actual: {}) doesn't match".format(key, expected_value, actual_value))
+    _assert_control_value_matches(env, expected_dict, actual_dict)
 
     for unexpected_key in ctx.attr.unexpected_control_keys:
         if unexpected_key in actual_dict:

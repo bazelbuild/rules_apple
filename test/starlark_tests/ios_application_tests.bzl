@@ -82,6 +82,10 @@ load(
     "output_group_zip_contents_test",
 )
 load(
+    "//test/starlark_tests/rules:plisttool_action_test.bzl",
+    "plisttool_action_test",
+)
+load(
     "//test/starlark_tests/rules:validation_action_artifact_test.bzl",
     "validation_output_contents_test",
 )
@@ -3338,6 +3342,53 @@ directories.
         not_contains = [
             "$BUNDLE_ROOT/_CodeSignature/CodeResources",
         ],
+        tags = [name],
+    )
+
+    plisttool_action_test(
+        name = "{}_root_infoplist_requires_version_keys_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        target_mnemonic = "CompileRootInfoPlist",
+        expected_control_dict = json.encode({
+            "info_plist_options": {
+                "version_keys_required": True,
+            },
+        }),
+        tags = [name],
+    )
+
+    plisttool_action_test(
+        name = "{}_root_infoplist_validates_extension_child_plist_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_ext",
+        target_mnemonic = "CompileRootInfoPlist",
+        expected_control_dict = json.encode({
+            "info_plist_options": {
+                "child_plists": {
+                    "//test/starlark_tests/targets_under_test/ios:ext": "*/Info.plist",
+                },
+                "version_keys_required": True,
+            },
+        }),
+        tags = [name],
+    )
+
+    plisttool_action_test(
+        name = "{}_root_infoplist_validates_watchos_app_child_plist_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_with_watchos_app",
+        target_mnemonic = "CompileRootInfoPlist",
+        expected_control_dict = json.encode({
+            "info_plist_options": {
+                "child_plist_required_values": {
+                    "//test/starlark_tests/targets_under_test/watchos:single_target_app_with_generic_ext": [
+                        [["WKCompanionAppBundleIdentifier"], "com.google"],
+                    ],
+                },
+                "child_plists": {
+                    "//test/starlark_tests/targets_under_test/watchos:single_target_app_with_generic_ext": "*/Info.plist",
+                },
+                "version_keys_required": True,
+            },
+        }),
         tags = [name],
     )
 
