@@ -103,10 +103,13 @@ esac"
     "xctestrun_template=unused"
     "xctrunner_entitlements_template=unused"
   )
-  local contents substitution
+  local contents substitution placeholder value
   contents="$(<"$template")"
   for substitution in "${substitutions[@]}"; do
-    contents="${contents//"%(${substitution%%=*})s"/"${substitution#*=}"}"
+    placeholder="%(${substitution%%=*})s"
+    value="${substitution#*=}"
+    # Bash 3.2 keeps quotes in the replacement literally, so leave it unquoted.
+    contents="${contents//"$placeholder"/$value}"
   done
   if [[ "$contents" == *"%("*")s"* ]]; then
     fail "unsubstituted placeholder in the runner template"
