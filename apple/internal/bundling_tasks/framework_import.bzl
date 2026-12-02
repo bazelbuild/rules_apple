@@ -299,7 +299,7 @@ a framework that is bundled and signed for Xcode that will pass App Store Connec
             args.add("--disable-signing")
 
         # Inputs of the action are all the framework files, plus binaries needed for identifying the
-        # current build's preferred architecture, and the provisioning profile when signing.
+        # current build's preferred architecture, and the provisioning profile when signing with it.
         input_files = (
             files_by_framework[framework_basename] +
             framework_binaries_by_framework[framework_basename]
@@ -310,7 +310,7 @@ a framework that is bundled and signed for Xcode that will pass App Store Connec
             codesign_args,
         ])
         if run_on_darwin:
-            if codesign_args and provisioning_profile and not codesigning_config.use_adhoc_sign:
+            if codesign_args and codesigning_config.use_mobileprovision:
                 input_files.append(provisioning_profile)
 
             tools = []

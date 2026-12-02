@@ -223,6 +223,15 @@ analysis_target_actions_xplat_codesigning_device_test = make_analysis_target_act
     },
 )
 
+analysis_target_actions_xplat_codesigning_device_signing_certificate_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_codesigningtool_on_mac: False,
+        build_settings_labels.signing_certificate_name: "Apple Development",
+        "//command_line_option:ios_multi_cpus": "arm64",
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
 analysis_target_actions_tree_artifacts_outputs_xplat_codesigning_test = make_analysis_target_actions_test(
     config_settings = {
         build_settings_labels.force_codesigningtool_on_mac: False,
@@ -235,6 +244,16 @@ analysis_target_actions_tree_artifacts_outputs_xplat_codesigning_device_test = m
     config_settings = {
         build_settings_labels.force_codesigningtool_on_mac: False,
         build_settings_labels.signing_certificate_name: "",
+        build_settings_labels.use_tree_artifacts_outputs: True,
+        "//command_line_option:ios_multi_cpus": "arm64",
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+analysis_target_actions_tree_artifacts_outputs_xplat_codesigning_device_signing_certificate_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_codesigningtool_on_mac: False,
+        build_settings_labels.signing_certificate_name: "Apple Development",
         build_settings_labels.use_tree_artifacts_outputs: True,
         "//command_line_option:ios_multi_cpus": "arm64",
         "//command_line_option:macos_cpus": "arm64",
@@ -2704,8 +2723,8 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "ProcessAndSign",
         expected_content = ["/usr/bin/codesign"],
-        not_expected_content = ["adhoc_sign"],
-        expected_inputs = ["_ios.mobileprovision"],
+        not_expected_content = ["adhoc_sign", "--mobileprovision"],
+        not_expected_inputs = ["_ios.mobileprovision"],
         expected_execution_requirements = {
             "no-sandbox": "1",
             "requires-darwin": "",
@@ -2789,6 +2808,23 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
         tags = [name],
     )
 
+    # Device builds with an explicit signing_certificate_name pass --identity rather than
+    # --mobileprovision, so ProcessAndSign does not stage the provisioning profile as an input.
+    analysis_target_actions_xplat_codesigning_device_signing_certificate_test(
+        name = "{}_process_and_sign_device_signing_certificate_omits_provisioning_profile_input_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        target_mnemonic = "ProcessAndSign",
+        expected_argv = ["should_sign"],
+        expected_content = ["/usr/bin/codesign", "--identity 'Apple Development'"],
+        not_expected_content = ["adhoc_sign", "--mobileprovision"],
+        not_expected_inputs = ["_ios.mobileprovision"],
+        expected_execution_requirements = {
+            "no-sandbox": "1",
+            "requires-darwin": "",
+        },
+        tags = [name],
+    )
+
     archive_contents_test(
         name = "{}_disable_legacy_signing_archive_contents_test".format(name),
         build_type = "device",
@@ -2855,8 +2891,8 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "ProcessAndSign",
         expected_content = ["/usr/bin/codesign"],
-        not_expected_content = ["adhoc_sign"],
-        expected_inputs = ["_ios.mobileprovision"],
+        not_expected_content = ["adhoc_sign", "--mobileprovision"],
+        not_expected_inputs = ["_ios.mobileprovision"],
         expected_execution_requirements = {
             "no-sandbox": "1",
             "requires-darwin": "",
@@ -2902,8 +2938,8 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "BundleTreeApp",
         expected_content = ["/usr/bin/codesign"],
-        not_expected_content = ["adhoc_sign"],
-        expected_inputs = ["_ios.mobileprovision"],
+        not_expected_content = ["adhoc_sign", "--mobileprovision"],
+        not_expected_inputs = ["_ios.mobileprovision"],
         expected_execution_requirements = {
             "no-sandbox": "1",
             "requires-darwin": "",
@@ -2961,9 +2997,23 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
         name = "{}_bundle_tree_app_xplat_codesigning_with_provisioning_profile_requires_darwin_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "BundleTreeApp",
-        expected_content = ["/usr/bin/codesign"],
+        expected_content = ["/usr/bin/codesign", "--mobileprovision"],
         not_expected_content = ["adhoc_sign"],
         expected_inputs = ["_ios.mobileprovision"],
+        expected_execution_requirements = {
+            "no-sandbox": "1",
+            "requires-darwin": "",
+        },
+        tags = [name],
+    )
+
+    analysis_target_actions_tree_artifacts_outputs_xplat_codesigning_device_signing_certificate_test(
+        name = "{}_bundle_tree_app_device_signing_certificate_omits_provisioning_profile_input_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        target_mnemonic = "BundleTreeApp",
+        expected_content = ["/usr/bin/codesign", "--identity 'Apple Development'"],
+        not_expected_content = ["adhoc_sign", "--mobileprovision"],
+        not_expected_inputs = ["_ios.mobileprovision"],
         expected_execution_requirements = {
             "no-sandbox": "1",
             "requires-darwin": "",
@@ -3030,7 +3080,8 @@ directories.
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--codesign /usr/bin/codesign"],
-        expected_inputs = ["_ios.mobileprovision"],
+        not_expected_argv = ["--mobileprovision"],
+        not_expected_inputs = ["_ios.mobileprovision"],
         tags = [name],
     )
 
@@ -3108,9 +3159,19 @@ directories.
         name = "{}_imported_xcframework_xplat_codesigning_device_presigns_framework_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
-        expected_argv = ["--codesign /usr/bin/codesign"],
+        expected_argv = ["--codesign /usr/bin/codesign", "--mobileprovision"],
         expected_inputs = ["_ios.mobileprovision"],
         not_expected_argv = ["--disable-signing"],
+        tags = [name],
+    )
+
+    analysis_target_actions_xplat_codesigning_device_signing_certificate_test(
+        name = "{}_imported_xcframework_device_signing_certificate_omits_provisioning_profile_input_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
+        target_mnemonic = "ImportedDynamicFrameworkProcessor",
+        expected_argv = ["--codesign /usr/bin/codesign", "--identity Apple Development"],
+        not_expected_argv = ["--disable-signing", "--mobileprovision"],
+        not_expected_inputs = ["_ios.mobileprovision"],
         tags = [name],
     )
 
@@ -3220,7 +3281,7 @@ directories.
         name = "{}_imported_xcframework_device_presigning_requires_darwin_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
-        expected_argv = ["--codesign /usr/bin/codesign"],
+        expected_argv = ["--codesign /usr/bin/codesign", "--mobileprovision"],
         expected_inputs = ["_ios.mobileprovision"],
         expected_execution_requirements = {"requires-darwin": ""},
         not_expected_argv = ["--disable-signing"],
@@ -3232,9 +3293,9 @@ directories.
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--codesign /usr/bin/codesign"],
-        expected_inputs = ["_ios.mobileprovision"],
+        not_expected_inputs = ["_ios.mobileprovision"],
         expected_execution_requirements = {"requires-darwin": ""},
-        not_expected_argv = ["--disable-signing"],
+        not_expected_argv = ["--disable-signing", "--mobileprovision"],
         tags = [name],
     )
 

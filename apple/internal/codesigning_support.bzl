@@ -127,19 +127,6 @@ def _resolve_signing_identity(
         return struct(identity = None, use_mobileprovision = True)
     return struct(identity = _ADHOC_PSEUDO_IDENTITY, use_mobileprovision = False)
 
-def _is_adhoc_signing(
-        *,
-        build_settings,
-        platform_prerequisites,
-        provisioning_profile):
-    """Returns True if the signing operation uses the ad-hoc pseudo-identity ("-")."""
-    signing_identity = _resolve_signing_identity(
-        build_settings = build_settings,
-        platform_prerequisites = platform_prerequisites,
-        provisioning_profile = provisioning_profile,
-    )
-    return signing_identity.identity == _ADHOC_PSEUDO_IDENTITY
-
 def _should_sign_on_mac(
         *,
         apple_xplat_toolchain_info,
@@ -158,11 +145,12 @@ def _resolve_codesigning_config(
         platform_prerequisites,
         provisioning_profile):
     """Resolves the execution mode, tool targets, and codesign binary path for signing."""
-    is_adhoc = _is_adhoc_signing(
+    signing_identity = _resolve_signing_identity(
         build_settings = apple_xplat_toolchain_info.build_settings,
         platform_prerequisites = platform_prerequisites,
         provisioning_profile = provisioning_profile,
     )
+    is_adhoc = signing_identity.identity == _ADHOC_PSEUDO_IDENTITY
     use_adhoc_sign = (
         is_adhoc and
         not apple_xplat_toolchain_info.build_settings.force_codesigningtool_on_mac
@@ -182,6 +170,7 @@ def _resolve_codesigning_config(
                     apple_mac_toolchain_info.adhoc_sign,
                 ],
                 use_adhoc_sign = True,
+                use_mobileprovision = signing_identity.use_mobileprovision,
             )
         return struct(
             codesign_path = _MACOS_CODESIGN_PATH,
@@ -189,6 +178,7 @@ def _resolve_codesigning_config(
             sign_on_mac = True,
             tools = [apple_mac_toolchain_info.codesigningtool],
             use_adhoc_sign = False,
+            use_mobileprovision = signing_identity.use_mobileprovision,
         )
     return struct(
         codesign_path = apple_xplat_toolchain_info.adhoc_sign.executable.path,
@@ -199,6 +189,7 @@ def _resolve_codesigning_config(
             apple_xplat_toolchain_info.adhoc_sign,
         ],
         use_adhoc_sign = True,
+        use_mobileprovision = signing_identity.use_mobileprovision,
     )
 
 def _codesign_args_for_path(
@@ -800,7 +791,7 @@ def _post_process_and_sign_archive_action(
         processing_tools.extend(codesigning_config.tools)
         if entitlements:
             input_files.append(entitlements)
-        if provisioning_profile and not codesigning_config.use_adhoc_sign:
+        if codesigning_config.use_mobileprovision:
             input_files.append(provisioning_profile)
 
     ipa_post_processor_path = ""
@@ -965,7 +956,7 @@ def _sign_binary_action(
     direct_inputs = [input_binary]
     if entitlements:
         direct_inputs.append(entitlements)
-    if provisioning_profile and not codesigning_config.use_adhoc_sign:
+    if codesigning_config.use_mobileprovision:
         direct_inputs.append(provisioning_profile)
 
     command = [

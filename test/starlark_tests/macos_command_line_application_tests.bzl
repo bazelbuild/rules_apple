@@ -417,7 +417,7 @@ def macos_command_line_application_test_suite(name):
         target_mnemonic = "SignBinary",
         expected_argv = ["--codesign /usr/bin/codesign", "--identity '-'"],
         not_expected_argv = ["--mobileprovision"],
-        expected_inputs = ["_macos.provisionprofile"],
+        not_expected_inputs = ["_macos.provisionprofile"],
         expected_execution_requirements = {
             "no-sandbox": "1",
             "requires-darwin": "",
@@ -454,7 +454,7 @@ def macos_command_line_application_test_suite(name):
         name = "{}_sign_binary_xplat_codesigning_with_provisioning_profile_requires_darwin_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_info_plists",
         target_mnemonic = "SignBinary",
-        expected_argv = ["--codesign /usr/bin/codesign"],
+        expected_argv = ["--codesign /usr/bin/codesign", "--mobileprovision"],
         expected_inputs = ["_macos.provisionprofile"],
         expected_execution_requirements = {
             "no-sandbox": "1",
@@ -468,6 +468,20 @@ def macos_command_line_application_test_suite(name):
         target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
         target_mnemonic = "SignBinary",
         expected_argv = ["--codesign /usr/bin/codesign"],
+        expected_execution_requirements = {
+            "no-sandbox": "1",
+            "requires-darwin": "",
+        },
+        tags = [name],
+    )
+
+    analysis_target_actions_xplat_codesigning_with_signing_certificate_test(
+        name = "{}_sign_binary_signing_certificate_omits_provisioning_profile_input_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_info_plists",
+        target_mnemonic = "SignBinary",
+        expected_argv = ["--codesign /usr/bin/codesign", "--identity 'Apple Development'"],
+        not_expected_argv = ["--mobileprovision"],
+        not_expected_inputs = ["_macos.provisionprofile"],
         expected_execution_requirements = {
             "no-sandbox": "1",
             "requires-darwin": "",

@@ -653,7 +653,7 @@ def _bundle_post_process_and_sign(
             if entitlements:
                 extra_input_files.append(entitlements)
 
-            if provisioning_profile and not codesigning_config.use_adhoc_sign:
+            if codesigning_config.use_mobileprovision:
                 extra_input_files.append(provisioning_profile)
 
         _bundle_task_output_files(
