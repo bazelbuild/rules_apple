@@ -216,14 +216,3 @@ skills_processor_action_test = analysistest.make(
         "//command_line_option:macos_cpus": "arm64",
     },
 )
-
-def _skills_xcode_version_flag_impl(ctx):
-    version = ctx.attr._xcode_config[apple_common.XcodeVersionConfig].xcode_version()
-    return [config_common.FeatureFlagInfo(value = "true" if version and version >= apple_common.dotted_version("27.3") else "false")]
-
-skills_xcode_version_flag = rule(
-    implementation = _skills_xcode_version_flag_impl,
-    attrs = {
-        "_xcode_config": attr.label(default = configuration_field(fragment = "apple", name = "xcode_config_label")),
-    },
-)

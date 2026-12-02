@@ -50,10 +50,6 @@ load(
     "apple_skills_bundle_info_test",
     "skills_processor_action_test",
 )
-load(
-    ":common.bzl",
-    "common",
-)
 
 visibility("private")
 
@@ -384,14 +380,14 @@ _analysis_target_actions_tree_artifacts_outputs_disable_legacy_signing_test = ma
 def apple_skills_bundle_test_suite(name):
     """Test suite for `apple_skills_bundle`.
 
-    The default suite runs with the configured Xcode. The explicit manual suite
-    `apple_skills_bundle_tests` exercises skills compilation with Xcode 27.3 or later.
-
     Args:
         name: The base name prefix for generated test targets.
     """
     tier1_tags = [name]
-    tier2_tags = common.fixture_tags
+    requires_xcode_27_3 = select({
+        "{}:xcode_at_least_27_3".format(_FIXTURES_PKG): [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    })
     tier2_test_names = []
 
     # -----------------------------------------------------------------------------------
@@ -724,7 +720,8 @@ def apple_skills_bundle_test_suite(name):
         skills_processor_action_test(
             name = proc_test_name,
             expected_skills = expected_skills,
-            tags = tier2_tags,
+            tags = [name],
+            target_compatible_with = requires_xcode_27_3,
             target_under_test = "{}:{}".format(_FIXTURES_PKG, target_name),
         )
 
@@ -739,7 +736,8 @@ def apple_skills_bundle_test_suite(name):
                 "skills_compiled/Skills.skillsc",
                 "\"dest\":\"{}\"".format(expected_dest),
             ],
-            tags = tier2_tags,
+            tags = [name],
+            target_compatible_with = requires_xcode_27_3,
             target_mnemonic = "BundleTreeApp",
             target_under_test = "{}:{}".format(_FIXTURES_PKG, target_name),
         )
@@ -755,7 +753,8 @@ def apple_skills_bundle_test_suite(name):
                 "$BUNDLE_ROOT/Shared.skillsbundle",
                 "$RESOURCE_ROOT/Shared.skillsbundle",
             ],
-            tags = tier2_tags,
+            tags = [name],
+            target_compatible_with = requires_xcode_27_3,
             target_under_test = "{}:{}".format(_FIXTURES_PKG, target_name),
         )
 
@@ -768,7 +767,8 @@ def apple_skills_bundle_test_suite(name):
             "skills_compiled/Skills.skillsc",
             "\"dest\":\"Payload/ios_app_with_skills.app/Metadata.appintents/Skills.skillsc\"",
         ],
-        tags = tier2_tags,
+        tags = [name],
+        target_compatible_with = requires_xcode_27_3,
         target_mnemonic = "BundleApp",
         target_under_test = "{}:ios_app_with_skills".format(_FIXTURES_PKG),
     )
@@ -780,7 +780,8 @@ def apple_skills_bundle_test_suite(name):
         name = multi_hop_test_name,
         expected_skills = ["hop-a", "hop-b", "meal-planning"],
         not_expected_skills = ["unreachable-skill"],
-        tags = tier2_tags,
+        tags = [name],
+        target_compatible_with = requires_xcode_27_3,
         target_under_test = "{}:ios_app_multi_hop_and_gap".format(_FIXTURES_PKG),
     )
 
@@ -791,7 +792,8 @@ def apple_skills_bundle_test_suite(name):
         name = avoid_owners_test_name,
         expected_skills = ["meal-planning"],
         not_expected_skills = ["framework-skill"],
-        tags = tier2_tags,
+        tags = [name],
+        target_compatible_with = requires_xcode_27_3,
         target_under_test = "{}:ios_app_with_framework_skills".format(_FIXTURES_PKG),
     )
 
@@ -802,7 +804,8 @@ def apple_skills_bundle_test_suite(name):
         name = diamond_fw_test_name,
         expected_skills = ["meal-planning"],
         not_expected_skills = ["extension-skill", "framework-skill"],
-        tags = tier2_tags,
+        tags = [name],
+        target_compatible_with = requires_xcode_27_3,
         target_under_test = "{}:ios_app_diamond_framework_skills".format(_FIXTURES_PKG),
     )
 
@@ -816,7 +819,8 @@ def apple_skills_bundle_test_suite(name):
         skills_processor_action_test(
             name = tname,
             expected_skills = expected_skills,
-            tags = tier2_tags,
+            tags = [name],
+            target_compatible_with = requires_xcode_27_3,
             target_under_test = "{}:{}".format(_FIXTURES_PKG, login_item_target),
         )
 
@@ -831,7 +835,8 @@ def apple_skills_bundle_test_suite(name):
         skills_processor_action_test(
             name = tname,
             expected_skills = expected_skills,
-            tags = tier2_tags,
+            tags = [name],
+            target_compatible_with = requires_xcode_27_3,
             target_under_test = "{}:{}".format(_FIXTURES_PKG, gated_target),
         )
 
@@ -847,7 +852,8 @@ def apple_skills_bundle_test_suite(name):
         analysis_failure_message_test(
             name = tname,
             expected_error = "Duplicate App Intents skill name (case-insensitive) found across bundles",
-            tags = tier2_tags,
+            tags = [name],
+            target_compatible_with = requires_xcode_27_3,
             target_under_test = "{}:{}".format(_FIXTURES_PKG, collision_target),
         )
 
@@ -863,14 +869,14 @@ def apple_skills_bundle_test_suite(name):
                 "shared-recipe",
             ],
         },
-        tags = tier2_tags,
+        tags = [name],
+        target_compatible_with = requires_xcode_27_3,
         target_under_test = "{}:ios_app_with_skills".format(_FIXTURES_PKG),
         verifier_script = "verifier_scripts/sirimetadataanalyzer_skills_verifier.sh",
     )
 
     native.test_suite(
         name = "{}_tests".format(name),
-        tags = tier2_tags,
         tests = tier2_test_names,
     )
 
