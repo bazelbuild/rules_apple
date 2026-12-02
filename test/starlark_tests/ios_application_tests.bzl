@@ -173,6 +173,21 @@ analysis_target_actions_tree_artifacts_outputs_disable_legacy_signing_test = mak
     },
 )
 
+analysis_target_actions_no_codesign_simulator_bundles_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.codesign_simulator_bundles: "false",
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+analysis_target_actions_tree_artifacts_outputs_no_codesign_simulator_bundles_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.codesign_simulator_bundles: "false",
+        build_settings_labels.use_tree_artifacts_outputs: True,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
 analysis_target_actions_macos_codesigning_test = make_analysis_target_actions_test(
     config_settings = {
         build_settings_labels.force_codesigningtool_on_mac: True,
@@ -3273,6 +3288,57 @@ directories.
         tags = [
             name,
         ],
+    )
+
+    archive_contents_test(
+        name = "{}_pkginfo_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        contains = [
+            "$BUNDLE_ROOT/PkgInfo",
+        ],
+        text_test_file = "$BUNDLE_ROOT/PkgInfo",
+        text_test_values = [
+            "^APPL????$",
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_no_codesign_simulator_bundles_test(
+        name = "{}_no_codesign_simulator_bundles_skips_bundle_signing_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = ["--directory_to_sign"],
+        not_expected_content = ["--target_to_sign"],
+        tags = [name],
+    )
+
+    analysis_target_actions_tree_artifacts_outputs_no_codesign_simulator_bundles_test(
+        name = "{}_tree_artifacts_outputs_no_codesign_simulator_bundles_skips_bundle_signing_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        target_mnemonic = "BundleTreeApp",
+        expected_content = ["--directory_to_sign"],
+        not_expected_content = ["--target_to_sign"],
+        tags = [name],
+    )
+
+    archive_contents_test(
+        name = "{}_tree_artifacts_outputs_no_codesign_simulator_bundles_contents_test".format(name),
+        build_type = "simulator",
+        build_settings = {
+            build_settings_labels.codesign_simulator_bundles: "false",
+            build_settings_labels.use_tree_artifacts_outputs: "True",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        contains = [
+            "$BUNDLE_ROOT/app_minimal",
+            "$BUNDLE_ROOT/Info.plist",
+            "$BUNDLE_ROOT/PkgInfo",
+        ],
+        not_contains = [
+            "$BUNDLE_ROOT/_CodeSignature/CodeResources",
+        ],
+        tags = [name],
     )
 
     native.test_suite(

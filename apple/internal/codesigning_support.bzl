@@ -382,6 +382,7 @@ def _signing_command_lines(
 
 def _should_sign_simulator_bundles(
         *,
+        build_settings,
         config_vars,
         rule_descriptor):
     """Check if a main bundle should be codesigned.
@@ -390,6 +391,7 @@ def _should_sign_simulator_bundles(
     the other bundles.
 
     Args:
+      build_settings: A `dict`-like struct describing build settings.
       config_vars: The config_vars from `ctx.var`.
       rule_descriptor: A rule descriptor for platform and product types from the rule context.
 
@@ -398,6 +400,11 @@ def _should_sign_simulator_bundles(
     """
     if not rule_descriptor.skip_simulator_signing_allowed:
         return True
+
+    if build_settings.codesign_simulator_bundles == "true":
+        return True
+    elif build_settings.codesign_simulator_bundles == "false":
+        return False
 
     # Default is to sign.
     return defines.bool_value(
@@ -425,11 +432,12 @@ def _should_sign_bundles(*, cc_configured_features, provisioning_profile, rule_d
 
     return should_sign_bundles
 
-def _will_sign_bundle_path(*, platform_prerequisites, rule_descriptor):
+def _will_sign_bundle_path(*, build_settings, platform_prerequisites, rule_descriptor):
     """Returns whether the bundle path itself is eligible for signing on the target platform."""
     return (
         platform_prerequisites.platform.is_device or
         _should_sign_simulator_bundles(
+            build_settings = build_settings,
             config_vars = platform_prerequisites.config_vars,
             rule_descriptor = rule_descriptor,
         )
@@ -472,6 +480,7 @@ def _codesigning_args(
         return []
 
     if not is_framework and not _will_sign_bundle_path(
+        build_settings = build_settings,
         platform_prerequisites = platform_prerequisites,
         rule_descriptor = rule_descriptor,
     ):
@@ -591,6 +600,7 @@ def _codesigning_command(
                 ),
             )
         if _will_sign_bundle_path(
+            build_settings = build_settings,
             platform_prerequisites = platform_prerequisites,
             rule_descriptor = rule_descriptor,
         ):
@@ -1019,6 +1029,7 @@ def _should_compress_archive(*, build_settings, platform_prerequisites):
 
 def _should_mark_framework_signed(
         *,
+        build_settings,
         cc_configured_features,
         platform_prerequisites,
         provisioning_profile,
@@ -1039,6 +1050,7 @@ def _should_mark_framework_signed(
     be falsely excluded from outer signing.
 
     Args:
+      build_settings: A `dict`-like struct describing build settings.
       cc_configured_features: A struct returned by `features_support.cc_configured_features(...)`
           to capture the rule ctx for a deferred `cc_common.configure_features(...)` call.
       platform_prerequisites: Struct containing information on the platform being targeted.
@@ -1059,6 +1071,7 @@ def _should_mark_framework_signed(
             rule_descriptor = rule_descriptor,
         ) and
         _will_sign_bundle_path(
+            build_settings = build_settings,
             platform_prerequisites = platform_prerequisites,
             rule_descriptor = rule_descriptor,
         )

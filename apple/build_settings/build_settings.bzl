@@ -187,6 +187,13 @@ Toggle whether to bundle included watchOS applications within an iOS application
 """,
         default = True,
     ),
+    "codesign_simulator_bundles": struct(
+        doc = """
+Tri-state string ('true', 'false', or '') to force simulator bundle codesigning on or off, overrides standard define behaviour.
+""",
+        default = "",
+        values = ["true", "false", ""],
+    ),
     "compress_zip": struct(
         doc = """
 Tri-state string ('true', 'false', or '') to force zip compression on or off, overrides standard define behaviour.

@@ -522,6 +522,12 @@ Each apple_bundle_import target must reference files from a single .bundle direc
     archive_contents_test(
         name = "{}_deduplicate_generated_resources_test".format(name),
         build_type = "simulator",
+        cpus = {
+            "ios_multi_cpus": [
+                "x86_64",
+                "sim_arm64",
+            ],
+        },
         plist_test_file = "$CONTENT_ROOT/bundle_library_ios.bundle/generated.strings",
         plist_test_values = {
             "generated_string": "I like turtles!",
@@ -898,6 +904,45 @@ Each apple_bundle_import target must reference files from a single .bundle direc
             "$BUNDLE_ROOT/shared_res.strings",
             "$BUNDLE_ROOT/ownerless_chain_res.strings",
         ],
+        tags = [name],
+    )
+
+    # Verify transitive apple_resource_bundle selects device-appropriate resources in a multi-arch
+    # device build and simulator-appropriate resources in a multi-arch simulator build.
+    archive_contents_test(
+        name = "{}_multi_arch_device_dependent_resource_bundle_test".format(name),
+        build_type = "device",
+        cpus = {
+            "ios_multi_cpus": [
+                "arm64",
+                "arm64e",
+            ],
+        },
+        contains = [
+            "$BUNDLE_ROOT/ios_device_dependent_text_file.bundle/ios_foo_device.txt",
+        ],
+        not_contains = [
+            "$BUNDLE_ROOT/ios_device_dependent_text_file.bundle/ios_foo_sim.txt",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_device_dependent_resource_bundle",
+        tags = [name],
+    )
+    archive_contents_test(
+        name = "{}_multi_arch_simulator_dependent_resource_bundle_test".format(name),
+        build_type = "simulator",
+        cpus = {
+            "ios_multi_cpus": [
+                "x86_64",
+                "sim_arm64",
+            ],
+        },
+        contains = [
+            "$BUNDLE_ROOT/ios_device_dependent_text_file.bundle/ios_foo_sim.txt",
+        ],
+        not_contains = [
+            "$BUNDLE_ROOT/ios_device_dependent_text_file.bundle/ios_foo_device.txt",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_device_dependent_resource_bundle",
         tags = [name],
     )
 

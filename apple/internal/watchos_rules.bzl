@@ -917,6 +917,7 @@ def _watchos_framework_impl(ctx):
     resource_deps = ctx.attr.deps + ctx.attr.resources
     signed_frameworks = []
     if codesigning_support.should_mark_framework_signed(
+        build_settings = apple_xplat_toolchain_info.build_settings,
         cc_configured_features = cc_configured_features,
         platform_prerequisites = platform_prerequisites,
         provisioning_profile = provisioning_profile,
