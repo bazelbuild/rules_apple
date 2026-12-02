@@ -1,3 +1,4 @@
+load("@apple_support//xcode:xcode_version_at_least.bzl", "xcode_version_at_least")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_swift//swift:swift_library.bzl", "swift_library")
 load(
@@ -44,7 +45,6 @@ load(
     "//test/starlark_tests/rules:skills_bundle_test_helpers.bzl",
     "dummy_app_intents_bundle_info",
     "dummy_skill_directory",
-    "skills_xcode_version_flag",
 )
 
 licenses(["notice"])
@@ -195,14 +195,9 @@ apple_skills_bundle(
     tags = common.fixture_tags,
 )
 
-skills_xcode_version_flag(
-    name = "supports_skills",
-    tags = common.fixture_tags,
-)
-
-config_setting(
+xcode_version_at_least(
     name = "xcode_at_least_27_3",
-    flag_values = {":supports_skills": "true"},
+    minimum_xcode_version = "27.3",
     tags = common.fixture_tags,
 )
 
