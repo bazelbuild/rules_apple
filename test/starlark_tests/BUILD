@@ -140,6 +140,7 @@ bzl_library(
         "//apple/internal:secure_features_support",
         "//apple/internal:skills_bundle_support",
         "//apple/internal/aspects:resource_aspect",
+        "//apple/internal/aspects:swift_const_values_aspect",
         "//test/starlark_tests/rules:test_rules",
         "//tools/build_defs/build_test",
         "//tools/build_defs/write_file:bzl_lib",

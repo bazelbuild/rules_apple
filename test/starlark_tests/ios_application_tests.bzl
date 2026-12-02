@@ -15,8 +15,17 @@
 """ios_application Starlark tests."""
 
 load(
+    "@bazel_skylib//lib:unittest.bzl",
+    "analysistest",
+    "unittest",
+)
+load(
     "//apple/build_settings:build_settings.bzl",
     "build_settings_labels",
+)
+load(
+    "//apple/internal/aspects:swift_const_values_aspect.bzl",
+    "swift_const_values_aspect",
 )
 load(
     "//test/starlark_tests/rules:analysis_failure_message_test.bzl",
@@ -302,6 +311,114 @@ analysis_target_actions_xplat_imported_framework_processor_macos_codesigning_tes
         build_settings_labels.force_imported_dynamic_framework_processor_on_mac: False,
         "//command_line_option:macos_cpus": "arm64",
     },
+)
+
+def _swift_const_values_validation_analysis_test_impl(ctx):
+    """Verifies validation actions and `_validation` outputs on a target or aspect."""
+    env = analysistest.begin(ctx)
+    target_under_test = analysistest.target_under_test(env)
+    target_actions = target_under_test.actions
+
+    if ctx.attr.target_mnemonic:
+        matching_actions = [
+            a
+            for a in target_actions
+            if a.mnemonic == ctx.attr.target_mnemonic
+        ]
+        if not matching_actions:
+            unittest.fail(
+                env,
+                "Could not find any action with mnemonic '{}'".format(ctx.attr.target_mnemonic),
+            )
+        else:
+            action_argvs = [
+                " " + " ".join(a.argv) + " "
+                for a in matching_actions
+                if a.argv != None
+            ]
+            if not action_argvs and (ctx.attr.expected_argv or ctx.attr.not_expected_argv):
+                unittest.fail(
+                    env,
+                    "Actions with mnemonic '{}' had no inspectable argv".format(
+                        ctx.attr.target_mnemonic,
+                    ),
+                )
+            for expected_argv in ctx.attr.expected_argv:
+                if not any([" " + expected_argv + " " in argv for argv in action_argvs]):
+                    unittest.fail(
+                        env,
+                        "Expected '{}' in '{}' argv, got: {}".format(
+                            expected_argv,
+                            ctx.attr.target_mnemonic,
+                            action_argvs,
+                        ),
+                    )
+            for not_expected_argv in ctx.attr.not_expected_argv:
+                if any([" " + not_expected_argv + " " in argv for argv in action_argvs]):
+                    unittest.fail(
+                        env,
+                        "Did not expect '{}' in '{}' argv, got: {}".format(
+                            not_expected_argv,
+                            ctx.attr.target_mnemonic,
+                            action_argvs,
+                        ),
+                    )
+
+    for action in target_actions:
+        if action.mnemonic in ctx.attr.not_expected_mnemonic:
+            unittest.fail(
+                env,
+                "Unexpected '{}' action found on target {}".format(
+                    action.mnemonic,
+                    target_under_test.label,
+                ),
+            )
+
+    validation_basenames = []
+    if OutputGroupInfo in target_under_test:
+        validation_files = getattr(target_under_test[OutputGroupInfo], "_validation", None)
+        if validation_files:
+            validation_basenames = [f.basename for f in validation_files.to_list()]
+
+    for expected_name in ctx.attr.expected_validation_outputs:
+        if expected_name not in validation_basenames:
+            unittest.fail(
+                env,
+                "Expected '{}' in _validation outputs, got: {}".format(
+                    expected_name,
+                    validation_basenames,
+                ),
+            )
+
+    for not_expected_name in ctx.attr.not_expected_validation_outputs:
+        if not_expected_name in validation_basenames:
+            unittest.fail(
+                env,
+                "Did not expect '{}' in _validation outputs, got: {}".format(
+                    not_expected_name,
+                    validation_basenames,
+                ),
+            )
+
+    return analysistest.end(env)
+
+_SWIFT_CONST_VALUES_VALIDATION_TEST_ATTRS = {
+    "expected_argv": attr.string_list(),
+    "expected_validation_outputs": attr.string_list(),
+    "not_expected_argv": attr.string_list(),
+    "not_expected_mnemonic": attr.string_list(),
+    "not_expected_validation_outputs": attr.string_list(),
+    "target_mnemonic": attr.string(),
+}
+
+_swift_const_values_aspect_validation_test = analysistest.make(
+    _swift_const_values_validation_analysis_test_impl,
+    attrs = _SWIFT_CONST_VALUES_VALIDATION_TEST_ATTRS,
+    config_settings = {
+        "//command_line_option:ios_minimum_os": common.min_os_ios.extension_point_support,
+        "//command_line_option:platforms": "//buildenv/platforms/apple/simulator:ios_arm64",
+    },
+    extra_target_under_test_aspects = [swift_const_values_aspect],
 )
 
 def ios_application_test_suite(name):
@@ -1374,6 +1491,77 @@ App Intents bundles were defined by the following framework-referenced targets:
         allow_empty = True,
         tags = [name],
     )
+    validation_output_contents_test(
+        name = "{}_with_transitive_app_intents_aspect_validation_execution_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_transitive_app_intents",
+        validation_file_name = "hinted_app_intent_app_intents_validation.txt",
+        allow_empty = True,
+        tags = [name],
+    )
+    _swift_const_values_aspect_validation_test(
+        name = "{}_app_intents_aspect_validation_passes_module_name_test".format(name),
+        target_under_test = "//test/starlark_tests/resources:unhinted_cross_module_app_intent_extension",
+        target_mnemonic = "AppIntentsValidation",
+        expected_argv = [
+            "--module-name CrossModuleAppIntentExtension",
+        ],
+        tags = [name],
+    )
+    _swift_const_values_aspect_validation_test(
+        name = "{}_hinted_app_intents_aspect_validation_omits_module_name_test".format(name),
+        target_under_test = "//test/starlark_tests/resources:StaticLibraryAppIntentsWithWidgetConfigurationDependency",
+        target_mnemonic = "AppIntentsValidation",
+        not_expected_argv = [
+            "--module-name",
+        ],
+        tags = [name],
+    )
+    _swift_const_values_aspect_validation_test(
+        name = "{}_extension_foundation_aspect_validation_passes_module_name_test".format(name),
+        target_under_test = "//test/starlark_tests/resources:widget_configuration_intent",
+        target_mnemonic = "ExtensionFoundationValidation",
+        expected_argv = [
+            "--module-name FavoriteSoup",
+        ],
+        tags = [name],
+    )
+    _swift_const_values_aspect_validation_test(
+        name = "{}_hinted_extension_foundation_aspect_validation_omits_module_name_test".format(name),
+        target_under_test = "//test/starlark_tests/resources:hinted_enhanced_security_extension",
+        target_mnemonic = "ExtensionFoundationValidation",
+        not_expected_argv = [
+            "--module-name",
+        ],
+        tags = [name],
+    )
+    analysis_target_actions_test(
+        name = "{}_app_intents_conformances_validation_passes_module_names_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_transitive_widget_configuration_intent_dependency_in_app_intents_package",
+        target_mnemonic = "AppIntentsConformanceValidation",
+        expected_argv = [
+            "--static-module-name FavoriteSoup",
+            "--static-module-name StaticLibraryAppIntentsWithWidgetConfigurationDependency",
+            "--main-module-name StaticLibraryAppIntentsWithTransitiveWidgetConfigurationDependency",
+        ],
+        tags = [name],
+    )
+    validation_output_contents_test(
+        name = "{}_with_cross_module_app_intent_extension_aspect_validation_execution_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_cross_module_app_intent_extension",
+        validation_file_name = "unhinted_cross_module_app_intent_extension_app_intents_validation.txt",
+        allow_empty = True,
+        tags = [name],
+    )
+    validation_output_contents_test(
+        name = "{}_with_cross_module_app_intent_extension_defining_module_validation_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_cross_module_app_intent_extension",
+        validation_file_name = "widget_configuration_intent_app_intents_validation.txt",
+        expected_contents = [
+            "FavoriteSoup",
+        ],
+        tags = [name],
+    )
+
     validation_output_contents_test(
         name = "{}_with_widget_configuration_intent_aspect_validation_execution_contents_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_widget_configuration_intent",

@@ -1043,6 +1043,13 @@ Apple enhanced security features were requested, but the build is missing the re
         allow_empty = True,
         tags = [name],
     )
+    validation_output_contents_test(
+        name = "{}_with_transitive_app_intents_aspect_validation_execution_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_transitive_app_intents",
+        validation_file_name = "hinted_app_intent_app_intents_validation.txt",
+        allow_empty = True,
+        tags = [name],
+    )
 
     infoplist_contents_test(
         name = "{}_capability_set_derived_bundle_id_plist_test".format(name),

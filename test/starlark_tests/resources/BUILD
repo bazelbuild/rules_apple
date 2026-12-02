@@ -1074,6 +1074,16 @@ swift_library(
 )
 
 swift_library(
+    name = "unhinted_cross_module_app_intent_extension",
+    srcs = ["cross_module_app_intent_extension.swift"],
+    module_name = "CrossModuleAppIntentExtension",
+    tags = common.fixture_tags,
+    deps = [
+        ":widget_configuration_intent",
+    ],
+)
+
+swift_library(
     name = "shared_library_widget_configuration_intent",
     srcs = ["shared_library_widget_configuration_intent.swift"],
     aspect_hints = ["//apple/hints:shared_library_app_intents_hint"],

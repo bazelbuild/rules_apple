@@ -17,6 +17,7 @@ bzl_library(
     srcs = ["swift_const_values_aspect.bzl"],
     visibility = [
         "//apple:__subpackages__",
+        "//test/starlark_tests:__subpackages__",
     ],
     deps = [
         "//apple/hints:app_extension_point_hint_bzl",

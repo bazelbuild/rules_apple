@@ -219,8 +219,18 @@ def _validate_app_intents_conformances(
         for f in input.swiftconstvalues_files:
             validation_args.add("--static-module-swiftconstvalues", f)
 
+    static_module_names = sorted(set([
+        input.module_name
+        for input in static_metadata_bundle_inputs
+        if input.module_name
+    ]))
+    validation_args.add_all(static_module_names, before_each = "--static-module-name")
+
     for f in main_metadata_bundle_input.swiftconstvalues_files:
         validation_args.add("--main-module-swiftconstvalues", f)
+
+    if main_metadata_bundle_input.module_name:
+        validation_args.add("--main-module-name", main_metadata_bundle_input.module_name)
 
     for f in framework_typename_files:
         validation_args.add("--framework-typename-file", f)

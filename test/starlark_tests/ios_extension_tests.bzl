@@ -448,6 +448,16 @@ def ios_extension_test_suite(name):
         tags = [name],
     )
 
+    validation_output_contents_test(
+        name = "{}_transitive_enhanced_security_extension_validation_execution_contents_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:ext_with_transitive_enhanced_security_extension",
+        validation_file_name = "hinted_enhanced_security_extension_extension_foundation_validation.txt",
+        expected_contents = [
+            "EnhancedSecurityExtension",
+        ],
+        tags = [name],
+    )
+
     native.test_suite(
         name = name,
         tags = [name],
