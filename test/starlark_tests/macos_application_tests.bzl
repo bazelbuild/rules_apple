@@ -240,42 +240,29 @@ def _entitlements_options_action_test_impl(ctx):
         )
         asserts.equals(
             env,
-            expected == "true",
+            False,
             entitlements_options.get("validate_macos_application_identifier"),
         )
     return analysistest.end(env)
 
-def _make_entitlements_options_action_test(config_settings = {}):
-    return analysistest.make(
-        _entitlements_options_action_test_impl,
-        attrs = {
-            "expected_validate_macos_application_identifier": attr.string(
-                mandatory = True,
-                values = ["true", "false", "omitted"],
-            ),
-        },
-        config_settings = config_settings,
-    )
-
-entitlements_options_action_test = _make_entitlements_options_action_test()
-
-entitlements_options_disable_validate_macos_application_identifier_action_test = _make_entitlements_options_action_test(
-    config_settings = {
-        build_settings_labels.validate_macos_application_identifier: False,
+entitlements_options_action_test = analysistest.make(
+    _entitlements_options_action_test_impl,
+    attrs = {
+        "expected_validate_macos_application_identifier": attr.string(
+            mandatory = True,
+            values = ["false", "omitted"],
+        ),
     },
 )
 
 def _validate_macos_application_identifier_unit_test_impl(ctx):
     env = unittest.begin(ctx)
-    enabled_settings = struct(validate_macos_application_identifier = True)
-    disabled_settings = struct(validate_macos_application_identifier = False)
     macos_prereqs = struct(platform_type = "macos")
     ios_prereqs = struct(platform_type = "ios")
 
     asserts.true(
         env,
         entitlements_support.should_validate_macos_application_identifier(
-            build_settings = enabled_settings,
             platform_prerequisites = macos_prereqs,
             rule_label = Label("//test/starlark_tests/targets_under_test/macos:app"),
         ),
@@ -283,15 +270,6 @@ def _validate_macos_application_identifier_unit_test_impl(ctx):
     asserts.false(
         env,
         entitlements_support.should_validate_macos_application_identifier(
-            build_settings = disabled_settings,
-            platform_prerequisites = macos_prereqs,
-            rule_label = Label("//test/starlark_tests/targets_under_test/macos:app"),
-        ),
-    )
-    asserts.false(
-        env,
-        entitlements_support.should_validate_macos_application_identifier(
-            build_settings = enabled_settings,
             platform_prerequisites = ios_prereqs,
             rule_label = Label("//test/starlark_tests/targets_under_test/ios:app"),
         ),
@@ -1192,14 +1170,7 @@ Apple enhanced security features were requested, but the build is missing the re
     entitlements_options_action_test(
         name = "{}_validate_macos_application_identifier_default_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:app",
-        expected_validate_macos_application_identifier = "true",
-        tags = [name],
-    )
-
-    entitlements_options_disable_validate_macos_application_identifier_action_test(
-        name = "{}_validate_macos_application_identifier_disabled_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:app",
-        expected_validate_macos_application_identifier = "false",
+        expected_validate_macos_application_identifier = "omitted",
         tags = [name],
     )
 
@@ -1218,20 +1189,6 @@ Apple enhanced security features were requested, but the build is missing the re
         env = {
             "ENTITLEMENTS_KEY": ["com.apple.application-identifier"],
             "ENTITLEMENT_VALUES": ["com.apple.application-identifier=FOOBARBAZ1.*"],
-        },
-        tags = [name],
-    )
-
-    apple_verification_test(
-        name = "{}_validate_macos_application_identifier_disabled_omits_entitlement_test".format(name),
-        build_type = "device",
-        build_settings = {
-            build_settings_labels.validate_macos_application_identifier: "False",
-        },
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:app",
-        verifier_script = "verifier_scripts/entitlements_verifier.sh",
-        env = {
-            "ABSENT_ENTITLEMENT_KEYS": ["com.apple.application-identifier"],
         },
         tags = [name],
     )

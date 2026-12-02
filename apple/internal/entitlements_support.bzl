@@ -149,23 +149,19 @@ def _include_app_clip_entitlements(*, product_type):
 
 def _should_validate_macos_application_identifier(
         *,
-        build_settings,
         platform_prerequisites,
         rule_label):
     """Returns whether `com.apple.application-identifier` should be injected and validated on macOS.
 
     Args:
-      build_settings: The `build_settings` struct from `apple_xplat_toolchain_info`.
       platform_prerequisites: Struct containing information on the platform being targeted.
       rule_label: The label of the target being analyzed.
 
     Returns:
-      True if `validate_macos_application_identifier` should be enabled in `entitlements_options`.
+      True if `com.apple.application-identifier` validation applies to this target, or False if it
+      is non-macOS or allowlisted to skip validation.
     """
-    if (
-        platform_prerequisites.platform_type != "macos" or
-        not build_settings.validate_macos_application_identifier
-    ):
+    if platform_prerequisites.platform_type != "macos":
         return False
     label_name = rule_label.name.removesuffix(".__internal__.__test_bundle")
     label_str = "//{}:{}".format(rule_label.package, label_name)
@@ -432,14 +428,14 @@ def _process_entitlements(
         "bundle_id": bundle_id,
         "extra_keys_to_match_profile": extra_keys_to_match_profile,
     }
-    if platform_prerequisites.platform_type == "macos":
-        entitlements_options["validate_macos_application_identifier"] = (
-            _should_validate_macos_application_identifier(
-                build_settings = apple_xplat_toolchain_info.build_settings,
-                platform_prerequisites = platform_prerequisites,
-                rule_label = rule_label,
-            )
+    if (
+        platform_prerequisites.platform_type == "macos" and
+        not _should_validate_macos_application_identifier(
+            platform_prerequisites = platform_prerequisites,
+            rule_label = rule_label,
         )
+    ):
+        entitlements_options["validate_macos_application_identifier"] = False
     if signing_info.profile_metadata:
         inputs.append(signing_info.profile_metadata)
         entitlements_options["profile_metadata_file"] = signing_info.profile_metadata.path
