@@ -1349,13 +1349,14 @@ def _create_xcframework_codesigning_dossier(
         actions,
         apple_platform_info,
         apple_mac_toolchain_info,
-        build_settings,
+        apple_xplat_toolchain_info,
         mac_exec_group,
         rule_label,
-        xcode_config):
+        xcode_config,
+        xplat_exec_group):
     """Generates the codesigning dossier for an XCFramework."""
     codesign_identity = codesigning_support.preferred_codesigning_identity(
-        build_settings = build_settings,
+        build_settings = apple_xplat_toolchain_info.build_settings,
         # Never adhoc sign XCFrameworks; the SDK signing requires a valid code signing identity
         # corresponding to a certificate.
         requires_adhoc_signing = False,
@@ -1364,7 +1365,7 @@ def _create_xcframework_codesigning_dossier(
     output_dossier = codesigning_support.generate_dossier_file(
         actions = actions,
         apple_platform_info = apple_platform_info,
-        build_settings = build_settings,
+        apple_xplat_toolchain_info = apple_xplat_toolchain_info,
         codesign_identity = codesign_identity,
         dossier_codesigningtool = apple_mac_toolchain_info.dossier_codesigningtool,
         embedded_dossiers = [],
@@ -1374,6 +1375,7 @@ def _create_xcframework_codesigning_dossier(
         rule_label = rule_label,
         target_signs_with_entitlements = False,  # Frameworks are never signed with entitlements.
         xcode_config = xcode_config,
+        xplat_exec_group = xplat_exec_group,
     )
 
     return struct(
@@ -1593,10 +1595,11 @@ def _apple_xcframework_impl(ctx):
         actions = actions,
         apple_platform_info = apple_platform_info,
         apple_mac_toolchain_info = apple_mac_toolchain_info,
-        build_settings = build_settings,
+        apple_xplat_toolchain_info = apple_xplat_toolchain_info,
         mac_exec_group = mac_exec_group,
         rule_label = rule_label,
         xcode_config = xcode_version_config,
+        xplat_exec_group = xplat_exec_group,
     )
 
     processor_output = [
@@ -2031,10 +2034,11 @@ def _apple_static_xcframework_impl(ctx):
         actions = actions,
         apple_platform_info = apple_platform_info,
         apple_mac_toolchain_info = apple_mac_toolchain_info,
-        build_settings = build_settings,
+        apple_xplat_toolchain_info = apple_xplat_toolchain_info,
         mac_exec_group = mac_exec_group,
         rule_label = rule_label,
         xcode_config = xcode_version_config,
+        xplat_exec_group = xplat_exec_group,
     )
 
     return [

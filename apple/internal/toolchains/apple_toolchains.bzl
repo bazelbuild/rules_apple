@@ -133,6 +133,9 @@ executable bundles.
         "derq": """\
 The files_to_run for a tool that DER-encodes entitlements.
 """,
+        "dossier_codesigningtool": """\
+The files_to_run for a tool to generate codesigning dossiers.
+""",
         "duplicate_linked_objects_tool": """\
 The files_to_run for a tool that checks the linkmaps of images loaded into the same process for
 object files linked into more than one of them, or `None` if the toolchain does not provide it.
@@ -326,6 +329,7 @@ def _apple_xplat_tools_toolchain_impl(ctx):
         clangrttool = ctx.attr.clangrttool.files_to_run,
         codesigningtool = ctx.attr.codesigningtool.files_to_run,
         derq = ctx.attr.derq.files_to_run,
+        dossier_codesigningtool = ctx.attr.dossier_codesigningtool.files_to_run,
         duplicate_linked_objects_tool = (
             ctx.attr.duplicate_linked_objects_tool.files_to_run if ctx.attr.duplicate_linked_objects_tool else None
         ),
@@ -389,6 +393,12 @@ A `File` referencing a tool that finds the set of Clang libraries needed for an 
             doc = """
 A `File` referencing a tool that DER-encodes entitlements.
 """,
+        ),
+        "dossier_codesigningtool": attr.label(
+            cfg = "exec",
+            executable = True,
+            mandatory = True,
+            doc = "A `File` referencing a tool to assist in generating signing dossiers.",
         ),
         "duplicate_linked_objects_tool": attr.label(
             cfg = "exec",

@@ -617,7 +617,7 @@ def _generate_dossier_file(
         *,
         actions,
         apple_platform_info,
-        build_settings,
+        apple_xplat_toolchain_info,
         codesign_identity,
         dossier_codesigningtool,
         embedded_dossiers,
@@ -626,34 +626,37 @@ def _generate_dossier_file(
         mac_exec_group,
         provisioning_profile,
         target_signs_with_entitlements,
-        xcode_config):
+        xcode_config,
+        xplat_exec_group):
     """Generates an action for a codesigning dossier file based on parameters.
 
     Args:
       actions: The actions provider from `ctx.actions`.
       apple_platform_info: The `ApplePlatformInfo` provider from the current ctx.
-      build_settings: A `dict`-like struct describing build settings.
+      apple_xplat_toolchain_info: An `AppleXPlatToolsToolchainInfo` provider.
       codesign_identity: The identity for the dossier to sign with.
-      dossier_codesigningtool: The files_to_run for the code signing tool.
+      dossier_codesigningtool: The files_to_run for the Mac code signing tool.
       embedded_dossiers: An optional List of structs indicating which dossiers to embed in the
           generated dossier. Each struct should have the following fields:
             * relative_bundle_path: The path to the artifact to sign relative to the bundle root.
             * dossier_file: The dossier zip file that provides context and inputs for signing.
       entitlements: Optional file representing the entitlements to sign with. May be `None`.
-      mac_exec_group: Th exec_group associated with dossier_codesigningtool.
+      mac_exec_group: The exec_group associated with apple_mac_toolchain.
       provisioning_profile: The provisioning profile file. May be `None`.
       rule_label: The label of the rule being built.
       target_signs_with_entitlements: Whether the target platform needs signing with entitlements,
           which is true for non-simulator builds.
       xcode_config: The `XcodeVersionInfo` provider from the context.
+      xplat_exec_group: The exec_group associated with apple_xplat_toolchain.
 
     Returns:
       The `File` representing the generated dossier zip file.
     """
+    build_settings = apple_xplat_toolchain_info.build_settings
     label_name = rule_label.name
     dossier_file = actions.declare_file("%s_dossier.zip" % label_name)
 
-    input_files = [x.dossier_file for x in embedded_dossiers]
+    input_files = []
 
     mnemonic = "GenerateCodesigningDossier"
     progress_message = "Generating codesigning dossier for %s" % label_name
@@ -691,27 +694,40 @@ def _generate_dossier_file(
         args.add("--relative-path-to-embed", embedded_dossier.relative_bundle_path)
         args.add("--dossier-file-to-embed", embedded_dossier.dossier_file)
 
-    apple_support.run(
-        actions = actions,
-        apple_platform_info = apple_platform_info,
-        arguments = [args],
-        env = shared_environment.archive_env(build_settings),
-        exec_group = mac_exec_group,
-        executable = dossier_codesigningtool,
-        execution_requirements = {
-            # Added so that the output of this action is not cached remotely, in case multiple
-            # developers sign the same artifact with different identities.
-            "no-cache": "1",
-            # Unsure, but may be needed for keychain access, especially for files that live in
-            # $HOME.
-            "no-sandbox": "1",
-        },
-        inputs = input_files,
-        mnemonic = mnemonic,
-        outputs = [dossier_file],
-        progress_message = progress_message,
-        xcode_config = xcode_config,
-    )
+    run_on_darwin = build_settings.force_dossier_codesigningtool_on_mac
+    if run_on_darwin:
+        apple_support.run(
+            actions = actions,
+            apple_platform_info = apple_platform_info,
+            arguments = [args],
+            env = shared_environment.archive_env(build_settings),
+            exec_group = mac_exec_group,
+            executable = dossier_codesigningtool,
+            execution_requirements = {
+                # Added so that the output of this action is not cached remotely, in case multiple
+                # developers sign the same artifact with different identities.
+                "no-cache": "1",
+                # Unsure, but may be needed for keychain access, especially for files that live in
+                # $HOME.
+                "no-sandbox": "1",
+            },
+            inputs = input_files,
+            mnemonic = mnemonic,
+            outputs = [dossier_file],
+            progress_message = progress_message,
+            xcode_config = xcode_config,
+        )
+    else:
+        actions.run(
+            arguments = [args],
+            env = shared_environment.default_env,
+            exec_group = xplat_exec_group,
+            executable = apple_xplat_toolchain_info.dossier_codesigningtool,
+            inputs = input_files,
+            mnemonic = mnemonic,
+            outputs = [dossier_file],
+            progress_message = progress_message,
+        )
 
     return dossier_file
 

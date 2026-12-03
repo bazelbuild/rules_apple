@@ -103,6 +103,11 @@ def _output_group_zip_contents_test_impl(ctx):
 output_group_zip_contents_test = rule(
     _output_group_zip_contents_test_impl,
     attrs = apple_support.action_required_attrs() | {
+        "build_settings": attr.string_dict(
+            doc = """
+A dictionary of build settings to apply to the target under test via the verification transition.
+""",
+        ),
         "build_type": attr.string(
             default = "simulator",
             doc = """

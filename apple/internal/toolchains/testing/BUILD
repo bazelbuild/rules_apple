@@ -22,6 +22,7 @@ apple_xplat_tools_toolchain(
     clangrttool = "//tools/clangrttool:clangrttool_swift",
     codesigningtool = "//tools/codesigningtool:codesigntool_swift",
     derq = "//tools/derq_tool:derq_exec",
+    dossier_codesigningtool = "//tools/dossier_codesigning_reader:dossier_code_sign_tool_swift",
     imported_dynamic_framework_processor = "//tools/imported_dynamic_framework_processor:imported_framework_processor_swift",
     plisttool = "//tools/plist_tool:plisttool",
     provisioning_profile_tool = "//tools/provisioning_profile_tool:provisioning_profile_tool_swift",

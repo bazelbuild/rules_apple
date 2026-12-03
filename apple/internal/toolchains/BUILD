@@ -57,6 +57,7 @@ apple_xplat_tools_toolchain(
     clangrttool = "//tools:prebuilt_clangrttool_osx",
     codesigningtool = "//tools:prebuilt_codesigntool_osx",
     derq = "//tools:prebuilt_derq",
+    dossier_codesigningtool = "//tools:prebuilt_dossier_code_sign_tool_swift_osx",
     imported_dynamic_framework_processor = "//tools:prebuilt_imported_framework_processor_osx",
     plisttool = "//tools:prebuilt_plisttool",
     provisioning_profile_tool = "//tools:prebuilt_provisioning_profile_tool_osx",

@@ -74,6 +74,13 @@ analysis_target_actions_no_zip_writer_on_mac_test = make_analysis_target_actions
     },
 )
 
+analysis_target_actions_xplat_dossier_codesigning_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_dossier_codesigningtool_on_mac: False,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
 def apple_xcframework_test_suite(name):
     """Test suite for apple_xcframework.
 
@@ -1498,6 +1505,33 @@ Check the rule definition for each of the dependencies to ensure that they have 
         target_under_test = "//test/starlark_tests/targets_under_test/apple:multiplatform_dynamic_xcframework",
         target_mnemonic = "GenerateCodesigningDossier",
         not_expected_env = ["RULES_APPLE_USE_ZIP_WRITER"],
+        tags = [name],
+    )
+
+    analysis_target_actions_test(
+        name = "{}_generate_codesigning_dossier_default_requires_darwin_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/apple:multiplatform_dynamic_xcframework",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_execution_requirements = {
+            "no-sandbox": "1",
+            "requires-darwin": "",
+        },
+        tags = [name],
+    )
+
+    analysis_target_actions_xplat_dossier_codesigning_test(
+        name = "{}_generate_codesigning_dossier_xplat_does_not_require_darwin_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/apple:multiplatform_dynamic_xcframework",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_env = {
+            "SWIFT_DETERMINISTIC_HASHING": "1",
+        },
+        not_expected_env = ["RULES_APPLE_USE_ZIP_WRITER"],
+        not_expected_execution_requirements = [
+            "no-cache",
+            "no-sandbox",
+            "requires-darwin",
+        ],
         tags = [name],
     )
 

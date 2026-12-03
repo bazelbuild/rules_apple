@@ -351,6 +351,22 @@ analysis_target_actions_xplat_imported_framework_processor_macos_codesigning_tes
     },
 )
 
+analysis_target_actions_xplat_dossier_codesigning_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_dossier_codesigningtool_on_mac: False,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+analysis_target_actions_xplat_dossier_codesigning_device_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_dossier_codesigningtool_on_mac: False,
+        build_settings_labels.signing_certificate_name: "",
+        "//command_line_option:ios_multi_cpus": "arm64",
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
 def _swift_const_values_validation_analysis_test_impl(ctx):
     """Verifies validation actions and `_validation` outputs on a target or aspect."""
     env = analysistest.begin(ctx)
@@ -3320,6 +3336,87 @@ directories.
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "GenerateCodesigningDossier",
         not_expected_env = ["RULES_APPLE_USE_ZIP_WRITER"],
+        tags = [name],
+    )
+
+    analysis_target_actions_test(
+        name = "{}_generate_codesigning_dossier_default_requires_darwin_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_execution_requirements = {
+            "no-sandbox": "1",
+            "requires-darwin": "",
+        },
+        tags = [name],
+    )
+
+    analysis_target_actions_xplat_dossier_codesigning_test(
+        name = "{}_generate_codesigning_dossier_xplat_does_not_require_darwin_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_env = {
+            "SWIFT_DETERMINISTIC_HASHING": "1",
+        },
+        not_expected_env = ["RULES_APPLE_USE_ZIP_WRITER"],
+        not_expected_execution_requirements = [
+            "no-cache",
+            "no-sandbox",
+            "requires-darwin",
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_xplat_dossier_codesigning_device_test(
+        name = "{}_generate_codesigning_dossier_xplat_device_entitlements_does_not_require_darwin_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_keychain_access_groups_entitlements",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_inputs = [
+            "keychain_access_groups_entitlements_entitlements.entitlements",
+            "_ios_keychain_access_groups.mobileprovision",
+        ],
+        not_expected_env = ["RULES_APPLE_USE_ZIP_WRITER"],
+        not_expected_execution_requirements = [
+            "no-cache",
+            "no-sandbox",
+            "requires-darwin",
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_xplat_dossier_codesigning_device_test(
+        name = "{}_generate_codesigning_dossier_xplat_device_embedded_ext_does_not_require_darwin_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_ext",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_inputs = [
+            "_ios.mobileprovision",
+            "_dossier.zip",
+        ],
+        not_expected_env = ["RULES_APPLE_USE_ZIP_WRITER"],
+        not_expected_execution_requirements = [
+            "no-cache",
+            "no-sandbox",
+            "requires-darwin",
+        ],
+        tags = [name],
+    )
+
+    output_group_zip_contents_test(
+        name = "{}_generate_codesigning_dossier_xplat_zip_contents_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.force_dossier_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_ext",
+        output_group_name = "dossier",
+        output_group_file_shortpath = "third_party/bazel_rules/rules_apple/test/starlark_tests/targets_under_test/ios/app_with_ext_dossier.zip",
+        contains = [
+            "manifest.json",
+            "entitlements.entitlements",
+            "embedded.mobileprovision",
+            "embedded/PlugIns/ext.appex/entitlements.entitlements",
+            "embedded/PlugIns/ext.appex/embedded.mobileprovision",
+        ],
         tags = [name],
     )
 
