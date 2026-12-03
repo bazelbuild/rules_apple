@@ -150,7 +150,7 @@ advertise their required App Intents aspect hints.
 Validates `.strings` and `.stringsdict` files (including `*.mergeable.strings`) in a single batched
 `ValidateStrings` validation action per bundle using `plisttool` in non-optimized builds.
 """,
-        default = False,
+        default = True,
     ),
 }
 

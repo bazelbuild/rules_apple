@@ -816,6 +816,12 @@ _disable_property_list_encoder_plisttool_test = make_plisttool_action_test(
     },
 )
 
+_batch_validate_strings_default_non_opt_test = _make_validate_strings_batch_test(
+    config_settings = {
+        "//command_line_option:compilation_mode": "fastbuild",
+    },
+)
+
 _batch_validate_strings_non_opt_test = _make_validate_strings_batch_test(
     config_settings = {
         build_settings_labels.validate_strings_with_plisttool: True,
@@ -1201,6 +1207,22 @@ def apple_strings_plisttool_test_suite(name):
         name = "{}_opt_compile_plist_sorted_keys_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_plist",
         target_mnemonic = "CompilePlist",
+        tags = [name],
+    )
+
+    # Default non-opt: .strings uses a single batched ValidateStrings action on Linux in
+    # _validation without needing any explicit flag override.
+    _batch_validate_strings_default_non_opt_test(
+        name = "{}_non_opt_validate_strings_default_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
+        expected_action_count = 1,
+        expected_input_suffixes = [
+            "/nonlocalized.strings",
+        ],
+        expected_output_suffixes = [
+            "/strings_validation.stamp",
+        ],
+        not_expected_execution_requirements = ["requires-darwin"],
         tags = [name],
     )
 
@@ -1609,8 +1631,8 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # With validate_strings_with_plisttool=False (default), malformed OpenStep \U escapes still
-    # compile to a binary plist in opt mode (CoreFoundation decodes `\U` with no hex digits as
+    # In opt mode (even with validate_strings_with_plisttool=True by default), malformed OpenStep
+    # \U escapes still compile to a binary plist (CoreFoundation decodes `\U` with no hex digits as
     # U+0000, so PlistBuddy truncates the C-string value when printing).
     archive_contents_test(
         name = "{}_opt_unvalidated_invalid_escape_strings_archive_contents_test".format(name),
@@ -1624,6 +1646,15 @@ def apple_strings_plisttool_test_suite(name):
     )
 
     # End-to-end execution tests for batched non-opt ValidateStrings via plisttool --validate-files.
+    validation_output_contents_test(
+        name = "{}_non_opt_validate_strings_default_execution_test".format(name),
+        allow_empty = True,
+        compilation_mode = "fastbuild",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
+        validation_file_name = "strings_validation.stamp",
+        tags = [name],
+    )
+
     validation_output_contents_test(
         name = "{}_non_opt_validate_strings_execution_test".format(name),
         allow_empty = True,
