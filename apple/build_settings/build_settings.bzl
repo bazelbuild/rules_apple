@@ -77,7 +77,7 @@ emergency valve so the default can be flipped if we ever have a problem with the
 `dossier_codesigningtool` binary on Linux, and should not be used or set by anyone except Apple
 BUILD rule maintainers.
 """,
-        default = True,
+        default = False,
     ),
     "force_imported_dynamic_framework_processor_on_mac": struct(
         doc = """

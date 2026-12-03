@@ -67,8 +67,16 @@ load(
 
 visibility("private")
 
-analysis_target_actions_no_zip_writer_on_mac_test = make_analysis_target_actions_test(
+analysis_target_actions_macos_dossier_codesigning_test = make_analysis_target_actions_test(
     config_settings = {
+        build_settings_labels.force_dossier_codesigningtool_on_mac: True,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+analysis_target_actions_macos_dossier_codesigning_no_zip_writer_on_mac_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_dossier_codesigningtool_on_mac: True,
         build_settings_labels.use_zip_writer_on_mac: False,
         "//command_line_option:macos_cpus": "arm64",
     },
@@ -1489,7 +1497,9 @@ Check the rule definition for each of the dependencies to ensure that they have 
         tags = [name],
     )
 
-    analysis_target_actions_test(
+    # Pin force_dossier_codesigningtool_on_mac=True so this continues testing
+    # use_zip_writer_on_mac on macOS GenerateCodesigningDossier actions.
+    analysis_target_actions_macos_dossier_codesigning_test(
         name = "{}_generate_codesigning_dossier_sets_zip_writer_env_by_default_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/apple:multiplatform_dynamic_xcframework",
         target_mnemonic = "GenerateCodesigningDossier",
@@ -1500,7 +1510,7 @@ Check the rule definition for each of the dependencies to ensure that they have 
         tags = [name],
     )
 
-    analysis_target_actions_no_zip_writer_on_mac_test(
+    analysis_target_actions_macos_dossier_codesigning_no_zip_writer_on_mac_test(
         name = "{}_generate_codesigning_dossier_omits_zip_writer_env_when_disabled_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/apple:multiplatform_dynamic_xcframework",
         target_mnemonic = "GenerateCodesigningDossier",
@@ -1509,7 +1519,23 @@ Check the rule definition for each of the dependencies to ensure that they have 
     )
 
     analysis_target_actions_test(
-        name = "{}_generate_codesigning_dossier_default_requires_darwin_test".format(name),
+        name = "{}_generate_codesigning_dossier_default_does_not_require_darwin_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/apple:multiplatform_dynamic_xcframework",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_env = {
+            "SWIFT_DETERMINISTIC_HASHING": "1",
+        },
+        not_expected_env = ["RULES_APPLE_USE_ZIP_WRITER"],
+        not_expected_execution_requirements = [
+            "no-cache",
+            "no-sandbox",
+            "requires-darwin",
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_dossier_codesigning_test(
+        name = "{}_generate_codesigning_dossier_forced_on_mac_requires_darwin_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/apple:multiplatform_dynamic_xcframework",
         target_mnemonic = "GenerateCodesigningDossier",
         expected_execution_requirements = {

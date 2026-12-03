@@ -260,13 +260,6 @@ analysis_target_actions_tree_artifacts_outputs_xplat_codesigning_device_signing_
     },
 )
 
-analysis_target_actions_no_zip_writer_on_mac_test = make_analysis_target_actions_test(
-    config_settings = {
-        build_settings_labels.use_zip_writer_on_mac: False,
-        "//command_line_option:macos_cpus": "arm64",
-    },
-)
-
 analysis_target_actions_asan_default_test = make_analysis_target_actions_test(
     config_settings = {
         "//command_line_option:features": ["asan"],
@@ -347,6 +340,21 @@ analysis_target_actions_xplat_imported_framework_processor_macos_codesigning_tes
     config_settings = {
         build_settings_labels.force_codesigningtool_on_mac: True,
         build_settings_labels.force_imported_dynamic_framework_processor_on_mac: False,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+analysis_target_actions_macos_dossier_codesigning_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_dossier_codesigningtool_on_mac: True,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+analysis_target_actions_macos_dossier_codesigning_no_zip_writer_on_mac_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_dossier_codesigningtool_on_mac: True,
+        build_settings_labels.use_zip_writer_on_mac: False,
         "//command_line_option:macos_cpus": "arm64",
     },
 )
@@ -3215,7 +3223,9 @@ directories.
         tags = [name],
     )
 
-    analysis_target_actions_test(
+    # Pin force_dossier_codesigningtool_on_mac=True so this continues testing
+    # use_zip_writer_on_mac on macOS GenerateCodesigningDossier actions.
+    analysis_target_actions_macos_dossier_codesigning_test(
         name = "{}_generate_codesigning_dossier_sets_zip_writer_env_by_default_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "GenerateCodesigningDossier",
@@ -3331,7 +3341,7 @@ directories.
         tags = [name],
     )
 
-    analysis_target_actions_no_zip_writer_on_mac_test(
+    analysis_target_actions_macos_dossier_codesigning_no_zip_writer_on_mac_test(
         name = "{}_generate_codesigning_dossier_omits_zip_writer_env_when_disabled_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "GenerateCodesigningDossier",
@@ -3340,7 +3350,23 @@ directories.
     )
 
     analysis_target_actions_test(
-        name = "{}_generate_codesigning_dossier_default_requires_darwin_test".format(name),
+        name = "{}_generate_codesigning_dossier_default_does_not_require_darwin_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_env = {
+            "SWIFT_DETERMINISTIC_HASHING": "1",
+        },
+        not_expected_env = ["RULES_APPLE_USE_ZIP_WRITER"],
+        not_expected_execution_requirements = [
+            "no-cache",
+            "no-sandbox",
+            "requires-darwin",
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_dossier_codesigning_test(
+        name = "{}_generate_codesigning_dossier_forced_on_mac_requires_darwin_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "GenerateCodesigningDossier",
         expected_execution_requirements = {
