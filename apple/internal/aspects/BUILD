@@ -19,7 +19,6 @@ bzl_library(
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:collections",
         "@rules_swift//swift",
-        "@rules_swift//swift:module_name",
     ],
 )
 
