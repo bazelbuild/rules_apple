@@ -57,10 +57,33 @@ basename_without_extension() {
   echo "${filename%.*}"
 }
 
+# Set once the runner has a simulator, so that it is cleaned up on every exit
+# path, including early exits, `set -e` aborts, and signals.
+simulator_to_clean_up=""
+
+# Runs the clean up simulator action at most once.
+clean_up_simulator() {
+  if [[ -z "$simulator_to_clean_up" ]]; then
+    return 0
+  fi
+  local simulator_udid="$simulator_to_clean_up"
+  simulator_to_clean_up=""
+  SIMULATOR_UDID="$simulator_udid" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(clean_up_simulator_action_binary)s"
+}
+
+on_exit() {
+  # Keep the runner's exit status if the clean up action fails here.
+  if ! clean_up_simulator; then
+    echo "warning: the clean up simulator action failed" >&2
+  fi
+  if [[ -z "${NO_CLEAN:-}" ]]; then
+    rm -rf "${test_tmp_dir}"
+  fi
+}
+
 test_tmp_dir="$(mktemp -d "${TEST_TMPDIR:-${TMPDIR:-/tmp}}/test_tmp_dir.XXXXXX")"
-if [[ -z "${NO_CLEAN:-}" ]]; then
-  trap 'rm -rf "${test_tmp_dir}"' EXIT
-else
+trap on_exit EXIT
+if [[ -n "${NO_CLEAN:-}" ]]; then
   test_tmp_dir="${TMPDIR:-/tmp}/test_tmp_dir"
   rm -rf "$test_tmp_dir"
   mkdir -p "$test_tmp_dir"
@@ -508,6 +531,7 @@ if [[ "$build_for_device" == false ]]; then
 
   simulator_id="$(SIMULATOR_DEVICE_TYPE="%(device_type)s" SIMULATOR_OS_VERSION="%(os_version)s" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" SIMULATOR_SDK_VERSION="%(sdk_version)s" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(create_simulator_action_binary)s")"
 fi
+simulator_to_clean_up="$simulator_id"
 
 test_exit_code=0
 readonly testlog=$test_tmp_dir/test.log
@@ -793,7 +817,7 @@ if [[
   rm -r "$result_bundle_path"
 fi
 
-SIMULATOR_UDID="$simulator_id" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(clean_up_simulator_action_binary)s"
+clean_up_simulator
 
 if [[ "$post_action_determines_exit_code" == true ]]; then
   if [[ "$post_action_exit_code" -ne 0 ]]; then
