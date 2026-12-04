@@ -266,7 +266,8 @@ def _macos_application_impl(ctx):
             actions = actions,
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            app_intents = [ctx.split_attr.app_intents, ctx.split_attr.deps],
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
             embedded_bundles = embedded_targets,
             frameworks = ctx.attr.frameworks,
             label = label,
@@ -868,7 +869,8 @@ def _macos_extension_impl(ctx):
             actions = actions,
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            app_intents = [ctx.split_attr.app_intents, ctx.split_attr.deps],
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
             embedded_bundles = ctx.attr.frameworks,
             frameworks = ctx.attr.frameworks,
             label = label,
@@ -3111,7 +3113,7 @@ def _macos_framework_impl(ctx):
     processor_partials = [
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
-            app_intents = [ctx.split_attr.deps],
+            deps = ctx.split_attr.deps,
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
             embedded_bundles = ctx.attr.frameworks,

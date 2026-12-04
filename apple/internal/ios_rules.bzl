@@ -296,7 +296,8 @@ def _ios_application_impl(ctx):
             actions = actions,
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            app_intents = [ctx.split_attr.app_intents, ctx.split_attr.deps],
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
             flexible_matching = ctx.attr.app_intents_flexible_matching,
             embedded_bundles = embeddable_targets,
             frameworks = ctx.attr.frameworks,
@@ -1036,7 +1037,7 @@ def _ios_framework_impl(ctx):
     processor_partials = [
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
-            app_intents = [ctx.split_attr.deps],
+            deps = ctx.split_attr.deps,
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
             embedded_bundles = ctx.attr.frameworks,
@@ -1357,7 +1358,8 @@ def _ios_extension_impl(ctx):
             actions = actions,
             bundle_id = bundle_id,
             cc_toolchains = ctx.split_attr._cc_toolchain_forwarder,
-            app_intents = [ctx.split_attr.app_intents, ctx.split_attr.deps],
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
             flexible_matching = ctx.attr.app_intents_flexible_matching,
             embedded_bundles = ctx.attr.frameworks,
             frameworks = ctx.attr.frameworks,

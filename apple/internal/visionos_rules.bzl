@@ -252,7 +252,7 @@ Resolved Xcode is version {xcode_version}.
             actions = actions,
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            app_intents = [ctx.split_attr.app_intents],
+            app_intents = ctx.split_attr.app_intents,
             embedded_bundles = embeddable_targets,
             frameworks = ctx.attr.frameworks,
             label = label,

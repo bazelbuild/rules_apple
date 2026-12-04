@@ -184,6 +184,7 @@ def _app_intents_metadata_bundle_partial_impl(
         mac_exec_group,
         cc_toolchains,
         app_intents,
+        deps,
         embedded_bundles,
         frameworks,
         flexible_matching,
@@ -200,8 +201,10 @@ def _app_intents_metadata_bundle_partial_impl(
     first_cc_toolchain_key = cc_toolchains.keys()[0]
     app_intents_infos = [
         target[AppIntentsInfo]
-        for split_attr in app_intents
-        for target in split_attr.get(first_cc_toolchain_key, [])
+        for target in app_intents.get(first_cc_toolchain_key, [])
+    ] + [
+        target[AppIntentsInfo]
+        for target in deps.get(first_cc_toolchain_key, [])
         if AppIntentsInfo in target
     ]
     embedded_metadata = depset(
@@ -305,7 +308,8 @@ def app_intents_metadata_bundle_partial(
         bundle_id,
         mac_exec_group,
         cc_toolchains,
-        app_intents,
+        app_intents = {},
+        deps = {},
         embedded_bundles,
         frameworks = [],
         flexible_matching = False,
@@ -326,7 +330,8 @@ def app_intents_metadata_bundle_partial(
         mac_exec_group: The execution group for Mac tools.
         cc_toolchains: Dictionary of CcToolchainInfo and ApplePlatformInfo providers under a split
             transition to relay target platform information.
-        app_intents: List of split label-list attributes to search for AppIntentsInfo providers.
+        app_intents: Split app_intents attribute. Each target in the first split must provide AppIntentsInfo.
+        deps: Split deps attribute to search for AppIntentsInfo from hinted dependencies.
         embedded_bundles: Targets whose App Intents metadata is available to this bundle.
         frameworks: Frameworks that already own metadata for dependencies of this bundle.
         flexible_matching: Whether to generate the App Shortcuts Flexible Matching assets.
@@ -346,6 +351,7 @@ def app_intents_metadata_bundle_partial(
         bundle_id = bundle_id,
         cc_toolchains = cc_toolchains,
         app_intents = app_intents,
+        deps = deps,
         embedded_bundles = embedded_bundles,
         frameworks = frameworks,
         flexible_matching = flexible_matching,
