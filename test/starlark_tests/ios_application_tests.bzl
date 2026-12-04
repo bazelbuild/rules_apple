@@ -3157,10 +3157,65 @@ directories.
         tags = [name],
     )
 
-    # Even when ipa_post_processor pins ProcessAndSign to macOS, xplat ad-hoc signing still defers
-    # imported framework signing to the bundle's adhoc_sign pass.
+    # Verifies pre-signed frameworks (both provisioned ios_framework and imported frameworks)
+    # are excluded via --signed_path when codesigningtool signs the app bundle.
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_ext_and_fmwk_provisioned_excludes_presigned_framework_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_ext_and_fmwk_provisioned",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/Payload/app_with_ext_and_fmwk_provisioned.app/Frameworks/fmwk_with_provisioning.framework"',
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_two_fmwk_provisioned_excludes_presigned_frameworks_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_two_fmwk_provisioned",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/Payload/app_with_two_fmwk_provisioned.app/Frameworks/fmwk_with_provisioning.framework"',
+            '--signed_path "$WORK_DIR/Payload/app_with_two_fmwk_provisioned.app/Frameworks/second_fmwk_with_provisioning.framework"',
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_fmwk_in_fmwk_provisioned_excludes_presigned_frameworks_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_fmwk_with_fmwk_provisioned",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/Payload/app_with_fmwk_with_fmwk_provisioned.app/Frameworks/fmwk_with_fmwk_with_provisioning.framework"',
+            '--signed_path "$WORK_DIR/Payload/app_with_fmwk_with_fmwk_provisioned.app/Frameworks/fmwk_with_provisioning.framework"',
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_fmwk_importing_fmwk_excludes_presigned_frameworks_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_fmwk_importing_fmwk",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/Payload/app_with_fmwk_importing_fmwk.app/Frameworks/fmwk_with_provisioning_importing_fmwk.framework"',
+            '--signed_path "$WORK_DIR/Payload/app_with_fmwk_importing_fmwk.app/Frameworks/iOSDynamicFramework.framework"',
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_imported_fmwk_excludes_presigned_framework_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_fmwk",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/Payload/app_with_imported_fmwk.app/Frameworks/iOSDynamicFramework.framework"',
+        ],
+        tags = [name],
+    )
+
+    # Under xplat ad-hoc signing, imported dynamic frameworks defer signing to the bundle's
+    # adhoc_sign pass instead of pre-signing in ImportedDynamicFrameworkProcessor.
     analysis_target_actions_xplat_codesigning_test(
-        name = "{}_imported_fmwk_xplat_codesigning_with_post_processor_defers_signing_test".format(name),
+        name = "{}_imported_fmwk_xplat_codesigning_defers_signing_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_fmwk",
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--disable-signing"],
@@ -3169,7 +3224,7 @@ directories.
     )
 
     analysis_target_actions_xplat_codesigning_test(
-        name = "{}_imported_fmwk_xplat_codesigning_with_post_processor_signs_framework_in_bundle_test".format(name),
+        name = "{}_imported_fmwk_xplat_codesigning_signs_framework_in_bundle_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_fmwk",
         target_mnemonic = "ProcessAndSign",
         expected_content = ["adhoc_sign"],

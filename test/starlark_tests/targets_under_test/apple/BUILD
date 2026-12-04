@@ -4,7 +4,6 @@ load(
 )
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load(
     "//apple:apple_imports.bzl",
     "apple_dynamic_xcframework_import",
@@ -201,14 +200,6 @@ macos_bundle(
     minimum_os_version = common.min_os_macos.min_deployment_target,
     tags = common.fixture_tags,
     version = ":build_label_pattern_does_not_short_circuit_literal_version",
-)
-
-sh_binary(
-    name = "ipa_post_processor_verify_codesigning",
-    srcs = [
-        "ipa_post_processor_verify_codesigning.sh",
-    ],
-    tags = ["requires-darwin"],
 )
 
 objc_library(

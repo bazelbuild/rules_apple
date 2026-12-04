@@ -319,6 +319,13 @@ analysis_target_actions_tree_artifacts_xplat_codesigning_test = make_analysis_ta
     },
 )
 
+analysis_target_actions_macos_codesigning_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_codesigningtool_on_mac: True,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
 analysis_target_actions_xplat_imported_framework_processor_test = make_analysis_target_actions_test(
     config_settings = {
         build_settings_labels.force_codesigningtool_on_mac: False,
@@ -1265,6 +1272,16 @@ Apple enhanced security features were requested, but the build is missing the re
             "no-sandbox": "1",
             "requires-darwin": "",
         },
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_imported_versioned_fmwk_excludes_presigned_framework_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_imported_versioned_fmwk",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/app_with_imported_versioned_fmwk.app/Contents/Frameworks/generated_macos_dynamic_versioned_fmwk.framework"',
+        ],
         tags = [name],
     )
 

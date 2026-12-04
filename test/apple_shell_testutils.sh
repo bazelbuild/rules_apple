@@ -326,39 +326,6 @@ function assert_is_codesigned() {
 }
 
 
-# Usage assert_frameworks_not_resigned_given_output <path>
-#
-# If the output file from ipa_post_processor_verify_codesigning.sh was found,
-# asserts that the frameworks in the bundle have not been resigned.
-function assert_frameworks_not_resigned_given_output() {
-  local bundle="$1"
-  local codesign_fmwks_original_output
-  local framework_dir
-
-  if [[ "${APPLE_SDK_PLATFORM:-}" == "MacOSX" || -d "$bundle/Contents" ]]; then
-    codesign_fmwks_original_output="$bundle/Contents/Resources/codesign_v_fmwks_output.txt"
-    framework_dir="$bundle/Contents/Frameworks"
-  else
-    codesign_fmwks_original_output="$bundle/codesign_v_fmwks_output.txt"
-    framework_dir="$bundle/Frameworks"
-  fi
-
-  if [[ -f "$codesign_fmwks_original_output" ]]; then
-    local codesign_fmwks_output
-    codesign_fmwks_output="$(mktemp "${TMPDIR:-/tmp}/codesign_fmwks_output.XXXXXX")"
-
-    local fmwk
-    while IFS= read -r -d '' fmwk; do
-      /usr/bin/codesign --display --verbose=3 "$fmwk" </dev/null 2>&1 | grep -E -v "^Executable=" >> "$codesign_fmwks_output"
-    done < <(find "$framework_dir" -type d -maxdepth 1 -mindepth 1 -print0)
-
-    assert_equals "$(cat "$codesign_fmwks_output")" "$(cat "$codesign_fmwks_original_output")"
-
-    rm -rf "$codesign_fmwks_output"
-  fi
-}
-
-
 # Usage: current_archs <platform> <keep_sim_string>
 #
 # Prints the architectures for the given platform that were specified in the

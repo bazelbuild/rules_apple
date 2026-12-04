@@ -25,6 +25,7 @@ load(
 load(
     "//test/starlark_tests/rules:analysis_target_actions_test.bzl",
     "analysis_target_actions_test",
+    "make_analysis_target_actions_test",
 )
 load(
     "//test/starlark_tests/rules:apple_verification_test.bzl",
@@ -57,6 +58,13 @@ load(
 )
 
 visibility("private")
+
+analysis_target_actions_macos_codesigning_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_codesigningtool_on_mac: True,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
 
 def watchos_application_test_suite(name):
     """Test suite for watchos_application.
@@ -667,6 +675,48 @@ bundles are present.""",
                 "version_keys_required": True,
             },
         }),
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_two_fmwk_provisioned_excludes_presigned_frameworks_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos/frameworks:app_with_two_fmwk_provisioned",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/app_with_two_fmwk_provisioned.app/Frameworks/fmwk_with_provisioning.framework"',
+            '--signed_path "$WORK_DIR/app_with_two_fmwk_provisioned.app/Frameworks/second_fmwk_with_provisioning.framework"',
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_fmwk_in_fmwk_provisioned_excludes_presigned_frameworks_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos/frameworks:app_with_fmwk_with_fmwk_provisioned",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/app_with_fmwk_with_fmwk_provisioned.app/Frameworks/fmwk_with_fmwk_with_provisioning.framework"',
+            '--signed_path "$WORK_DIR/app_with_fmwk_with_fmwk_provisioned.app/Frameworks/fmwk_with_provisioning.framework"',
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_imported_fmwk_excludes_presigned_framework_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos/frameworks:app_with_imported_fmwk",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/app_with_imported_fmwk.app/Frameworks/generated_watchos_dynamic_fmwk.framework"',
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_single_target_imported_fmwk_excludes_presigned_framework_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos:single_target_app_with_imported_fmwk",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/single_target_app_with_imported_fmwk.app/Frameworks/generated_watchos_dynamic_fmwk.framework"',
+        ],
         tags = [name],
     )
 

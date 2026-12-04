@@ -29,6 +29,7 @@ load(
 load(
     "//test/starlark_tests/rules:analysis_target_actions_test.bzl",
     "analysis_target_actions_test",
+    "make_analysis_target_actions_test",
 )
 load(
     "//test/starlark_tests/rules:apple_dsym_bundle_info_test.bzl",
@@ -70,6 +71,13 @@ load(
 visibility([
     "//test/starlark_tests/...",
 ])
+
+analysis_target_actions_macos_codesigning_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_codesigningtool_on_mac: True,
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
 
 def tvos_application_test_suite(name):
     """Test suite for tvos_application.
@@ -824,6 +832,38 @@ App Intents bundles were defined by the following framework-referenced targets:
                 "version_keys_required": True,
             },
         }),
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_two_fmwk_provisioned_excludes_presigned_frameworks_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/tvos:app_with_two_fmwk_provisioned",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/Payload/app_with_two_fmwk_provisioned.app/Frameworks/fmwk_with_provisioning.framework"',
+            '--signed_path "$WORK_DIR/Payload/app_with_two_fmwk_provisioned.app/Frameworks/second_fmwk_with_provisioning.framework"',
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_fmwk_in_fmwk_provisioned_excludes_presigned_frameworks_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/tvos:app_with_fmwk_with_fmwk_provisioned",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/Payload/app_with_fmwk_with_fmwk_provisioned.app/Frameworks/fmwk_with_fmwk_with_provisioning.framework"',
+            '--signed_path "$WORK_DIR/Payload/app_with_fmwk_with_fmwk_provisioned.app/Frameworks/fmwk_with_provisioning.framework"',
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_macos_codesigning_test(
+        name = "{}_imported_fmwk_excludes_presigned_framework_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/tvos:app_with_imported_fmwk",
+        target_mnemonic = "ProcessAndSign",
+        expected_content = [
+            '--signed_path "$WORK_DIR/Payload/app_with_imported_fmwk.app/Frameworks/generated_tvos_dynamic_fmwk.framework"',
+        ],
         tags = [name],
     )
 
