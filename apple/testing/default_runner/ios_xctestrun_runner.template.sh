@@ -118,16 +118,24 @@ function escape() {
   echo "$escaped"
 }
 
+xctest_launch_args=()
+if [[ "%(disable_aggressive_symbolication)s" == true ]]; then
+  xctest_launch_args+=(-XCTDisableAggressiveSymbolication YES)
+fi
+
 # Gather command line arguments for `CommandLineArguments` in the xctestrun file
 xctestrun_cmd_line_args_section=""
-if [[ -n "${command_line_args:-}" ]]; then
+if [[ -n "${command_line_args:-}" || ${#xctest_launch_args[@]} -gt 0 ]]; then
   xctestrun_cmd_line_args_section="\n"
   saved_IFS=$IFS
   IFS=","
-  for cmd_line_arg in ${command_line_args[@]}; do
+  for cmd_line_arg in ${command_line_args[@]+${command_line_args[@]}}; do
     xctestrun_cmd_line_args_section+="      <string>$cmd_line_arg</string>\n"
   done
   IFS=$saved_IFS
+  for launch_arg in ${xctest_launch_args[@]+"${xctest_launch_args[@]}"}; do
+    xctestrun_cmd_line_args_section+="      <string>$launch_arg</string>\n"
+  done
   xctestrun_cmd_line_args_section="    <key>CommandLineArguments</key>\n    <array>$xctestrun_cmd_line_args_section    </array>"
 fi
 
@@ -503,10 +511,6 @@ if [[ "$build_for_device" == false ]]; then
   fi
 
   simulator_id="$(SIMULATOR_DEVICE_TYPE="%(device_type)s" SIMULATOR_OS_VERSION="%(os_version)s" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" SIMULATOR_SDK_VERSION="%(sdk_version)s" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(create_simulator_action_binary)s")"
-
-  if [[ "%(disable_aggressive_symbolication)s" == true ]]; then
-    xcrun simctl spawn "$simulator_id" defaults write -g XCTDisableAggressiveSymbolication -bool YES
-  fi
 fi
 
 test_exit_code=0
@@ -538,7 +542,7 @@ if [[ "$create_xcresult_bundle" == true ]]; then
   echo "note: Using 'xcodebuild' because XCResult bundle was requested"
   should_use_xcodebuild=true
 fi
-if [[ -n "$xctestrun_cmd_line_args_section" ]]; then
+if [[ -n "${command_line_args:-}" ]]; then
   echo "note: Using 'xcodebuild' because '--command_line_args' was provided"
   should_use_xcodebuild=true
 fi
@@ -676,6 +680,7 @@ else
     spawn \
     "$simulator_id" \
     "$xctest_binary" \
+    ${xctest_launch_args[@]+"${xctest_launch_args[@]}"} \
     -XCTest All \
     "$test_tmp_dir/$test_bundle_name.xctest" \
     2>&1 | tee -i "$testlog" || test_exit_code=$?

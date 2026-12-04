@@ -230,13 +230,11 @@ By default, it reads from the `ios_simulator_device` build setting or falls back
         "disable_aggressive_symbolication": attr.bool(
             default = False,
             doc = """
-When true, sets the `XCTDisableAggressiveSymbolication` default on the
-simulator before tests run. XCTest then skips in-process symbolication when it
-records the first issue in a test process, which can take several seconds per
-process. Failure messages keep their file and line. The default is written with
-`xcrun simctl spawn`, so the simulator from `create_simulator_action` must be
-booted (the default action boots it). It persists on reused simulators. Has no
-effect when testing on a device.
+When true, passes `-XCTDisableAggressiveSymbolication YES` to the test process
+as launch arguments. XCTest then skips in-process symbolication when it records
+the first issue in a test process, which can take several seconds per process.
+Failure messages keep their file and line. Unlike `command_line_args`, this
+does not force the use of `xcodebuild test-without-building`.
 """,
         ),
         "export_covered_binaries": attr.bool(

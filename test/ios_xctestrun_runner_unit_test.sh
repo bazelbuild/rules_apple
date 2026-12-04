@@ -56,7 +56,6 @@ ios_xctestrun_runner(
     name = "ios_x86_64_sim_disable_aggressive_symbolication_runner",
     device_type = "iPhone Xs",
     disable_aggressive_symbolication = True,
-    reuse_simulator = False,
 )
 
 genrule(
@@ -1060,6 +1059,7 @@ function test_ios_unit_test_disable_aggressive_symbolication() {
   do_ios_test //ios:SymbolicationUnitTest || fail "should pass"
 
   expect_log "Test Suite 'SymbolicationUnitTest' passed"
+  expect_not_log "Using 'xcodebuild'"
 }
 
 function test_ios_unit_test_with_host_disable_aggressive_symbolication() {
