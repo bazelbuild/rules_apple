@@ -177,7 +177,10 @@ def _app_intents_aspect_impl(target, ctx):
     transitive_metadata_bundle_inputs = []
 
     for attr in _APP_INTENTS_ATTR_ASPECTS:
-        for dep in getattr(ctx.rule.attr, attr, []):
+        deps = getattr(ctx.rule.attr, attr, None) or []
+        if type(deps) == "Target":
+            deps = [deps]
+        for dep in deps:
             if AppIntentsInfo not in dep:
                 continue
             dep_inputs = dep[AppIntentsInfo].metadata_bundle_inputs
