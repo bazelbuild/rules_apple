@@ -148,7 +148,12 @@ legacy_app_intents_aspect = aspect(
     doc = "Collects App Intents metadata dependencies from a single swift_library target.",
 )
 
-_APP_INTENTS_ATTR_ASPECTS = ["deps", "private_deps"]
+_APP_INTENTS_ASPECT_ATTRS = [
+    # keep sorted
+    "deps",
+    "implementation_deps",
+    "private_deps",
+]
 
 def _app_intents_hint_info(aspect_hints):
     """Returns the AppIntentsHintInfo if the target has an AppIntentsHintInfo provider."""
@@ -176,7 +181,7 @@ def _app_intents_aspect_impl(target, ctx):
     direct_app_intents_modules = []
     transitive_metadata_bundle_inputs = []
 
-    for attr in _APP_INTENTS_ATTR_ASPECTS:
+    for attr in _APP_INTENTS_ASPECT_ATTRS:
         deps = getattr(ctx.rule.attr, attr, None) or []
         if type(deps) == "Target":
             deps = [deps]
@@ -222,7 +227,7 @@ def _app_intents_aspect_impl(target, ctx):
 
 app_intents_aspect = aspect(
     implementation = _app_intents_aspect_impl,
-    attr_aspects = _APP_INTENTS_ATTR_ASPECTS,
+    attr_aspects = _APP_INTENTS_ASPECT_ATTRS,
     attrs = apple_support.action_required_attrs(),
     doc = "Collects App Intents metadata dependencies from hinted targets that provide SwiftInfo.",
 )
