@@ -114,7 +114,7 @@ def _generate_metadata_bundle_inputs(*, ctx, direct_app_intents_modules, is_stat
         is_static_metadata = is_static_metadata,
         module_name = module_name,
         owner = str(target.label),
-        swift_source_files = tuple([f for f in srcs if f.extension == "swift"]),
+        swift_source_files = tuple([f for f in srcs if f.is_directory or f.extension == "swift"]),
         swiftconstvalues_files = swiftconstvalues_files,
     )
 

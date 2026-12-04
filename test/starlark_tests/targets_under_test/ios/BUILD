@@ -6980,6 +6980,20 @@ ios_application(
 )
 
 ios_application(
+    name = "app_with_app_intents_from_source_directory",
+    app_intents = ["//test/starlark_tests/resources:app_intent_from_source_directory"],
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = ["//test/starlark_tests/resources:Info.plist"],
+    minimum_os_version = common.min_os_ios.app_intents_support,
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:app_intent_from_source_directory",
+        "//test/starlark_tests/resources:swift_uikit_appdelegate",
+    ],
+)
+
+ios_application(
     name = "app_with_app_intents_and_localized_strings",
     app_intents = [
         "//test/starlark_tests/resources:app_intent",

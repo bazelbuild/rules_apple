@@ -1177,6 +1177,15 @@ def ios_application_test_suite(name):
         tags = [name],
     )
 
+    archive_contents_test(
+        name = "{}_extracts_app_intents_from_generated_source_directory_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_app_intents_from_source_directory",
+        text_test_file = "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+        text_test_values = [".*\"identifier\":\"HelloWorldIntent\".*"],
+        tags = [name],
+    )
+
     # Test the metadata processor reads sources and swiftconstvalues files from file lists, so
     # large modules don't exceed ARG_MAX.
     action_command_line_test(

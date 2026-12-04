@@ -21,6 +21,7 @@ load(
     "//test/starlark_tests/rules:dummy_apple_resource_info.bzl",
     "dummy_apple_resource_info",
 )
+load("//test/starlark_tests/rules:swift_source_directory.bzl", "swift_source_directory")
 
 licenses(["notice"])
 
@@ -1498,6 +1499,19 @@ objc_library(
 swift_library(
     name = "app_intent",
     srcs = ["app_intent.swift"],
+    linkopts = ["-Wl,-framework,AppIntents"],
+    tags = common.fixture_tags,
+)
+
+swift_source_directory(
+    name = "app_intent_sources",
+    src = "app_intent.swift",
+    tags = common.fixture_tags,
+)
+
+swift_library(
+    name = "app_intent_from_source_directory",
+    srcs = [":app_intent_sources"],
     linkopts = ["-Wl,-framework,AppIntents"],
     tags = common.fixture_tags,
 )
