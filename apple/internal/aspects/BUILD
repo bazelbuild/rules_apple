@@ -89,7 +89,7 @@ bzl_library(
         "//apple/internal:__pkg__",
     ],
     deps = [
-        "@rules_swift//swift",
+        "@rules_swift//swift:providers",
     ],
 )
 
