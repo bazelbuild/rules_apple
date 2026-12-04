@@ -213,7 +213,11 @@ if [[ -n "$test_host_path" ]]; then
     cp -R "$libraries_path/Xcode/Agents/XCTRunner.app" "$runner_app_destination"
     chmod -R 777 "$runner_app_destination"
     xctestrun_test_host_path="__TESTROOT__/$runner_app"
-    xcrun_test_host_bundle_identifier="com.apple.test.$runner_app_name"
+    # Xcode names the runner `<test bundle identifier>.xctrunner`. A device refuses the
+    # `com.apple.test.` prefix (no data container is created for it: ContainerLookupErrorDomain
+    # error 2), and the simulator accepts either, so one name serves both.
+    test_bundle_identifier=$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$test_tmp_dir/$test_bundle_name.xctest/Info.plist")
+    xcrun_test_host_bundle_identifier="$test_bundle_identifier.xctrunner"
     plugins_path="$test_tmp_dir/$runner_app/PlugIns"
     mkdir -p "$plugins_path"
     mv "$test_tmp_dir/$test_bundle_name.xctest" "$plugins_path"
@@ -274,7 +278,7 @@ if [[ -n "$test_host_path" ]]; then
       # bundle, the XCTRunner which hosts the test bundle will fail to be
       # launched. So removing the arm64e arch from XCTRunner can resolve this
       # case.
-      /usr/bin/lipo "$test_tmp_dir/$runner_app/XCTRunner" -remove arm64e -output "$test_tmp_dir/$runner_app/XCTRunner"
+      lipo "$test_tmp_dir/$runner_app/XCTRunner" -remove arm64e -output "$test_tmp_dir/$runner_app/XCTRunner"
     fi
     test_host_mobileprovision_path="$test_tmp_dir/$test_host_name.app/embedded.mobileprovision"
     # Only engage signing workflow if the test host is signed
@@ -313,7 +317,7 @@ else
 fi
 
 sanitizer_dyld_env=""
-readonly sanitizer_root="$test_tmp_dir/$test_bundle_name.xctest/Frameworks"
+readonly sanitizer_root="$(dirname "$test_bundle_binary")/Frameworks"
 for sanitizer in "$sanitizer_root"/libclang_rt.*.dylib; do
   [[ -e "$sanitizer" ]] || continue
 
@@ -324,7 +328,7 @@ for sanitizer in "$sanitizer_root"/libclang_rt.*.dylib; do
 done
 
 main_thread_checker_dyld_env=""
-readonly main_thread_checker_root="$test_tmp_dir/$test_bundle_name.xctest/Frameworks"
+readonly main_thread_checker_root="$(dirname "$test_bundle_binary")/Frameworks"
 main_thread_checker="$main_thread_checker_root/libMainThreadChecker.dylib"
 if [[ -e "$main_thread_checker" ]]; then
     main_thread_checker_dyld_env="$main_thread_checker"
