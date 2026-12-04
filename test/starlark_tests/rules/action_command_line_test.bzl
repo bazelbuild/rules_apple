@@ -77,11 +77,24 @@ def _action_command_line_test_impl(ctx):
         str(target_under_test.label),
     )
 
+    argv = action.argv
+    if ctx.attr.ignore_xcc_args:
+        swift_args = []
+        forwarded_to_clang = False
+        for arg in argv:
+            if forwarded_to_clang:
+                forwarded_to_clang = False
+            elif arg == "-Xcc":
+                forwarded_to_clang = True
+            else:
+                swift_args.append(arg)
+        argv = swift_args
+
     # Concatenate the arguments into a single string so that we can easily look
     # for subsequences of arguments. Note that we append an extra space to the
     # end and look for arguments followed by a trailing space so that having
     # `-foo` in the expected list doesn't match `-foobar`, for example.
-    concatenated_args = " ".join(action.argv) + " "
+    concatenated_args = " ".join(argv) + " "
     for expected in ctx.attr.expected_argv:
         if expected + " " not in concatenated_args and expected + "=" not in concatenated_args and expected + "," not in concatenated_args:
             unittest.fail(
@@ -126,6 +139,9 @@ A list of strings representing substrings expected to appear in the action
 command line, after concatenating all command line arguments into a single
 space-delimited string.
 """,
+            ),
+            "ignore_xcc_args": attr.bool(
+                doc = "Skip arguments forwarded to Clang with -Xcc when checking a Swift command line.",
             ),
             "not_expected_argv": attr.string_list(
                 mandatory = False,
