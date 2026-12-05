@@ -180,7 +180,13 @@ def _app_intents_aspect_impl(target, ctx):
     if SwiftInfo in target:
         app_intents_hint_info = _app_intents_hint_info(aspect_hints)
         if has_skills and not app_intents_hint_info:
-            fail("Target {} uses apple_skills_bundle but does not have an App Intents aspect hint. Add //apple/hints:app_intents_hint or //apple/hints:shared_library_app_intents_hint.".format(target.label))
+            fail(
+                """Target {target} uses apple_skills_bundle but does not have an App Intents aspect hint. \
+Add one of the following labels to its aspect_hints.""".format(target = target.label),
+                Label("//apple/hints:app_intents_hint"),
+                Label("//apple/hints:shared_library_app_intents_hint"),
+                sep = "\n",
+            )
         if app_intents_hint_info:
             _verify_app_intents_dependency(target = target)
 
