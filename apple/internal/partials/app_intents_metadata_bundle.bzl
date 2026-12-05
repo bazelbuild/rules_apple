@@ -31,9 +31,6 @@ load(
 )
 load("//apple/internal/resource_actions:skills_bundle.bzl", "generate_skills_bundle")
 
-_APP_INTENTS_HINT_TARGET = "@build_bazel_rules_apple//apple/hints:app_intents_hint"
-_SHARED_LIBRARY_APP_INTENTS_HINT_TARGET = "@build_bazel_rules_apple//apple/hints:shared_library_app_intents_hint"
-
 def _app_intents_nl_training_partial_impl(
         *,
         actions,
@@ -110,7 +107,8 @@ def _find_exclusively_owned_metadata_bundle_inputs(*, app_intents_infos, framewo
             main_inputs.append(entry)
 
     if not main_inputs and not static_inputs:
-        fail("""
+        fail(
+            """
 Error: Expected one swift_library defining App Intents exclusive to the given top level Apple \
 target at {label}, but only found {number_of_inputs} targets defining App Intents owned by \
 frameworks.
@@ -118,18 +116,19 @@ frameworks.
 App Intents bundles were defined by the following framework-referenced targets:
 - {bundle_owners}
 
-Please ensure that one "swift_library" target is marked as providing App Intents metadata \
-exclusively to the given top level Apple target via the "aspect_hints" attribute with \
-{app_intents_hint_target}.
-""".format(
-            app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
-            bundle_owners = "\n- ".join(framework_owners),
-            label = str(label),
-            number_of_inputs = len(framework_owners),
-        ))
+Add the following label to the "aspect_hints" of one swift_library that provides App Intents \
+exclusively to this Apple target.""".format(
+                bundle_owners = "\n- ".join(framework_owners),
+                label = str(label),
+                number_of_inputs = len(framework_owners),
+            ),
+            Label("//apple/hints:app_intents_hint"),
+            sep = "\n",
+        )
 
     if not main_inputs:
-        fail("""
+        fail(
+            """
 Error: Expected one swift_library defining App Intents exclusive to the given top level Apple \
 target at {label}, but only found {number_of_inputs} targets defining App Intents owned by \
 shared libraries.
@@ -137,45 +136,48 @@ shared libraries.
 Shared library App Intents were defined by the following targets:
 - {shared_library_metadata_owners}
 
-Please ensure that one "swift_library" target is marked as providing App Intents metadata \
-exclusively to the given top level Apple target via the "aspect_hints" attribute with \
-{app_intents_hint_target} to indicate that it is the main target for App Intents.
+Mark this Apple target's main App Intents swift_library with app_intents_hint. Add shared \
+libraries marked with shared_library_app_intents_hint to that target's "deps". Reference these \
+libraries directly without using AppIntentsPackage APIs.
 
-Add shared libraries marked with {shared_library_app_intents_hint_target} to that target's "deps".
-Reference these libraries directly without using AppIntentsPackage APIs.
-""".format(
-            app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
-            shared_library_metadata_owners = "\n- ".join([entry.owner for entry in static_inputs]),
-            label = str(label),
-            number_of_inputs = len(static_inputs),
-            shared_library_app_intents_hint_target = _SHARED_LIBRARY_APP_INTENTS_HINT_TARGET,
-        ))
+Use the following labels in "aspect_hints".""".format(
+                shared_library_metadata_owners = "\n- ".join([entry.owner for entry in static_inputs]),
+                label = str(label),
+                number_of_inputs = len(static_inputs),
+            ),
+            Label("//apple/hints:app_intents_hint"),
+            Label("//apple/hints:shared_library_app_intents_hint"),
+            sep = "\n",
+        )
 
     if len(main_inputs) != 1:
-        fail("""
+        fail(
+            """
 Error: Expected only one swift_library defining App Intents exclusive to the given top level Apple \
 target at {label}, but found {number_of_inputs} targets defining App Intents instead.
 
 App Intents bundles were defined by the following targets:
 - {bundle_owners}
 
-Please ensure that only a single "swift_library" target is marked as providing App Intents \
-metadata exclusively to the given top level Apple target via the "aspect_hints" attribute with \
-{app_intents_hint_target}.
+Keep app_intents_hint in the "aspect_hints" of only one swift_library providing App Intents \
+exclusively to this Apple target.
 
 App Intents can also be shared via AppIntentsPackage APIs from a dynamic framework to apps, \
 extensions and other frameworks in Xcode 16+. Please refer to the Apple App Intents documentation \
 for more information: https://developer.apple.com/documentation/appintents/appintentspackage
 
 Shared swift_library targets can provide App Intents without declaring an AppIntentsPackage.
-Mark them with the "{shared_library_app_intents_hint_target}" aspect hint.
-""".format(
-            app_intents_hint_target = _APP_INTENTS_HINT_TARGET,
-            bundle_owners = "\n- ".join([x.owner for x in main_inputs]),
-            label = str(label),
-            number_of_inputs = len(main_inputs),
-            shared_library_app_intents_hint_target = _SHARED_LIBRARY_APP_INTENTS_HINT_TARGET,
-        ))
+Mark them with shared_library_app_intents_hint.
+
+Use the following labels in "aspect_hints".""".format(
+                bundle_owners = "\n- ".join([x.owner for x in main_inputs]),
+                label = str(label),
+                number_of_inputs = len(main_inputs),
+            ),
+            Label("//apple/hints:app_intents_hint"),
+            Label("//apple/hints:shared_library_app_intents_hint"),
+            sep = "\n",
+        )
 
     return static_inputs + main_inputs
 
