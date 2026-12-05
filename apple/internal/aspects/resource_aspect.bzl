@@ -62,6 +62,7 @@ load(
     "AppleResourceHintInfo",
     "apple_resource_hint_action",
 )
+load("//apple/internal/providers:app_intents_info.bzl", "AppIntentsBundleInfo")
 load(
     "//apple/internal/providers:apple_debug_info.bzl",
     "AppleDebugInfo",
@@ -365,6 +366,16 @@ def _apple_resource_aspect_impl(target, ctx):
     for attr in provider_deps:
         if hasattr(ctx.rule.attr, attr):
             targets = getattr(ctx.rule.attr, attr)
+
+            for dep in targets:
+                if AppleFrameworkBundleInfo in dep and AppIntentsBundleInfo in dep:
+                    fail("""\
+An App Intents metadata bundle was found in the following framework that is not directly loaded by an app/extension:
+- {framework_target}
+
+This was loaded by the following library target:
+- {loading_target}
+""".format(framework_target = dep.label, loading_target = ctx.label))
 
             inherited_apple_resource_infos.extend([
                 x[AppleResourceInfo]

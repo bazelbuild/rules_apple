@@ -31,6 +31,7 @@ _skip_ci_tags = [
 # introduced.
 _min_os_ios = struct(
     app_intents_support = "16.0",
+    app_intents_package_support = "17.0",
     appclip_support = "14.0",
     arm_sim_support = "14.0",
     baseline = "12.0",
@@ -56,6 +57,7 @@ _min_os_macos = struct(
 # introduced.
 _min_os_tvos = struct(
     app_intents_support = "16.0",
+    app_intents_package_support = "17.0",
     arm_sim_support = "14.0",
     baseline = "12.0",
     nplus1 = "13.0",
@@ -70,6 +72,7 @@ _min_os_visionos = struct(
 
 _min_os_watchos = struct(
     app_intents_support = "9.0",
+    app_intents_package_support = "10.0",
     arm64_support = "9.0",
     arm_sim_support = "7.0",
     baseline = "4.0",

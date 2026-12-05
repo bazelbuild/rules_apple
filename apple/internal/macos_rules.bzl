@@ -139,6 +139,10 @@ load(
     "transition_support",
 )
 load(
+    "//apple/internal/aspects:app_intents_aspect.bzl",
+    "app_intents_aspect",
+)
+load(
     "//apple/internal/aspects:framework_provider_aspect.bzl",
     "framework_provider_aspect",
 )
@@ -260,8 +264,12 @@ def _macos_application_impl(ctx):
     processor_partials = [
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
+            embedded_bundles = embedded_targets,
+            frameworks = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
@@ -859,8 +867,12 @@ def _macos_extension_impl(ctx):
     processor_partials = [
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
+            embedded_bundles = ctx.attr.frameworks,
+            frameworks = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
@@ -2488,6 +2500,7 @@ simple command line tool as a standalone binary, use
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],
@@ -2644,6 +2657,7 @@ point (typically expressed through Swift's `@main` attribute).""",
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],
@@ -3097,6 +3111,18 @@ def _macos_framework_impl(ctx):
     )
 
     processor_partials = [
+        partials.app_intents_metadata_bundle_partial(
+            actions = actions,
+            deps = ctx.split_attr.deps,
+            bundle_id = bundle_id,
+            cc_toolchains = cc_toolchain_forwarder,
+            embedded_bundles = ctx.attr.frameworks,
+            frameworks = ctx.attr.frameworks,
+            label = label,
+            mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
+            platform_prerequisites = platform_prerequisites,
+            json_tool = ctx.attr._json_tool.files_to_run,
+        ),
         partials.apple_bundle_info_partial(
             actions = actions,
             bundle_extension = bundle_extension,
@@ -3738,9 +3764,11 @@ of those `macos_application` and/or `macos_extension` rules.""",
     predeclared_outputs = {"archive": "%{name}.zip"},
     attrs = [
         apple_support.platform_constraint_attrs(),
+        rule_attrs.app_intents_tool_attrs(),
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],

@@ -250,8 +250,11 @@ Resolved Xcode is version {xcode_version}.
         ),
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            app_intents = ctx.split_attr.app_intents,
+            embedded_bundles = embeddable_targets,
+            frameworks = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,

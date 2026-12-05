@@ -605,6 +605,18 @@ def macos_application_test_suite(name):
         tags = [name],
     )
 
+    # Test app with transitive App Intents generates and bundles Metadata.appintents bundle.
+    archive_contents_test(
+        name = "{}_with_transitive_app_intents_contains_app_intents_metadata_bundle_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_transitive_app_intents",
+        contains = [
+            "$RESOURCE_ROOT/Metadata.appintents/extract.actionsdata",
+            "$RESOURCE_ROOT/Metadata.appintents/version.json",
+        ],
+        tags = [name],
+    )
+
     apple_verification_test(
         name = "{}_app_intents_metadata_json_keys_sorted_test".format(name),
         build_type = "simulator",

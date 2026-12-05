@@ -14,14 +14,62 @@
 
 """AppIntentsInfo provider implementation for AppIntents support for Apple rules."""
 
+visibility([
+    "//apple/hints/...",
+    "//apple/internal/...",
+])
+
+AppIntentsHintInfo = provider(
+    doc = "Private provider to mark targets that are hinted to define AppIntents processing.",
+    fields = {
+        "static_metadata": """
+If `True`, the hinted target is expected to only provide "static metadata" for App Intents, which
+are explicitly used by the appintentsmetadataprocessor tool to declare a set of App Intents that
+will be inherited by a "main" "app_intents" hinted target in the build graph for a given top level
+target. This allows for sharing App Intents via swift_library targets without creating an ambiguous
+main source of truth for the App Intents metadata.
+""",
+    },
+)
+
 AppIntentsInfo = provider(
     doc = "Private provider to propagate source files required by AppIntents processing.",
     fields = {
-        "intent_module_names": """
-A List with the module names where App Intents are expected to be found.""",
-        "swift_source_files": """
-A List with the swift source Files to handle via app intents processing.""",
-        "swiftconstvalues_files": """
-A List with the swiftconstvalues Files to handle via app intents processing for Xcode 15+.""",
+        "metadata_bundle_inputs": """
+A depset of structs with the following fields, which represent providers from targets that have
+providers that must be processed at the top level bundling rule through the
+`app_intents_metadata_bundle` partial:
+
+*   `direct_app_intents_modules`: A tuple of directly referenced App Intents module names.
+
+*   `is_static_metadata`: A Bool indicating if this metadata bundle input is a "static metadata"
+    bundle, which are intermediate outputs in the build expected to be referenced by a "main"
+    metadata bundle target with the `app_intents` hint in the build graph.
+
+*   `module_name`: A String representing the module name that these files belong to.
+
+*   `owner`: The label of the Swift library that provides these inputs, as a string.
+
+*   `swift_source_files`: A tuple of the Swift source files for this module.
+
+*   `swiftconstvalues_files`: A tuple of the swiftconstvalues files for this module.
+""",
+    },
+)
+
+AppIntentsBundleInfo = provider(
+    doc = "Private provider to propagate AppIntents metadata bundle files to dependencies.",
+    fields = {
+        "owned_metadata_bundles": """
+A depset of structs defined as the following:
+
+*   `bundle`: A File representing the metadata bundle file.
+
+*   `should_include_in_bundle`: True if the metadata is packaged in the owning Apple bundle.
+
+*   `module_name`: The Swift module that produced this bundle.
+
+*   `owner`: A String based on the label of the target that provided this metadata bundle.
+""",
     },
 )

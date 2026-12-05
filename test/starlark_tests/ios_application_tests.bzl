@@ -1167,13 +1167,22 @@ def ios_application_test_suite(name):
 
     # Test app with App Intents generates and bundles Metadata.appintents bundle.
     archive_contents_test(
-        name = "{}_contains_app_intents_metadata_bundle_test".format(name),
+        name = "{}_with_app_intents_contains_app_intents_metadata_bundle_test".format(name),
         build_type = "simulator",
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_app_intents",
         contains = [
             "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
             "$BUNDLE_ROOT/Metadata.appintents/version.json",
         ],
+        tags = [name],
+    )
+
+    archive_contents_test(
+        name = "{}_extracts_app_intents_from_generated_source_directory_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_app_intents_from_source_directory",
+        text_test_file = "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+        text_test_values = [".*\"identifier\":\"HelloWorldIntent\".*"],
         tags = [name],
     )
 
@@ -1191,6 +1200,88 @@ def ios_application_test_suite(name):
             "--source-files",
             "--swift-const-vals",
         ],
+        tags = [name],
+    )
+
+    # Test app with repeated references to the same App Intent generates and bundles a single
+    # Metadata.appintents bundle.
+    archive_contents_test(
+        name = "{}_with_repeated_references_to_the_same_app_intent_contains_app_intents_metadata_bundle_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_repeated_references_to_the_same_app_intent",
+        contains = [
+            "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+            "$BUNDLE_ROOT/Metadata.appintents/version.json",
+        ],
+        tags = [name],
+    )
+
+    # Test app with transitive App Intents generates and bundles Metadata.appintents bundle.
+    archive_contents_test(
+        name = "{}_with_transitive_app_intents_contains_app_intents_metadata_bundle_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_transitive_app_intents",
+        contains = [
+            "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+            "$BUNDLE_ROOT/Metadata.appintents/version.json",
+        ],
+        tags = [name],
+    )
+
+    # Test that an app with transitive and direct App Intents that aren't distinguished by the
+    # shared_library_app_intents_hint fails to build.
+    analysis_failure_message_test(
+        name = "{}_too_many_app_intents_failure_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_transitive_and_direct_app_intents",
+        expected_error = """
+Error: Expected only one swift_library defining App Intents exclusive to the given top level Apple target at {app}, but found 2 targets defining App Intents instead.
+
+App Intents bundles were defined by the following targets:
+- {direct_intent}
+- {hinted_intent}
+""".format(
+            app = Label("//test/starlark_tests/targets_under_test/ios:app_with_transitive_and_direct_app_intents"),
+            direct_intent = Label("//test/starlark_tests/resources:app_intent"),
+            hinted_intent = Label("//test/starlark_tests/resources:hinted_app_intent"),
+        ),
+        tags = [name],
+    )
+
+    # Test that an app with multi-module app intents sharing modules with a framework generates a
+    # Metadata.appintents bundle.
+    archive_contents_test(
+        name = "{}_with_multi_module_framework_app_intents_contains_app_intents_metadata_bundle_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_multi_module_framework_app_intents",
+        contains = [
+            "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+            "$BUNDLE_ROOT/Metadata.appintents/version.json",
+        ],
+        tags = [name],
+    )
+
+    # The app inherits FavoriteSoup through a transitive shared Swift library.
+    apple_verification_test(
+        name = "{}_with_multi_module_framework_app_intents_with_widget_configuration_intent_contains_app_intents_metadata_bundle_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_transitive_widget_configuration_intent_dependency_in_app_intents_package",
+        verifier_script = "verifier_scripts/shared_library_widget_intent.sh",
+        tags = [name],
+    )
+
+    # Test that an app with no exclusive hinted App Intents fails to build.
+    analysis_failure_message_test(
+        name = "{}_no_exclusive_app_intents_failure_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_no_exclusive_framework_app_intents",
+        expected_error = """
+Error: Expected one swift_library defining App Intents exclusive to the given top level Apple target at {app}, but only found 1 targets defining App Intents owned by frameworks.
+
+App Intents bundles were defined by the following framework-referenced targets:
+- {intent}
+""".format(
+            app = Label("//test/starlark_tests/targets_under_test/ios:app_with_no_exclusive_framework_app_intents"),
+            intent = Label("//test/starlark_tests/resources:framework_defined_app_intent"),
+        ),
         tags = [name],
     )
 
@@ -1212,11 +1303,7 @@ def ios_application_test_suite(name):
     analysis_failure_message_test(
         name = "{}_with_two_app_intents_and_two_modules_fails".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_app_intent_and_widget_configuration_intent",
-        expected_error = (
-            "App Intents must have only one module name for metadata generation to work correctly."
-        ).format(
-            package = "//test/starlark_tests/targets_under_test/ios",
-        ),
+        expected_error = "but found 2 targets defining App Intents instead.",
         tags = [
             name,
         ],
@@ -1598,6 +1685,36 @@ Found "com.bazel.app.example" which does not match previously defined "com.altba
             "$BUNDLE_ROOT/app minimal bundle name has several spaces",
         ],
         tags = [name],
+    )
+
+    # The app's metadata must reference the framework-defined intent.
+    archive_contents_test(
+        name = "{}_metadata_app_intents_packagedata_bundle_contents_has_framework_defined_intents_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_framework_app_intents",
+        text_test_file = "$BUNDLE_ROOT/Metadata.appintents/extract.packagedata",
+        text_test_values = [
+            ".*FrameworkDefinedHelloWorldIntents.*",
+        ],
+        tags = [
+            name,
+        ],
+    )
+
+    # Test that an app with a framework-defined App Intents bundle is properly referenced by the app
+    # bundle's Metadata.appintents bundle even when there is an extension that also references the
+    # same framework-defined App Intents bundle.
+    archive_contents_test(
+        name = "{}_metadata_app_intents_packagedata_bundle_contents_has_extension_and_framework_defined_intents_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_ext_and_framework_app_intents",
+        text_test_file = "$BUNDLE_ROOT/Metadata.appintents/extract.packagedata",
+        text_test_values = [
+            ".*FrameworkDefinedHelloWorldIntents.*",
+        ],
+        tags = [
+            name,
+        ],
     )
 
     native.test_suite(

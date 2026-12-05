@@ -19,7 +19,6 @@ bzl_library(
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:collections",
         "@rules_swift//swift",
-        "@rules_swift//swift:module_name",
     ],
 )
 
@@ -49,6 +48,7 @@ bzl_library(
         "//apple/internal:providers",
         "//apple/internal:resources",
         "//apple/internal:swift_support",
+        "//apple/internal/providers:app_intents_info",
         "//apple/internal/providers:apple_debug_info",
         "//apple/internal/providers:framework_import_bundle_info",
         "@apple_support//lib:apple_support",
@@ -88,7 +88,7 @@ bzl_library(
         "//apple/internal:__pkg__",
     ],
     deps = [
-        "@rules_swift//swift",
+        "@rules_swift//swift:providers",
     ],
 )
 

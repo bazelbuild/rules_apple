@@ -49,7 +49,7 @@ load(
 )
 load(
     "//apple/internal/aspects:app_intents_aspect.bzl",
-    "app_intents_aspect",
+    "legacy_app_intents_aspect",
 )
 load(
     "//apple/internal/aspects:framework_provider_aspect.bzl",
@@ -80,6 +80,16 @@ def _common_exec_groups():
     """Returns a set of exec_groups"""
     return apple_toolchain_utils.use_apple_exec_group_toolchain()
 
+def _app_intents_tool_attrs():
+    """Returns the tools used to generate App Intents metadata."""
+    return {
+        "_json_tool": attr.label(
+            cfg = "exec",
+            default = "//tools/json_tool",
+            executable = True,
+        ),
+    }
+
 def _app_intents_attrs(*, deps_cfg, supports_flexible_matching = False):
     """Returns a dictionary with the attribute for Apple platform rules supporting AppIntents.
 
@@ -94,21 +104,17 @@ def _app_intents_attrs(*, deps_cfg, supports_flexible_matching = False):
         "app_intents": attr.label_list(
             doc = "List of dependencies implementing the AppIntents protocol.",
             cfg = deps_cfg,
-            aspects = [app_intents_aspect],
+            aspects = [legacy_app_intents_aspect],
             providers = [SwiftInfo],
         ),
-        "_json_tool": attr.label(
-            cfg = "exec",
-            default = "//tools/json_tool",
-            executable = True,
-        ),
     }
+    attrs.update(_app_intents_tool_attrs())
     if supports_flexible_matching:
         attrs.update({
             "app_intents_flexible_matching": attr.bool(
                 default = True,
                 doc = """
-If `True` and `app_intents` is set, generates the assets for App Shortcuts Flexible Matching, which
+If `True` and the bundle has App Intents, generates the assets for App Shortcuts Flexible Matching, which
 lets Siri and Spotlight run an App Shortcut when the user says a phrase similar to one declared in
 the `AppShortcutsProvider`. If `False`, only the declared phrases match. This mirrors Xcode's
 `APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING` build setting. It has no effect with Xcode 14 or earlier.
@@ -727,6 +733,7 @@ _default_infoplist = "//apple/internal/templates:default_application_infoplist"
 rule_attrs = struct(
     app_icon_attrs = _app_icon_attrs,
     app_intents_attrs = _app_intents_attrs,
+    app_intents_tool_attrs = _app_intents_tool_attrs,
     aspects = struct(test_host_aspects = _TEST_HOST_ASPECTS),
     binary_linking_attrs = _binary_linking_attrs,
     common_attrs = _common_attrs,
