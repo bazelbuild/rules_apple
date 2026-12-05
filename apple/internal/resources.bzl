@@ -87,6 +87,7 @@ load(
     "//apple/internal/partials/support:resources_support.bzl",
     "PROVIDER_TO_FIELD_ACTION",
 )
+load("//apple/internal/providers:app_intents_info.bzl", "AppleSkillsBundleInfo")
 load(
     "//apple/internal/utils:bundle_paths.bzl",
     "bundle_paths",
@@ -221,6 +222,10 @@ def _bucketize_data(
         for resource in target_resources:
             # Local cache of the resource short path since it gets used quite a bit below.
             resource_short_path = resource.short_path
+
+            lower_path = resource_short_path.lower()
+            if ".skillsbundle/" in lower_path or lower_path.endswith(".skillsbundle"):
+                fail("Raw .skillsbundle directories are not supported as resources: {}. Attach apple_skills_bundle via aspect_hints on an App Intents library.".format(resource_short_path))
 
             if owner:
                 owners.append((resource_short_path, owner))
@@ -619,6 +624,8 @@ def _collect(*, attr, res_attrs = [], split_attr_keys = []):
             split_attr_keys = split_attr_keys,
         )
         for target in targets_for_attr:
+            if AppleSkillsBundleInfo in target:
+                fail("{}: apple_skills_bundle targets cannot be passed as resources or data ({}). Attach them via aspect_hints on an App Intents library.".format(target.label, res_attr))
             if not target.files:
                 # Target does not export any file, ignore.
                 continue

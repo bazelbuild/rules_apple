@@ -131,6 +131,18 @@ bzl_library(
     ],
 )
 
+bzl_library(
+    name = "apple_skills_bundle",
+    srcs = ["apple_skills_bundle.bzl"],
+    visibility = [
+        "//apple:__subpackages__",
+    ],
+    deps = [
+        "//apple/internal:skills_bundle_support",
+        "//apple/internal/providers:app_intents_info",
+    ],
+)
+
 # Consumed by bazel tests.
 filegroup(
     name = "for_bazel_tests",

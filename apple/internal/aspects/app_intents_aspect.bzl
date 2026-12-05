@@ -31,6 +31,7 @@ load(
     "//apple/internal/providers:app_intents_info.bzl",
     "AppIntentsHintInfo",
     "AppIntentsInfo",
+    "AppleSkillsBundleInfo",
 )
 
 def _verify_app_intents_dependency(*, target):
@@ -107,6 +108,11 @@ def _generate_metadata_bundle_inputs(*, ctx, direct_app_intents_modules, is_stat
         is_static_metadata = is_static_metadata,
         module_name = module_name,
         owner = str(target.label),
+        skills = depset(transitive = [
+            hint[AppleSkillsBundleInfo].skills
+            for hint in ctx.rule.attr.aspect_hints
+            if AppleSkillsBundleInfo in hint
+        ]),
         swift_source_files = tuple([f for f in srcs if f.is_directory or f.extension == "swift"]),
         swiftconstvalues_files = swiftconstvalues_files,
     )
@@ -165,9 +171,22 @@ def _app_intents_hint_info(aspect_hints):
 def _app_intents_aspect_impl(target, ctx):
     """Implementation of the App Intents aspect for transitive App Intents processing."""
 
+    aspect_hints = getattr(ctx.rule.attr, "aspect_hints", [])
+    has_skills = any([AppleSkillsBundleInfo in hint for hint in aspect_hints])
+    if has_skills and SwiftInfo not in target:
+        fail("Target {} uses apple_skills_bundle in aspect_hints but is not a Swift library target (missing SwiftInfo).".format(target.label))
+
     app_intents_hint_info = None
     if SwiftInfo in target:
-        app_intents_hint_info = _app_intents_hint_info(ctx.rule.attr.aspect_hints)
+        app_intents_hint_info = _app_intents_hint_info(aspect_hints)
+        if has_skills and not app_intents_hint_info:
+            fail(
+                """Target {target} uses apple_skills_bundle but does not have an App Intents aspect hint. \
+Add one of the following labels to its aspect_hints.""".format(target = target.label),
+                Label("//apple/hints:app_intents_hint"),
+                Label("//apple/hints:shared_library_app_intents_hint"),
+                sep = "\n",
+            )
         if app_intents_hint_info:
             _verify_app_intents_dependency(target = target)
 

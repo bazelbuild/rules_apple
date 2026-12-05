@@ -9,6 +9,7 @@ licenses(["notice"])
 exports_files(
     [
         "apple.bzl",
+        "apple_skills_bundle.bzl",
         "docc.bzl",
         "dtrace.bzl",
         "header_map.bzl",
@@ -71,6 +72,14 @@ bzl_library(
         "//apple/internal:rule_factory",
         "//apple/internal:transition_support",
         "@apple_support//lib:apple_support",
+    ],
+)
+
+bzl_library(
+    name = "apple_skills_bundle",
+    srcs = ["apple_skills_bundle.bzl"],
+    deps = [
+        "//apple/internal/resource_rules:apple_skills_bundle",
     ],
 )
 
