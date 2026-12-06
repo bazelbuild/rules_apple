@@ -109,36 +109,31 @@ def _find_exclusively_owned_metadata_bundle_inputs(*, app_intents_infos, framewo
     if not main_inputs and not static_inputs:
         fail(
             """
-Error: Expected one swift_library defining App Intents exclusive to the given top level Apple \
-target at {label}, but only found {number_of_inputs} targets defining App Intents owned by \
-frameworks.
+Error: Expected one swift_library defining App Intents exclusive to the given top level Apple target at {label}, but only found {number_of_inputs} targets defining App Intents owned by frameworks.
 
 App Intents bundles were defined by the following framework-referenced targets:
 - {bundle_owners}
 
-Add the following label to the "aspect_hints" of one swift_library that provides App Intents \
-exclusively to this Apple target.""".format(
+Add the following label to the "aspect_hints" of one swift_library that provides App Intents exclusively to this Apple target.""".format(
                 bundle_owners = "\n- ".join(framework_owners),
                 label = str(label),
                 number_of_inputs = len(framework_owners),
             ),
             Label("//apple/hints:app_intents_hint"),
-            sep = "\n",
+            sep = "\n  ",
         )
 
     if not main_inputs:
         fail(
             """
-Error: Expected one swift_library defining App Intents exclusive to the given top level Apple \
-target at {label}, but only found {number_of_inputs} targets defining App Intents owned by \
-shared libraries.
+Error: Expected one swift_library defining App Intents exclusive to the given top level Apple target at {label}, but only found {number_of_inputs} targets defining App Intents owned by shared libraries.
 
 Shared library App Intents were defined by the following targets:
 - {shared_library_metadata_owners}
 
-Mark this Apple target's main App Intents swift_library with app_intents_hint. Add shared \
-libraries marked with shared_library_app_intents_hint to that target's "deps". Reference these \
-libraries directly without using AppIntentsPackage APIs.
+Mark this Apple target's main App Intents swift_library with app_intents_hint.
+Add shared libraries marked with shared_library_app_intents_hint to that target's "deps".
+Reference these libraries directly without using AppIntentsPackage APIs.
 
 Use the following labels in "aspect_hints".""".format(
                 shared_library_metadata_owners = "\n- ".join([entry.owner for entry in static_inputs]),
@@ -147,24 +142,21 @@ Use the following labels in "aspect_hints".""".format(
             ),
             Label("//apple/hints:app_intents_hint"),
             Label("//apple/hints:shared_library_app_intents_hint"),
-            sep = "\n",
+            sep = "\n  ",
         )
 
     if len(main_inputs) != 1:
         fail(
             """
-Error: Expected only one swift_library defining App Intents exclusive to the given top level Apple \
-target at {label}, but found {number_of_inputs} targets defining App Intents instead.
+Error: Expected only one swift_library defining App Intents exclusive to the given top level Apple target at {label}, but found {number_of_inputs} targets defining App Intents instead.
 
 App Intents bundles were defined by the following targets:
 - {bundle_owners}
 
-Keep app_intents_hint in the "aspect_hints" of only one swift_library providing App Intents \
-exclusively to this Apple target.
+Keep app_intents_hint in the "aspect_hints" of only one swift_library providing App Intents exclusively to this Apple target.
 
-App Intents can also be shared via AppIntentsPackage APIs from a dynamic framework to apps, \
-extensions and other frameworks in Xcode 16+. Please refer to the Apple App Intents documentation \
-for more information: https://developer.apple.com/documentation/appintents/appintentspackage
+App Intents can also be shared via AppIntentsPackage APIs from a dynamic framework to apps, extensions and other frameworks in Xcode 16+.
+Please refer to the Apple App Intents documentation for more information: https://developer.apple.com/documentation/appintents/appintentspackage
 
 Shared swift_library targets can provide App Intents without declaring an AppIntentsPackage.
 Mark them with shared_library_app_intents_hint.
@@ -176,7 +168,7 @@ Use the following labels in "aspect_hints".""".format(
             ),
             Label("//apple/hints:app_intents_hint"),
             Label("//apple/hints:shared_library_app_intents_hint"),
-            sep = "\n",
+            sep = "\n  ",
         )
 
     return static_inputs + main_inputs
