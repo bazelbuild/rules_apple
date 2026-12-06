@@ -114,7 +114,8 @@ Error: Expected one swift_library defining App Intents exclusive to the given to
 App Intents bundles were defined by the following framework-referenced targets:
 - {bundle_owners}
 
-Add the following label to the "aspect_hints" of one swift_library that provides App Intents exclusively to this Apple target.""".format(
+Add the following label to the "aspect_hints" of one swift_library that provides App Intents exclusively to this Apple target.
+""".format(
                 bundle_owners = "\n- ".join(framework_owners),
                 label = str(label),
                 number_of_inputs = len(framework_owners),
@@ -135,7 +136,8 @@ Mark this Apple target's main App Intents swift_library with app_intents_hint.
 Add shared libraries marked with shared_library_app_intents_hint to that target's "deps".
 Reference these libraries directly without using AppIntentsPackage APIs.
 
-Use the following labels in "aspect_hints".""".format(
+Use the following labels in "aspect_hints".
+""".format(
                 shared_library_metadata_owners = "\n- ".join([entry.owner for entry in static_inputs]),
                 label = str(label),
                 number_of_inputs = len(static_inputs),
@@ -161,7 +163,8 @@ Please refer to the Apple App Intents documentation for more information: https:
 Shared swift_library targets can provide App Intents without declaring an AppIntentsPackage.
 Mark them with shared_library_app_intents_hint.
 
-Use the following labels in "aspect_hints".""".format(
+Use the following labels in "aspect_hints".
+""".format(
                 bundle_owners = "\n- ".join([x.owner for x in main_inputs]),
                 label = str(label),
                 number_of_inputs = len(main_inputs),
