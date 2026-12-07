@@ -665,10 +665,11 @@ bundle in a directory named `Settings.bundle`.
 
 def _simulator_runner_template_attr():
     """Returns the attribute required to `bazel run` a *_application target with an Apple sim."""
+
     return {
         "_runner_template": attr.label(
-            cfg = "exec",
             allow_single_file = True,
+            cfg = "exec",
             default = Label(
                 "@build_bazel_rules_apple//apple/internal/templates:apple_simulator_template",
             ),

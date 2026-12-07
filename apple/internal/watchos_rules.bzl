@@ -837,11 +837,12 @@ def _watchos_application_impl(ctx):
         label_name = label.name,
     )
 
-    run_support.register_simulator_executable(
+    simulator_runfiles = run_support.register_simulator_executable(
         actions = actions,
         apple_xplat_toolchain_info = apple_xplat_toolchain_info,
         bundle_extension = bundle_extension,
         bundle_name = bundle_name,
+        ctx = ctx,
         output = executable,
         platform_prerequisites = platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
@@ -852,9 +853,7 @@ def _watchos_application_impl(ctx):
         DefaultInfo(
             executable = executable,
             files = bundler_result.output_files,
-            runfiles = ctx.runfiles(
-                files = [archive],
-            ),
+            runfiles = ctx.runfiles().merge(simulator_runfiles),
         ),
         OutputGroupInfo(
             **outputs.merge_output_groups(
