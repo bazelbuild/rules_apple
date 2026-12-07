@@ -80,10 +80,7 @@ def plisttool_action(
       platform_prerequisites: Struct containing information on the platform being targeted.
       xplat_exec_group: A string. The exec_group for actions using xplat toolchain.
     """
-    if (
-        getattr(control, "binary", False) and
-        apple_xplat_toolchain_info.build_settings.use_property_list_encoder
-    ):
+    if getattr(control, "binary", False):
         control = struct(
             use_property_list_encoder = True,
             **structs.to_dict(control)

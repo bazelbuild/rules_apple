@@ -111,13 +111,6 @@ Declare a code signing identity, to be used in all code signing flows related to
 """,
         default = "",
     ),
-    "use_property_list_encoder": struct(
-        doc = """
-Encodes binary property lists emitted by `plisttool` (actions with `binary = True`) using Swift's
-`PropertyListEncoder` instead of `PropertyListSerialization`.
-""",
-        default = True,
-    ),
     "use_tree_artifacts_outputs": struct(
         doc = """
 Enables Bazel's tree artifacts for Apple bundle rules (instead of archives).
@@ -142,13 +135,6 @@ Elevates Apple rule compiler and validation warnings to errors.
         doc = """
 Enables App Intents validation to verify that all necessary targets correctly
 advertise their required App Intents aspect hints.
-""",
-        default = True,
-    ),
-    "validate_strings_with_plisttool": struct(
-        doc = """
-Validates `.strings` and `.stringsdict` files (including `*.mergeable.strings`) in a single batched
-`ValidateStrings` validation action per bundle using `plisttool` in non-optimized builds.
 """,
         default = True,
     ),

@@ -47,6 +47,7 @@ load(
 load(
     "//test/starlark_tests/rules:plisttool_action_test.bzl",
     "make_plisttool_action_test",
+    "plisttool_action_test",
 )
 load(
     "//test/starlark_tests/rules:validation_action_artifact_test.bzl",
@@ -694,34 +695,9 @@ _compile_opt_default_plisttool_test = make_plisttool_action_test(
     },
 )
 
-_compile_opt_no_encoder_plisttool_test = make_plisttool_action_test(
+_non_opt_plisttool_test = make_plisttool_action_test(
     config_settings = {
-        build_settings_labels.use_property_list_encoder: False,
-        "//command_line_option:compilation_mode": "opt",
-    },
-)
-
-_validate_strings_non_opt_plisttool_test = make_plisttool_action_test(
-    config_settings = {
-        build_settings_labels.use_property_list_encoder: False,
-        build_settings_labels.validate_strings_with_plisttool: True,
         "//command_line_option:compilation_mode": "fastbuild",
-    },
-)
-
-_validate_strings_opt_plisttool_test = make_plisttool_action_test(
-    config_settings = {
-        build_settings_labels.use_property_list_encoder: False,
-        build_settings_labels.validate_strings_with_plisttool: True,
-        "//command_line_option:compilation_mode": "opt",
-    },
-)
-
-_validate_strings_opt_property_list_encoder_test = make_plisttool_action_test(
-    config_settings = {
-        build_settings_labels.use_property_list_encoder: True,
-        build_settings_labels.validate_strings_with_plisttool: True,
-        "//command_line_option:compilation_mode": "opt",
     },
 )
 
@@ -733,62 +709,25 @@ _aspect_compile_opt_default_plisttool_test = make_plisttool_action_test(
     extra_target_under_test_aspects = [apple_resource_aspect],
 )
 
-_aspect_compile_opt_no_encoder_plisttool_test = make_plisttool_action_test(
+_aspect_non_opt_no_actions_test = _make_no_actions_test(
     config_settings = {
-        build_settings_labels.use_property_list_encoder: False,
-        "//command_line_option:compilation_mode": "opt",
-        "//command_line_option:platforms": "//buildenv/platforms/apple:darwin_arm64",
-    },
-    extra_target_under_test_aspects = [apple_resource_aspect],
-)
-
-_aspect_validate_strings_opt_plisttool_test = make_plisttool_action_test(
-    config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: True,
-        "//command_line_option:compilation_mode": "opt",
-        "//command_line_option:platforms": "//buildenv/platforms/apple:darwin_arm64",
-    },
-    extra_target_under_test_aspects = [apple_resource_aspect],
-)
-
-_aspect_validate_strings_non_opt_no_actions_test = _make_no_actions_test(
-    config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: True,
         "//command_line_option:compilation_mode": "fastbuild",
         "//command_line_option:platforms": "//buildenv/platforms/apple:darwin_arm64",
     },
     extra_target_under_test_aspects = [apple_resource_aspect],
 )
 
-_aspect_non_opt_flags_off_provider_test = _make_apple_resource_aspect_provider_test(
+_aspect_non_opt_provider_test = _make_apple_resource_aspect_provider_test(
     config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: False,
         "//command_line_option:compilation_mode": "fastbuild",
         "//command_line_option:platforms": "//buildenv/platforms/apple:darwin_arm64",
     },
 )
 
-_aspect_non_opt_validate_strings_provider_test = _make_apple_resource_aspect_provider_test(
-    config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: True,
-        "//command_line_option:compilation_mode": "fastbuild",
-        "//command_line_option:platforms": "//buildenv/platforms/apple:darwin_arm64",
-    },
-)
-
-_use_property_list_encoder_plisttool_test = make_plisttool_action_test(
-    config_settings = {
-        build_settings_labels.use_property_list_encoder: True,
-    },
-)
-
-_use_property_list_encoder_control_keys_sorted_test = analysistest.make(
+_control_keys_sorted_test = analysistest.make(
     _control_keys_sorted_test_impl,
     attrs = {
         "target_mnemonic": attr.string(mandatory = True),
-    },
-    config_settings = {
-        build_settings_labels.use_property_list_encoder: True,
     },
 )
 
@@ -802,51 +741,33 @@ _opt_control_keys_sorted_test = analysistest.make(
     },
 )
 
-_aspect_use_property_list_encoder_plisttool_test = make_plisttool_action_test(
+_aspect_plisttool_test = make_plisttool_action_test(
     config_settings = {
-        build_settings_labels.use_property_list_encoder: True,
         "//command_line_option:platforms": "//buildenv/platforms/apple:darwin_arm64",
     },
     extra_target_under_test_aspects = [apple_resource_aspect],
 )
 
-_disable_property_list_encoder_plisttool_test = make_plisttool_action_test(
-    config_settings = {
-        build_settings_labels.use_property_list_encoder: False,
-    },
-)
-
-_batch_validate_strings_default_non_opt_test = _make_validate_strings_batch_test(
-    config_settings = {
-        "//command_line_option:compilation_mode": "fastbuild",
-    },
-)
-
 _batch_validate_strings_non_opt_test = _make_validate_strings_batch_test(
     config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: True,
         "//command_line_option:compilation_mode": "fastbuild",
+    },
+)
+
+_batch_validate_strings_dbg_test = _make_validate_strings_batch_test(
+    config_settings = {
+        "//command_line_option:compilation_mode": "dbg",
     },
 )
 
 _batch_validate_strings_opt_test = _make_validate_strings_batch_test(
     config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: True,
         "//command_line_option:compilation_mode": "opt",
-    },
-)
-
-_batch_validate_strings_non_opt_property_list_encoder_test = _make_validate_strings_batch_test(
-    config_settings = {
-        build_settings_labels.use_property_list_encoder: True,
-        build_settings_labels.validate_strings_with_plisttool: True,
-        "//command_line_option:compilation_mode": "fastbuild",
     },
 )
 
 _batch_validate_strings_warnings_as_errors_test = _make_validate_strings_batch_test(
     config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: True,
         build_settings_labels.warnings_as_errors: True,
         "//command_line_option:compilation_mode": "fastbuild",
     },
@@ -855,14 +776,6 @@ _batch_validate_strings_warnings_as_errors_test = _make_validate_strings_batch_t
 _batch_validate_strings_force_mac_test = _make_validate_strings_batch_test(
     config_settings = {
         build_settings_labels.force_plisttool_on_mac: True,
-        build_settings_labels.validate_strings_with_plisttool: True,
-        "//command_line_option:compilation_mode": "fastbuild",
-    },
-)
-
-_batch_validate_strings_flags_off_non_opt_test = _make_validate_strings_batch_test(
-    config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: False,
         "//command_line_option:compilation_mode": "fastbuild",
     },
 )
@@ -874,25 +787,15 @@ _compile_opt_force_mac_plisttool_test = make_plisttool_action_test(
     },
 )
 
-_flags_off_non_opt_actions_test = make_analysis_target_actions_test(
+_non_opt_actions_test = make_analysis_target_actions_test(
     config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: False,
         "//command_line_option:compilation_mode": "fastbuild",
         "//command_line_option:macos_cpus": "arm64",
     },
 )
 
-_flags_on_non_opt_actions_test = make_analysis_target_actions_test(
+_bundle_inputs_non_opt_test = _make_bundle_inputs_test(
     config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: True,
-        "//command_line_option:compilation_mode": "fastbuild",
-        "//command_line_option:macos_cpus": "arm64",
-    },
-)
-
-_bundle_inputs_validate_non_opt_test = _make_bundle_inputs_test(
-    config_settings = {
-        build_settings_labels.validate_strings_with_plisttool: True,
         "//command_line_option:compilation_mode": "fastbuild",
     },
 )
@@ -1013,188 +916,6 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # Opt + use_property_list_encoder=False: omits use_property_list_encoder on CompileStrings,
-    # .stringsdict CompilePlist, resource .plist CompilePlist, and aspect CompileStrings.
-    _compile_opt_no_encoder_plisttool_test(
-        name = "{}_opt_compile_strings_no_encoder_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
-        target_mnemonic = "CompileStrings",
-        expected_control_dict = json.encode({
-            "binary": True,
-            "individual_plist": "*/nonlocalized.strings",
-            "output": "*/nonlocalized.strings",
-            "target": "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
-        }),
-        unexpected_control_keys = [
-            "copy_input_on_success",
-            "use_property_list_encoder",
-            "validate_strings",
-        ],
-        not_expected_execution_requirements = ["requires-darwin"],
-        assert_output_bundled = True,
-        tags = [name],
-    )
-
-    _compile_opt_no_encoder_plisttool_test(
-        name = "{}_opt_compile_stringsdict_no_encoder_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_stringsdict",
-        target_mnemonic = "CompilePlist",
-        expected_control_dict = json.encode({
-            "binary": True,
-            "individual_plist": "*/files.stringsdict",
-            "output": "*/files.stringsdict",
-            "target": "//test/starlark_tests/targets_under_test/ios:app_with_top_level_stringsdict",
-        }),
-        unexpected_control_keys = [
-            "copy_input_on_success",
-            "use_property_list_encoder",
-            "validate_strings",
-        ],
-        not_expected_execution_requirements = ["requires-darwin"],
-        assert_output_bundled = True,
-        tags = [name],
-    )
-
-    _compile_opt_no_encoder_plisttool_test(
-        name = "{}_opt_compile_plist_no_encoder_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_plist",
-        target_mnemonic = "CompilePlist",
-        expected_control_dict = json.encode({
-            "binary": True,
-            "individual_plist": "*/nonlocalized.plist",
-            "output": "*/nonlocalized.plist",
-            "target": "//test/starlark_tests/targets_under_test/ios:app_with_top_level_plist",
-        }),
-        unexpected_control_keys = [
-            "copy_input_on_success",
-            "use_property_list_encoder",
-            "validate_strings",
-        ],
-        not_expected_execution_requirements = ["requires-darwin"],
-        assert_output_bundled = True,
-        tags = [name],
-    )
-
-    _aspect_compile_opt_no_encoder_plisttool_test(
-        name = "{}_aspect_opt_compile_strings_no_encoder_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:objc_lib_with_invalid_escape_strings",
-        target_mnemonic = "CompileStrings",
-        expected_control_dict = json.encode({
-            "binary": True,
-            "individual_plist": "*/invalid_escape.strings",
-            "output": "*/objc_lib_with_invalid_escape_strings-intermediates/invalid_escape.strings",
-            "target": "//test/starlark_tests/targets_under_test/ios:objc_lib_with_invalid_escape_strings",
-        }),
-        unexpected_control_keys = [
-            "copy_input_on_success",
-            "use_property_list_encoder",
-            "validate_strings",
-        ],
-        not_expected_execution_requirements = ["requires-darwin"],
-        tags = [name],
-    )
-
-    # Opt + validate_strings_with_plisttool=True: individual .strings, .stringsdict, .plist, and
-    # aspect .strings do not enable validate_strings in opt builds (individual strings validation is
-    # restricted to non-opt builds).
-    _validate_strings_opt_property_list_encoder_test(
-        name = "{}_opt_strings_not_validated_with_validate_strings_enabled_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
-        target_mnemonic = "CompileStrings",
-        expected_control_dict = json.encode({
-            "binary": True,
-            "individual_plist": "*/nonlocalized.strings",
-            "output": "*/nonlocalized.strings",
-            "use_property_list_encoder": True,
-            "target": "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
-        }),
-        unexpected_control_keys = [
-            "copy_input_on_success",
-            "validate_strings",
-        ],
-        not_expected_execution_requirements = ["requires-darwin"],
-        assert_output_bundled = True,
-        tags = [name],
-    )
-
-    _validate_strings_opt_property_list_encoder_test(
-        name = "{}_opt_stringsdict_not_validated_with_validate_strings_enabled_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_stringsdict",
-        target_mnemonic = "CompilePlist",
-        expected_control_dict = json.encode({
-            "binary": True,
-            "individual_plist": "*/files.stringsdict",
-            "output": "*/files.stringsdict",
-            "use_property_list_encoder": True,
-            "target": "//test/starlark_tests/targets_under_test/ios:app_with_top_level_stringsdict",
-        }),
-        unexpected_control_keys = [
-            "copy_input_on_success",
-            "validate_strings",
-        ],
-        not_expected_execution_requirements = ["requires-darwin"],
-        assert_output_bundled = True,
-        tags = [name],
-    )
-
-    _validate_strings_opt_property_list_encoder_test(
-        name = "{}_opt_plist_not_validated_with_validate_strings_enabled_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_plist",
-        target_mnemonic = "CompilePlist",
-        expected_control_dict = json.encode({
-            "binary": True,
-            "individual_plist": "*/nonlocalized.plist",
-            "output": "*/nonlocalized.plist",
-            "use_property_list_encoder": True,
-            "target": "//test/starlark_tests/targets_under_test/ios:app_with_top_level_plist",
-        }),
-        unexpected_control_keys = [
-            "copy_input_on_success",
-            "validate_strings",
-        ],
-        not_expected_execution_requirements = ["requires-darwin"],
-        assert_output_bundled = True,
-        tags = [name],
-    )
-
-    _aspect_validate_strings_opt_plisttool_test(
-        name = "{}_aspect_opt_strings_not_validated_with_validate_strings_enabled_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:objc_lib_with_invalid_escape_strings",
-        target_mnemonic = "CompileStrings",
-        expected_control_dict = json.encode({
-            "binary": True,
-            "individual_plist": "*/invalid_escape.strings",
-            "output": "*/objc_lib_with_invalid_escape_strings-intermediates/invalid_escape.strings",
-            "use_property_list_encoder": True,
-            "target": "//test/starlark_tests/targets_under_test/ios:objc_lib_with_invalid_escape_strings",
-        }),
-        unexpected_control_keys = [
-            "copy_input_on_success",
-            "validate_strings",
-        ],
-        not_expected_execution_requirements = ["requires-darwin"],
-        tags = [name],
-    )
-
-    _aspect_validate_strings_opt_plisttool_test(
-        name = "{}_aspect_opt_plist_not_validated_with_validate_strings_enabled_action_test".format(name),
-        target_under_test = "//test/starlark_tests/resources:another_plist_lib",
-        target_mnemonic = "CompilePlist",
-        expected_control_dict = json.encode({
-            "binary": True,
-            "individual_plist": "*/Another.plist",
-            "output": "*/another_plist_lib-intermediates/Another.plist",
-            "use_property_list_encoder": True,
-            "target": "//test/starlark_tests/resources:another_plist_lib",
-        }),
-        unexpected_control_keys = [
-            "copy_input_on_success",
-            "validate_strings",
-        ],
-        not_expected_execution_requirements = ["requires-darwin"],
-        tags = [name],
-    )
-
     # Top-level plisttool control JSON keys are sorted for CompileStrings and CompilePlist in opt.
     _opt_control_keys_sorted_test(
         name = "{}_opt_compile_strings_sorted_keys_test".format(name),
@@ -1210,10 +931,10 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # Default non-opt: .strings uses a single batched ValidateStrings action on Linux in
-    # _validation without needing any explicit flag override.
-    _batch_validate_strings_default_non_opt_test(
-        name = "{}_non_opt_validate_strings_default_action_test".format(name),
+    # Non-opt: .strings uses a single batched ValidateStrings action on Linux in _validation
+    # (never bundled, 0 ParameterFileWriteActions, omits use_property_list_encoder).
+    _batch_validate_strings_non_opt_test(
+        name = "{}_non_opt_validate_strings_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
         expected_action_count = 1,
         expected_input_suffixes = [
@@ -1226,10 +947,9 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # Non-opt + validate_strings_with_plisttool=True: .strings uses a single batched
-    # ValidateStrings action on Linux in _validation (never bundled, 0 ParameterFileWriteActions).
-    _batch_validate_strings_non_opt_test(
-        name = "{}_non_opt_validate_strings_with_plisttool_action_test".format(name),
+    # dbg is also non-opt and registers the same batched ValidateStrings action on Linux.
+    _batch_validate_strings_dbg_test(
+        name = "{}_dbg_validate_strings_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
         expected_action_count = 1,
         expected_input_suffixes = [
@@ -1242,10 +962,9 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # Non-opt + validate_strings_with_plisttool=True: .stringsdict uses the single batched
-    # ValidateStrings action on Linux in _validation.
+    # Non-opt: .stringsdict uses the single batched ValidateStrings action on Linux in _validation.
     _batch_validate_strings_non_opt_test(
-        name = "{}_non_opt_validate_stringsdict_with_plisttool_action_test".format(name),
+        name = "{}_non_opt_validate_stringsdict_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_stringsdict",
         expected_action_count = 1,
         expected_input_suffixes = [
@@ -1258,20 +977,8 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # Flags off in non-opt: neither ValidateStrings nor CompileStrings is registered.
-    _flags_off_non_opt_actions_test(
-        name = "{}_flags_off_non_opt_no_strings_actions_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
-        target_mnemonic = "BundleApp",
-        not_expected_mnemonic = [
-            "CompileStrings",
-            "ValidateStrings",
-        ],
-        tags = [name],
-    )
-
-    # .plist files are copied as-is in non-opt even when validate_strings_with_plisttool=True.
-    _flags_on_non_opt_actions_test(
+    # .plist files are copied as-is in non-opt and do not register CompilePlist or ValidateStrings.
+    _non_opt_actions_test(
         name = "{}_plist_in_non_opt_not_validated_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_plist",
         target_mnemonic = "BundleApp",
@@ -1282,10 +989,10 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # MergeStrings in non-opt with validate_strings_with_plisttool=True: binary output on Linux
-    # without validate_strings (mergeable strings are validated in the bundle's batched
-    # ValidateStrings action instead).
-    _validate_strings_non_opt_plisttool_test(
+    # MergeStrings in non-opt: binary output with use_property_list_encoder on Linux without
+    # validate_strings (mergeable strings are validated in the bundle's batched ValidateStrings
+    # action instead).
+    _non_opt_plisttool_test(
         name = "{}_merge_strings_non_opt_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
         target_mnemonic = "MergeStrings",
@@ -1293,10 +1000,11 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "plists": ["*"],
             "skip_substitutions": True,
+            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
         }),
         unexpected_control_keys = [
-            "use_property_list_encoder",
+            "copy_input_on_success",
             "validate_strings",
         ],
         not_expected_execution_requirements = ["requires-darwin"],
@@ -1325,9 +1033,9 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # MergeStrings in opt with validate_strings_with_plisttool=True: binary output on Linux without
+    # MergeStrings in opt: binary output with use_property_list_encoder on Linux without
     # validate_strings, and no ValidateStrings action is registered in opt.
-    _validate_strings_opt_plisttool_test(
+    _compile_opt_default_plisttool_test(
         name = "{}_merge_strings_opt_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
         target_mnemonic = "MergeStrings",
@@ -1335,10 +1043,11 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "plists": ["*"],
             "skip_substitutions": True,
+            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
         }),
         unexpected_control_keys = [
-            "use_property_list_encoder",
+            "copy_input_on_success",
             "validate_strings",
         ],
         not_expected_execution_requirements = ["requires-darwin"],
@@ -1409,10 +1118,9 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # Aspect path (apple_resource_aspect on objc_library) in non-opt with
-    # validate_strings_with_plisttool=True registers no per-file ValidateStrings actions; validation
-    # is batched at the consuming bundle instead.
-    _aspect_validate_strings_non_opt_no_actions_test(
+    # Aspect path (apple_resource_aspect on objc_library) in non-opt registers no per-file
+    # ValidateStrings actions; validation is batched at the consuming bundle instead.
+    _aspect_non_opt_no_actions_test(
         name = "{}_aspect_non_opt_no_validate_strings_actions_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:objc_lib_with_invalid_escape_strings",
         unexpected_mnemonics = [
@@ -1425,7 +1133,7 @@ def apple_strings_plisttool_test_suite(name):
     # Top-level app depending on objc_library with strings in `data` bundles the original source
     # strings directly in non-opt (zero intermediate copy) and validates it in the bundle's single
     # ValidateStrings action in _validation.
-    _bundle_inputs_validate_non_opt_test(
+    _bundle_inputs_non_opt_test(
         name = "{}_aspect_non_opt_original_strings_bundled_in_app_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_invalid_escape_strings_in_lib",
         expected_input_suffixes = [
@@ -1466,22 +1174,9 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # use_property_list_encoder=True is omitted from batched non-opt ValidateStrings (no binary key).
-    _batch_validate_strings_non_opt_property_list_encoder_test(
-        name = "{}_non_opt_validate_strings_omits_use_property_list_encoder_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
-        expected_action_count = 1,
-        expected_input_suffixes = [
-            "/nonlocalized.strings",
-        ],
-        not_expected_execution_requirements = ["requires-darwin"],
-        tags = [name],
-    )
-
-    # use_property_list_encoder=True injects use_property_list_encoder into CompileRootInfoPlist
-    # (binary=True).
-    _use_property_list_encoder_plisttool_test(
-        name = "{}_root_infoplist_use_property_list_encoder_enabled_action_test".format(name),
+    # CompileRootInfoPlist (binary=True) sets use_property_list_encoder in plisttool control JSON.
+    plisttool_action_test(
+        name = "{}_root_infoplist_use_property_list_encoder_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app-with-hyphen",
         target_mnemonic = "CompileRootInfoPlist",
         expected_control_dict = json.encode({
@@ -1493,29 +1188,15 @@ def apple_strings_plisttool_test_suite(name):
     )
 
     # Injecting use_property_list_encoder keeps top-level plisttool control JSON keys sorted.
-    _use_property_list_encoder_control_keys_sorted_test(
+    _control_keys_sorted_test(
         name = "{}_root_infoplist_use_property_list_encoder_sorted_keys_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app-with-hyphen",
         target_mnemonic = "CompileRootInfoPlist",
         tags = [name],
     )
 
-    # use_property_list_encoder=False omits use_property_list_encoder from CompileRootInfoPlist.
-    _disable_property_list_encoder_plisttool_test(
-        name = "{}_root_infoplist_use_property_list_encoder_disabled_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app-with-hyphen",
-        target_mnemonic = "CompileRootInfoPlist",
-        expected_control_dict = json.encode({
-            "binary": True,
-            "target": "//test/starlark_tests/targets_under_test/ios:app-with-hyphen",
-        }),
-        unexpected_control_keys = ["use_property_list_encoder"],
-        tags = [name],
-    )
-
-    # use_property_list_encoder=True omits use_property_list_encoder from ProcessEntitlementsFiles
-    # (binary omitted from control struct).
-    _use_property_list_encoder_plisttool_test(
+    # ProcessEntitlementsFiles (binary omitted from control struct) omits use_property_list_encoder.
+    plisttool_action_test(
         name = "{}_entitlements_omits_use_property_list_encoder_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app-with-hyphen",
         target_mnemonic = "ProcessEntitlementsFiles",
@@ -1529,9 +1210,8 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # use_property_list_encoder=True omits use_property_list_encoder from
-    # CreateXCFrameworkRootInfoPlist (binary=False).
-    _use_property_list_encoder_plisttool_test(
+    # CreateXCFrameworkRootInfoPlist (binary=False) omits use_property_list_encoder.
+    plisttool_action_test(
         name = "{}_xcframework_root_infoplist_omits_use_property_list_encoder_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/apple:ios_dynamic_xcframework",
         target_mnemonic = "CreateXCFrameworkRootInfoPlist",
@@ -1543,10 +1223,10 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # use_property_list_encoder=True injects use_property_list_encoder into CompileInfoPlist
-    # (merge_resource_infoplists on apple_resource_bundle, binary=True).
-    _aspect_use_property_list_encoder_plisttool_test(
-        name = "{}_resource_bundle_infoplist_use_property_list_encoder_enabled_action_test".format(name),
+    # CompileInfoPlist (merge_resource_infoplists on apple_resource_bundle, binary=True) sets
+    # use_property_list_encoder.
+    _aspect_plisttool_test(
+        name = "{}_resource_bundle_infoplist_use_property_list_encoder_action_test".format(name),
         target_under_test = "//test/starlark_tests/resources:bundle_library_ios",
         target_mnemonic = "CompileInfoPlist",
         expected_control_dict = json.encode({
@@ -1557,9 +1237,9 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # use_property_list_encoder=True omits use_property_list_encoder from ExtensionPointFormatXML
-    # (extract_extension_points, binary=False).
-    _use_property_list_encoder_plisttool_test(
+    # ExtensionPointFormatXML (extract_extension_points, binary=False) omits
+    # use_property_list_encoder.
+    plisttool_action_test(
         name = "{}_extension_point_xml_omits_use_property_list_encoder_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_enhanced_security_extension",
         target_mnemonic = "ExtensionPointFormatXML",
@@ -1631,9 +1311,9 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # In opt mode (even with validate_strings_with_plisttool=True by default), malformed OpenStep
-    # \U escapes still compile to a binary plist (CoreFoundation decodes `\U` with no hex digits as
-    # U+0000, so PlistBuddy truncates the C-string value when printing).
+    # In opt mode, malformed OpenStep \U escapes still compile to a binary plist (CoreFoundation
+    # decodes `\U` with no hex digits as U+0000, so PlistBuddy truncates the C-string value when
+    # printing).
     archive_contents_test(
         name = "{}_opt_unvalidated_invalid_escape_strings_archive_contents_test".format(name),
         build_type = "device",
@@ -1647,20 +1327,8 @@ def apple_strings_plisttool_test_suite(name):
 
     # End-to-end execution tests for batched non-opt ValidateStrings via plisttool --validate-files.
     validation_output_contents_test(
-        name = "{}_non_opt_validate_strings_default_execution_test".format(name),
-        allow_empty = True,
-        compilation_mode = "fastbuild",
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
-        validation_file_name = "strings_validation.stamp",
-        tags = [name],
-    )
-
-    validation_output_contents_test(
         name = "{}_non_opt_validate_strings_execution_test".format(name),
         allow_empty = True,
-        build_settings = {
-            build_settings_labels.validate_strings_with_plisttool: "True",
-        },
         compilation_mode = "fastbuild",
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
         validation_file_name = "strings_validation.stamp",
@@ -1670,9 +1338,6 @@ def apple_strings_plisttool_test_suite(name):
     validation_output_contents_test(
         name = "{}_non_opt_validate_mergeable_strings_execution_test".format(name),
         allow_empty = True,
-        build_settings = {
-            build_settings_labels.validate_strings_with_plisttool: "True",
-        },
         compilation_mode = "fastbuild",
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
         validation_file_name = "strings_validation.stamp",
@@ -1779,8 +1444,8 @@ def apple_strings_plisttool_test_suite(name):
     )
 
     # Multi-slice apple_xcframework propagates both per-slice strings_validation.stamp and
-    # VerifyMergeStrings .validation outputs into _validation when validate_strings_with_plisttool
-    # is enabled, and omits strings_validation.stamp while keeping .validation when disabled.
+    # VerifyMergeStrings .validation outputs into _validation in non-opt builds, and omits
+    # strings_validation.stamp while keeping .validation in opt builds.
     _batch_validate_strings_non_opt_test(
         name = "{}_xcframework_mergeable_strings_propagates_validation_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/apple:ios_dynamic_xcframework_with_mergeable_strings",
@@ -1812,8 +1477,8 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    _batch_validate_strings_flags_off_non_opt_test(
-        name = "{}_xcframework_mergeable_strings_flags_off_omits_strings_validation_test".format(name),
+    _batch_validate_strings_opt_test(
+        name = "{}_xcframework_mergeable_strings_opt_omits_strings_validation_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/apple:ios_dynamic_xcframework_with_mergeable_strings",
         expected_action_count = 0,
         expected_other_mnemonics = [
@@ -1833,7 +1498,7 @@ def apple_strings_plisttool_test_suite(name):
 
     # Multi-slice apple_static_xcframework(bundle_format = "framework") likewise propagates both
     # per-slice strings_validation.stamp and VerifyMergeStrings .validation outputs into
-    # _validation when enabled, and omits strings_validation.stamp when disabled.
+    # _validation in non-opt builds, and omits strings_validation.stamp in opt builds.
     _batch_validate_strings_non_opt_test(
         name = "{}_static_framework_xcframework_mergeable_strings_propagates_validation_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/apple:ios_static_framework_xcframework_with_mergeable_strings",
@@ -1865,8 +1530,8 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    _batch_validate_strings_flags_off_non_opt_test(
-        name = "{}_static_framework_xcframework_mergeable_strings_flags_off_omits_strings_validation_test".format(name),
+    _batch_validate_strings_opt_test(
+        name = "{}_static_framework_xcframework_mergeable_strings_opt_omits_strings_validation_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/apple:ios_static_framework_xcframework_with_mergeable_strings",
         expected_action_count = 0,
         expected_other_mnemonics = [
@@ -1884,55 +1549,50 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # In non-opt builds (with validate_strings_with_plisttool either False or True),
-    # apple_resource_aspect moves .strings, .stringsdict, and .plist files into
+    # In non-opt builds, apple_resource_aspect moves .strings, .stringsdict, and .plist files into
     # AppleResourceInfo.processed with non-None string parent_dir values (without registering
     # per-file copy/compile/validate actions), preserving AppleResourceInfo bucket parity for
     # downstream aspect consumers.
-    for variant, aspect_provider_test in (
-        ("flags_off", _aspect_non_opt_flags_off_provider_test),
-        ("validate_strings_enabled", _aspect_non_opt_validate_strings_provider_test),
-    ):
-        aspect_provider_test(
-            name = "{}_aspect_non_opt_{}_unowned_resource_group_strings_test".format(name, variant),
-            target_under_test = "//test/starlark_tests/targets_under_test/ios:unowned_resources_with_strings",
-            expected_processed_entries = {
-                "/nonlocalized.strings": "",
-            },
-            unexpected_buckets = ["strings"],
-            tags = [name],
-        )
+    _aspect_non_opt_provider_test(
+        name = "{}_aspect_non_opt_unowned_resource_group_strings_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:unowned_resources_with_strings",
+        expected_processed_entries = {
+            "/nonlocalized.strings": "",
+        },
+        unexpected_buckets = ["strings"],
+        tags = [name],
+    )
 
-        aspect_provider_test(
-            name = "{}_aspect_non_opt_{}_structured_resource_group_strings_test".format(name, variant),
-            target_under_test = "//test/starlark_tests/targets_under_test/ios:structured_resources_with_strings",
-            expected_processed_entries = {
-                "/en.lproj/files.stringsdict": "en.lproj",
-                "/nonlocalized.strings": "",
-            },
-            unexpected_buckets = ["strings"],
-            tags = [name],
-        )
+    _aspect_non_opt_provider_test(
+        name = "{}_aspect_non_opt_structured_resource_group_strings_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:structured_resources_with_strings",
+        expected_processed_entries = {
+            "/en.lproj/files.stringsdict": "en.lproj",
+            "/nonlocalized.strings": "",
+        },
+        unexpected_buckets = ["strings"],
+        tags = [name],
+    )
 
-        aspect_provider_test(
-            name = "{}_aspect_non_opt_{}_resource_only_objc_lib_strings_test".format(name, variant),
-            target_under_test = "//test/starlark_tests/targets_under_test/ios:resource_only_objc_lib_with_strings",
-            expected_processed_entries = {
-                "/nonlocalized.strings": "",
-            },
-            unexpected_buckets = ["strings"],
-            tags = [name],
-        )
+    _aspect_non_opt_provider_test(
+        name = "{}_aspect_non_opt_resource_only_objc_lib_strings_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:resource_only_objc_lib_with_strings",
+        expected_processed_entries = {
+            "/nonlocalized.strings": "",
+        },
+        unexpected_buckets = ["strings"],
+        tags = [name],
+    )
 
-        aspect_provider_test(
-            name = "{}_aspect_non_opt_{}_resource_bundle_plist_test".format(name, variant),
-            target_under_test = "//test/starlark_tests/resources:SharedStaticFrameworkResources",
-            expected_processed_entries = {
-                "/sample.plist": "SharedStaticFrameworkResources.bundle",
-            },
-            unexpected_buckets = ["plists"],
-            tags = [name],
-        )
+    _aspect_non_opt_provider_test(
+        name = "{}_aspect_non_opt_resource_bundle_plist_test".format(name),
+        target_under_test = "//test/starlark_tests/resources:SharedStaticFrameworkResources",
+        expected_processed_entries = {
+            "/sample.plist": "SharedStaticFrameworkResources.bundle",
+        },
+        unexpected_buckets = ["plists"],
+        tags = [name],
+    )
 
     _warn_skipped_strings_validation_unit_test(
         name = "{}_warn_skipped_strings_validation_unit_test".format(name),

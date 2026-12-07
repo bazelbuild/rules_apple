@@ -486,9 +486,7 @@ def _resources_bundling_task_impl(
 
     all_validation_outputs = []
     strings_validation_outputs = []
-    build_settings = apple_xplat_toolchain_info.build_settings
-    is_opt = platform_prerequisites.config_vars["COMPILATION_MODE"] == "opt"
-    should_validate_strings = not is_opt and build_settings.validate_strings_with_plisttool
+    should_validate_strings = platform_prerequisites.config_vars["COMPILATION_MODE"] != "opt"
     strings_to_validate = []
     seen_validation_paths = set()
     matched_allowlist_entries = set()
