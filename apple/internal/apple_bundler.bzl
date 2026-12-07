@@ -450,9 +450,12 @@ def _bundle_and_sign_archive(
         platform_prerequisites = platform_prerequisites,
         provisioning_profile = provisioning_profile,
     )
+
+    # Without an `ipa_post_processor` or any signing to do, `BundleApp` writes the final archive
+    # itself, so the intermediate archive and `ProcessAndSign` are not needed.
     direct_bundle_archive = False
     codesigning_command = None
-    if apple_xplat_toolchain_info.build_settings.direct_bundle_archive and not ipa_post_processor:
+    if not ipa_post_processor:
         codesigning_command = codesigning_support.codesigning_command(
             bundle_path = archive_codesigning_path,
             build_settings = apple_xplat_toolchain_info.build_settings,

@@ -152,23 +152,6 @@ analysis_target_actions_disable_legacy_signing_compressed_test = make_analysis_t
     },
 )
 
-analysis_target_actions_no_direct_bundle_archive_disable_legacy_signing_test = make_analysis_target_actions_test(
-    config_settings = {
-        build_settings_labels.direct_bundle_archive: False,
-        "//command_line_option:features": ["disable_legacy_signing"],
-        "//command_line_option:macos_cpus": "arm64",
-    },
-)
-
-analysis_target_actions_no_direct_bundle_archive_disable_legacy_signing_compressed_test = make_analysis_target_actions_test(
-    config_settings = {
-        build_settings_labels.direct_bundle_archive: False,
-        "//command_line_option:compilation_mode": "opt",
-        "//command_line_option:features": ["disable_legacy_signing"],
-        "//command_line_option:macos_cpus": "arm64",
-    },
-)
-
 analysis_target_actions_tree_artifacts_outputs_disable_legacy_signing_test = make_analysis_target_actions_test(
     config_settings = {
         build_settings_labels.use_tree_artifacts_outputs: True,
@@ -2756,34 +2739,6 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
         tags = [name],
     )
 
-    analysis_target_actions_no_direct_bundle_archive_disable_legacy_signing_test(
-        name = "{}_process_and_sign_disable_legacy_signing_does_not_require_darwin_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
-        target_mnemonic = "ProcessAndSign",
-        not_expected_execution_requirements = ["requires-darwin"],
-        tags = [name],
-    )
-
-    analysis_target_actions_no_direct_bundle_archive_disable_legacy_signing_compressed_test(
-        name = "{}_process_and_sign_disable_legacy_signing_compressed_does_not_require_darwin_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
-        target_mnemonic = "ProcessAndSign",
-        not_expected_execution_requirements = ["requires-darwin"],
-        tags = [name],
-    )
-
-    analysis_target_actions_no_direct_bundle_archive_disable_legacy_signing_test(
-        name = "{}_process_and_sign_disable_legacy_signing_with_post_processor_requires_darwin_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_post_processor",
-        target_mnemonic = "ProcessAndSign",
-        expected_execution_requirements = {"requires-darwin": ""},
-        not_expected_execution_requirements = [
-            "no-cache",
-            "no-sandbox",
-        ],
-        tags = [name],
-    )
-
     # Simulator builds (the default configuration) always use ad-hoc signing ("-"), so
     # ProcessAndSign runs on xplat when force_codesigningtool_on_mac is False and does not stage the
     # provisioning profile as an action input.
@@ -2875,7 +2830,7 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
     )
 
     analysis_target_actions_disable_legacy_signing_test(
-        name = "{}_direct_bundle_archive_disable_legacy_signing_skips_process_and_sign_test".format(name),
+        name = "{}_disable_legacy_signing_skips_process_and_sign_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "BundleApp",
         expected_argv = ["--control_schema_version=2"],
@@ -2887,7 +2842,7 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
     )
 
     analysis_target_actions_disable_legacy_signing_compressed_test(
-        name = "{}_direct_bundle_archive_disable_legacy_signing_compressed_skips_process_and_sign_test".format(name),
+        name = "{}_disable_legacy_signing_compressed_skips_process_and_sign_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "BundleApp",
         expected_argv = ["--control_schema_version=2"],
@@ -2899,7 +2854,7 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
     )
 
     analysis_target_actions_disable_legacy_signing_test(
-        name = "{}_direct_bundle_archive_disable_legacy_signing_with_post_processor_keeps_process_and_sign_test".format(name),
+        name = "{}_disable_legacy_signing_with_post_processor_keeps_process_and_sign_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_post_processor",
         target_mnemonic = "ProcessAndSign",
         expected_execution_requirements = {"requires-darwin": ""},
@@ -2910,22 +2865,8 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
         tags = [name],
     )
 
-    analysis_target_actions_macos_codesigning_test(
-        name = "{}_direct_bundle_archive_legacy_signing_keeps_process_and_sign_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
-        target_mnemonic = "ProcessAndSign",
-        expected_content = ["/usr/bin/codesign"],
-        not_expected_content = ["adhoc_sign", "--mobileprovision"],
-        not_expected_inputs = ["_ios.mobileprovision"],
-        expected_execution_requirements = {
-            "no-sandbox": "1",
-            "requires-darwin": "",
-        },
-        tags = [name],
-    )
-
     analysis_target_actions_xplat_codesigning_test(
-        name = "{}_direct_bundle_archive_xplat_codesigning_keeps_process_and_sign_on_xplat_test".format(name),
+        name = "{}_xplat_codesigning_keeps_process_and_sign_on_xplat_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         target_mnemonic = "ProcessAndSign",
         expected_argv = ["should_sign"],
@@ -2940,7 +2881,7 @@ for the `arm64e` architecture requires opting into Apple Enhanced Security by ad
     )
 
     analysis_target_actions_disable_legacy_signing_test(
-        name = "{}_direct_bundle_archive_disable_legacy_signing_app_clip_skips_process_and_sign_test".format(name),
+        name = "{}_disable_legacy_signing_app_clip_skips_process_and_sign_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_clip_with_pointer_authentication",
         target_mnemonic = "BundleApp",
         expected_argv = ["--control_schema_version=2"],

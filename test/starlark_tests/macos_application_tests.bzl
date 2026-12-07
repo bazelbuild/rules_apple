@@ -1137,7 +1137,7 @@ Apple enhanced security features were requested, but the build is missing the re
     )
 
     analysis_target_actions_disable_legacy_signing_test(
-        name = "{}_direct_bundle_archive_disable_legacy_signing_skips_process_and_sign_test".format(name),
+        name = "{}_disable_legacy_signing_skips_process_and_sign_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:app",
         target_mnemonic = "BundleApp",
         expected_argv = ["--control_schema_version=2"],
@@ -1149,7 +1149,7 @@ Apple enhanced security features were requested, but the build is missing the re
     )
 
     analysis_target_actions_disable_legacy_signing_compressed_test(
-        name = "{}_direct_bundle_archive_disable_legacy_signing_compressed_skips_process_and_sign_test".format(name),
+        name = "{}_disable_legacy_signing_compressed_skips_process_and_sign_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:app",
         target_mnemonic = "BundleApp",
         expected_argv = ["--control_schema_version=2"],
@@ -1161,7 +1161,7 @@ Apple enhanced security features were requested, but the build is missing the re
     )
 
     archive_contents_test(
-        name = "{}_direct_bundle_archive_disable_legacy_signing_contents_test".format(name),
+        name = "{}_disable_legacy_signing_contents_test".format(name),
         build_type = "device",
         target_under_test = "//test/starlark_tests/targets_under_test/macos:app",
         target_features = ["disable_legacy_signing"],
