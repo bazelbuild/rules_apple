@@ -76,46 +76,72 @@ _PLATFORM_TYPE_TO_PLATFORMS = {
     "watchos": ["WatchOS"],
 }
 
+def _escape_xml(value):
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+def _register_entitlement_key(seen_keys, key):
+    if key in seen_keys:
+        fail("Duplicate entitlement key '{}' in unencoded_provisioning_profile.".format(key))
+    seen_keys[key] = True
+
 def _unencoded_provisioning_profile_impl(ctx):
     """Implementation of the `unencoded_provisioning_profile` rule."""
     output = ctx.actions.declare_file(ctx.label.name)
 
     platforms = _PLATFORM_TYPE_TO_PLATFORMS[ctx.attr.platform_type]
     platform_entries = "\n".join([
-        "        <string>{}</string>".format(platform)
+        "        <string>{}</string>".format(_escape_xml(platform))
         for platform in platforms
     ])
 
+    seen_keys = {}
     entitlement_lines = []
-    for key, values in ctx.attr.entitlements_string_lists.items():
-        entitlement_lines.append("        <key>{}</key>".format(key))
+    for key, value in sorted(ctx.attr.entitlements_booleans.items()):
+        _register_entitlement_key(seen_keys, key)
+        if value not in ("true", "false"):
+            fail("entitlements_booleans value for '{}' must be 'true' or 'false', got '{}'.".format(key, value))
+        entitlement_lines.append("        <key>{}</key>".format(_escape_xml(key)))
+        entitlement_lines.append("        <{}/>".format(value))
+
+    for key, value in sorted(ctx.attr.entitlements_strings.items()):
+        _register_entitlement_key(seen_keys, key)
+        entitlement_lines.append("        <key>{}</key>".format(_escape_xml(key)))
+        entitlement_lines.append("        <string>{}</string>".format(_escape_xml(value)))
+
+    for key, values in sorted(ctx.attr.entitlements_string_lists.items()):
+        _register_entitlement_key(seen_keys, key)
+        entitlement_lines.append("        <key>{}</key>".format(_escape_xml(key)))
         entitlement_lines.append("        <array>")
         for value in values:
-            entitlement_lines.append("            <string>{}</string>".format(value))
+            entitlement_lines.append("            <string>{}</string>".format(_escape_xml(value)))
         entitlement_lines.append("        </array>")
 
     if ctx.attr.get_task_allow == "true":
+        _register_entitlement_key(seen_keys, "get-task-allow")
         entitlement_lines.append("        <key>get-task-allow</key>")
         entitlement_lines.append("        <true/>")
     elif ctx.attr.get_task_allow == "false":
+        _register_entitlement_key(seen_keys, "get-task-allow")
         entitlement_lines.append("        <key>get-task-allow</key>")
         entitlement_lines.append("        <false/>")
 
     app_id_key = (
         "com.apple.application-identifier" if ctx.attr.platform_type == "macos" else "application-identifier"
     )
+    _register_entitlement_key(seen_keys, app_id_key)
+    _register_entitlement_key(seen_keys, "com.apple.developer.team-identifier")
     entitlement_lines.extend([
         "        <key>{}</key>".format(app_id_key),
-        "        <string>{}</string>".format(ctx.attr.application_identifier),
+        "        <string>{}</string>".format(_escape_xml(ctx.attr.application_identifier)),
         "        <key>com.apple.developer.team-identifier</key>",
-        "        <string>{}</string>".format(ctx.attr.team_identifier),
+        "        <string>{}</string>".format(_escape_xml(ctx.attr.team_identifier)),
     ])
 
     content = _PLIST_TEMPLATE.format(
         entitlement_entries = "\n".join(entitlement_lines),
         platform_entries = platform_entries,
-        profile_name = ctx.attr.profile_name,
-        team_identifier = ctx.attr.team_identifier,
+        profile_name = _escape_xml(ctx.attr.profile_name),
+        team_identifier = _escape_xml(ctx.attr.team_identifier),
     )
     ctx.actions.write(
         output = output,
@@ -130,9 +156,17 @@ unencoded_provisioning_profile = rule(
             default = "FOOBARBAZ1.*",
             doc = "The application identifier value in the profile's Entitlements.",
         ),
+        "entitlements_booleans": attr.string_dict(
+            default = {},
+            doc = "Additional boolean entitlements ('true' or 'false') to include in the profile.",
+        ),
         "entitlements_string_lists": attr.string_list_dict(
             default = {},
             doc = "Additional array-of-string entitlements to include in the profile.",
+        ),
+        "entitlements_strings": attr.string_dict(
+            default = {},
+            doc = "Additional string entitlements to include in the profile.",
         ),
         "get_task_allow": attr.string(
             default = "true",

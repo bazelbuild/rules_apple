@@ -3105,7 +3105,7 @@ directories.
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--codesign /usr/bin/codesign"],
         not_expected_argv = ["--mobileprovision"],
-        not_expected_inputs = ["_ios.mobileprovision"],
+        not_expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         tags = [name],
     )
 
@@ -3114,7 +3114,7 @@ directories.
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--disable-signing"],
-        not_expected_inputs = ["_ios.mobileprovision"],
+        not_expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         tags = [name],
     )
 
@@ -3134,7 +3134,7 @@ directories.
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--disable-signing"],
         not_expected_argv = ["--codesign"],
-        not_expected_inputs = ["_ios.mobileprovision"],
+        not_expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         tags = [name],
     )
 
@@ -3153,7 +3153,7 @@ directories.
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--disable-signing"],
         not_expected_argv = ["--codesign"],
-        not_expected_inputs = ["_ios.mobileprovision"],
+        not_expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         tags = [name],
     )
 
@@ -3239,7 +3239,7 @@ directories.
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--codesign /usr/bin/codesign", "--mobileprovision"],
-        expected_inputs = ["_ios.mobileprovision"],
+        expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         not_expected_argv = ["--disable-signing"],
         tags = [name],
     )
@@ -3250,7 +3250,7 @@ directories.
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--codesign /usr/bin/codesign", "--identity Apple Development"],
         not_expected_argv = ["--disable-signing", "--mobileprovision"],
-        not_expected_inputs = ["_ios.mobileprovision"],
+        not_expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         tags = [name],
     )
 
@@ -3328,7 +3328,7 @@ directories.
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--disable-signing"],
         not_expected_argv = ["--codesign"],
-        not_expected_inputs = ["_ios.mobileprovision"],
+        not_expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         not_expected_execution_requirements = ["requires-darwin"],
         tags = [name],
     )
@@ -3339,7 +3339,7 @@ directories.
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--disable-signing"],
         not_expected_argv = ["--codesign"],
-        not_expected_inputs = ["_ios.mobileprovision"],
+        not_expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         not_expected_execution_requirements = ["requires-darwin"],
         tags = [name],
     )
@@ -3350,7 +3350,7 @@ directories.
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--disable-signing"],
         not_expected_argv = ["--codesign"],
-        not_expected_inputs = ["_ios.mobileprovision"],
+        not_expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         not_expected_execution_requirements = ["requires-darwin"],
         tags = [name],
     )
@@ -3363,7 +3363,7 @@ directories.
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--codesign /usr/bin/codesign", "--mobileprovision"],
-        expected_inputs = ["_ios.mobileprovision"],
+        expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         expected_execution_requirements = {"requires-darwin": ""},
         not_expected_argv = ["--disable-signing"],
         tags = [name],
@@ -3374,7 +3374,7 @@ directories.
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_xcframework",
         target_mnemonic = "ImportedDynamicFrameworkProcessor",
         expected_argv = ["--codesign /usr/bin/codesign"],
-        not_expected_inputs = ["_ios.mobileprovision"],
+        not_expected_inputs = ["_ios_enhanced_security.mobileprovision"],
         expected_execution_requirements = {"requires-darwin": ""},
         not_expected_argv = ["--disable-signing", "--mobileprovision"],
         tags = [name],

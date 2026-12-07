@@ -2560,7 +2560,7 @@ ios_application(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     secure_features = [
         "apple.enable_enhanced_security",
     ],
@@ -2934,7 +2934,7 @@ ios_application(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     secure_features = [
         "apple.enable_enhanced_security",
     ],
@@ -3715,7 +3715,7 @@ ios_ui_test(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     runner = "//test/starlark_tests/targets_under_test/apple:dummy_test_runner",
     secure_features = [
         "apple.enable_enhanced_security",
@@ -4050,7 +4050,7 @@ ios_unit_test(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     resources = [
         "//test/starlark_tests/resources:example_filegroup",
         "//test/starlark_tests/resources:resource_bundle",
@@ -5329,12 +5329,13 @@ ios_unit_test(
 ios_application(
     name = "simple_enhanced_security_app",
     bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
     families = ["iphone"],
     infoplists = [
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     secure_features = [
         "apple.enable_enhanced_security",
         "cpp_typed_allocator_support",
@@ -5459,6 +5460,7 @@ ios_application(
 ios_application(
     name = "simple_pointer_authentication_app_and_extension_with_fmwk",
     bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
     extensions = [":simple_pointer_authentication_extension"],
     families = ["iphone"],
     frameworks = [":fmwk_min_os_baseline"],
@@ -5466,7 +5468,7 @@ ios_application(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     secure_features = [
         "apple.enable_enhanced_security",
     ],
@@ -5479,12 +5481,13 @@ ios_application(
 ios_extension(
     name = "simple_pointer_authentication_extension",
     bundle_id = "com.google.example.ext",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
     families = ["iphone"],
     infoplists = [
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     secure_features = [
         "apple.enable_enhanced_security",
     ],
@@ -5522,7 +5525,7 @@ ios_app_clip(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     secure_features = [
         "apple.enable_enhanced_security",
     ],
@@ -5541,7 +5544,7 @@ ios_application(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     secure_features = [
         "apple.enable_enhanced_security",
     ],
@@ -5578,7 +5581,7 @@ ios_application(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     secure_features = [
         "apple.enable_enhanced_security",
     ],
@@ -5657,7 +5660,7 @@ ios_application(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_ios.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     secure_features = select({
         ":enable_enhanced_security_test_flag_off": [],
         "//conditions:default": [

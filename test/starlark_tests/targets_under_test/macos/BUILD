@@ -1543,7 +1543,7 @@ macos_application(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_macos.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_macos.provisionprofile",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_macos_enhanced_security.provisionprofile",
     secure_features = [
         "apple.enable_enhanced_security",
     ],
@@ -1561,7 +1561,7 @@ macos_application(
         "//test/starlark_tests/resources:Info.plist",
     ],
     minimum_os_version = common.min_os_macos.min_deployment_target,
-    provisioning_profile = "//test/testdata/provisioning:integration_testing_macos.provisionprofile",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_macos_enhanced_security.provisionprofile",
     secure_features = [
         "apple.adopt_guard_objects",
         "apple.enable_enhanced_security",
