@@ -563,23 +563,32 @@ def _tvos_application_impl(ctx):
         label_name = label.name,
     )
 
-    simulator_runfiles = run_support.register_simulator_executable(
+    run_support.register_simulator_executable(
         actions = actions,
         apple_xplat_toolchain_info = apple_xplat_toolchain_info,
         bundle_extension = bundle_extension,
         bundle_name = bundle_name,
-        ctx = ctx,
         output = executable,
         platform_prerequisites = platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
         runner_template = ctx.file._runner_template,
     )
 
+    archive = outputs.archive(
+        actions = actions,
+        build_settings = apple_xplat_toolchain_info.build_settings,
+        bundle_extension = bundle_extension,
+        bundle_name = bundle_name,
+        predeclared_outputs = predeclared_outputs,
+    )
+
     return [
         DefaultInfo(
             executable = executable,
             files = bundler_result.output_files,
-            runfiles = ctx.runfiles().merge(simulator_runfiles),
+            runfiles = ctx.runfiles(
+                files = [archive],
+            ),
         ),
         OutputGroupInfo(
             **outputs.merge_output_groups(

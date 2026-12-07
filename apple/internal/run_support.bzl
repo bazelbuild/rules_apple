@@ -30,7 +30,6 @@ def _register_simulator_executable(
         apple_xplat_toolchain_info,
         bundle_extension,
         bundle_name,
-        ctx,
         output,
         platform_prerequisites,
         predeclared_outputs,
@@ -42,18 +41,14 @@ def _register_simulator_executable(
       apple_xplat_toolchain_info: An `AppleXPlatToolsToolchainInfo` provider.
       bundle_extension: Extension for the Apple bundle inside the archive.
       bundle_name: The name of the output bundle.
-      ctx: The Starlark rule context.
       output: The `File` representing where the executable should be generated.
       platform_prerequisites: Struct containing information on the platform being targeted.
-      predeclared_outputs: Outputs declared by the owning context. Typically from `ctx.outputs`.
-      runner_template: The iOS simulator runner template as a `File`.
-
-    Returns:
-      A `runfiles` object containing the bundled archive.
+      predeclared_outputs: Outputs declared by the owning context. Typically from `ctx.outputs`
+      runner_template: The simulator runner template as a `File`.
     """
 
     minimum_os = str(platform_prerequisites.minimum_os)
-    platform_type = str(platform_prerequisites.platform_type)
+    platform_type = platform_prerequisites.platform_type
     archive = outputs.archive(
         actions = actions,
         build_settings = apple_xplat_toolchain_info.build_settings,
@@ -75,7 +70,6 @@ def _register_simulator_executable(
             "%sim_os_version%": "",
         },
     )
-    return ctx.runfiles(files = [archive])
 
 def _register_macos_executable(
         *,
