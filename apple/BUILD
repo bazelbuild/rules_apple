@@ -57,8 +57,9 @@ bzl_library(
         "//apple/internal:apple_xcframework_import",
         "//apple/internal:local_provisioning_profiles",
         "//apple/internal:xcframework_rules",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc:find_cc_toolchain",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -112,7 +113,7 @@ bzl_library(
         "//apple/internal:providers",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:dicts",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
     ],
 )
 
@@ -129,7 +130,8 @@ bzl_library(
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:dicts",
         "@bazel_skylib//lib:paths",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -145,8 +147,9 @@ bzl_library(
         "//apple/internal/testing:ios_rules",
         "//apple/testing/default_runner:ios_test_runner",
         "//apple/testing/default_runner:ios_xctestrun_runner",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc:find_cc_toolchain",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -168,8 +171,9 @@ bzl_library(
         "//apple/internal/testing:apple_test_assembler",
         "//apple/internal/testing:build_test_rules",
         "//apple/internal/testing:macos_rules",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc:find_cc_toolchain",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -193,10 +197,11 @@ bzl_library(
         "//apple/internal/resource_rules:apple_precompiled_resource_bundle",
         "//apple/internal/resource_rules:apple_resource_bundle",
         "//apple/internal/resource_rules:apple_resource_group",
-        "@rules_cc//cc:action_names.bzl",
-        "@rules_cc//cc:core_rules",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc:action_names",
+        "@rules_cc//cc:find_cc_toolchain",
+        "@rules_cc//cc:objc_library",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -209,8 +214,9 @@ bzl_library(
         "//apple/internal/testing:apple_test_assembler",
         "//apple/internal/testing:build_test_rules",
         "//apple/internal/testing:tvos_rules",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc:find_cc_toolchain",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -239,8 +245,9 @@ bzl_library(
         "//apple/internal/testing:apple_test_assembler",
         "//apple/internal/testing:build_test_rules",
         "//apple/internal/testing:visionos_rules",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc:find_cc_toolchain",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -253,8 +260,9 @@ bzl_library(
         "//apple/internal/testing:apple_test_assembler",
         "//apple/internal/testing:build_test_rules",
         "//apple/internal/testing:watchos_rules",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc:find_cc_toolchain",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 

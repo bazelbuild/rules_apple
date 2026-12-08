@@ -92,7 +92,7 @@ bzl_library(
         "@bazel_skylib//lib:partial",
         "@bazel_skylib//lib:paths",
         "@bazel_skylib//lib:sets",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
         "@rules_swift//swift",
     ],
 )
@@ -150,7 +150,7 @@ bzl_library(
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:dicts",
         "@bazel_skylib//lib:paths",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
         "@rules_swift//swift",
     ],
 )
@@ -230,7 +230,8 @@ bzl_library(
         ":platform_support",
         ":shared_environment",
         "@bazel_skylib//lib:paths",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -363,7 +364,7 @@ bzl_library(
         "//apple/internal/utils:main_thread_checker_dylibs",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:collections",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
         "@rules_swift//swift",
         "@rules_swift//swift:providers",
     ],
@@ -453,7 +454,8 @@ bzl_library(
     ],
     deps = [
         ":shared_environment",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -628,7 +630,7 @@ bzl_library(
         "//apple/internal/testing:apple_test_rule_support",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:dicts",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
     ],
 )
 
@@ -739,7 +741,7 @@ bzl_library(
         "//apple/internal/utils:clang_rt_dylibs",
         "//apple/internal/utils:main_thread_checker_dylibs",
         "@apple_support//lib:apple_support",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
         "@rules_swift//swift",
         "@rules_swift//swift:providers",
     ],
@@ -779,7 +781,7 @@ bzl_library(
         "//apple/internal/utils:main_thread_checker_dylibs",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:sets",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
     ],
 )
 
@@ -818,7 +820,7 @@ bzl_library(
         "//apple/internal/utils:main_thread_checker_dylibs",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:sets",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
     ],
 )
 
@@ -919,7 +921,8 @@ bzl_library(
         "//apple:__subpackages__",
     ],
     deps = [
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
         "@rules_swift//swift",
     ],
 )
