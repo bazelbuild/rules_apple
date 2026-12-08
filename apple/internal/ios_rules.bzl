@@ -616,23 +616,16 @@ def _ios_application_impl(ctx):
         label_name = label.name,
     )
 
-    run_support.register_simulator_executable(
+    simulator_runfiles = run_support.register_simulator_executable(
         actions = actions,
         apple_xplat_toolchain_info = apple_xplat_toolchain_info,
         bundle_extension = bundle_extension,
         bundle_name = bundle_name,
+        create_runfiles = lambda *args, **kwargs: ctx.runfiles(*args, **kwargs),
         output = executable,
         platform_prerequisites = platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
         runner_template = ctx.file._runner_template,
-    )
-
-    archive = outputs.archive(
-        actions = actions,
-        build_settings = apple_xplat_toolchain_info.build_settings,
-        bundle_extension = bundle_extension,
-        bundle_name = bundle_name,
-        predeclared_outputs = predeclared_outputs,
     )
 
     dsyms = outputs.dsyms(
@@ -646,9 +639,8 @@ def _ios_application_impl(ctx):
             executable = executable,
             files = bundler_result.output_files,
             runfiles = ctx.runfiles(
-                files = [archive],
                 transitive_files = dsyms,
-            ),
+            ).merge(simulator_runfiles),
         ),
         new_iosapplicationbundleinfo(),
         OutputGroupInfo(
@@ -984,23 +976,16 @@ def _ios_app_clip_impl(ctx):
         label_name = label.name,
     )
 
-    run_support.register_simulator_executable(
+    simulator_runfiles = run_support.register_simulator_executable(
         actions = actions,
         apple_xplat_toolchain_info = apple_xplat_toolchain_info,
         bundle_extension = bundle_extension,
         bundle_name = bundle_name,
+        create_runfiles = lambda *args, **kwargs: ctx.runfiles(*args, **kwargs),
         output = executable,
         platform_prerequisites = platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
         runner_template = ctx.file._runner_template,
-    )
-
-    archive = outputs.archive(
-        actions = actions,
-        build_settings = apple_xplat_toolchain_info.build_settings,
-        bundle_extension = bundle_extension,
-        bundle_name = bundle_name,
-        predeclared_outputs = predeclared_outputs,
     )
 
     return [
@@ -1009,9 +994,7 @@ def _ios_app_clip_impl(ctx):
         DefaultInfo(
             executable = executable,
             files = bundler_result.output_files,
-            runfiles = ctx.runfiles(
-                files = [archive],
-            ),
+            runfiles = ctx.runfiles().merge(simulator_runfiles),
         ),
         new_iosappclipbundleinfo(),
         OutputGroupInfo(
