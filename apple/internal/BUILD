@@ -388,7 +388,9 @@ bzl_library(
         ":rule_support",
         "@apple_support//lib:lipo",
         "@bazel_skylib//lib:collections",
-        "@rules_cc//cc/private/rules_impl:objc_common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
+        "@rules_cc//cc/private/rules_impl:objc_compilation_support",
     ],
 )
 
