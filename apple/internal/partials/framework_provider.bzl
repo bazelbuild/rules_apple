@@ -29,7 +29,6 @@ load("//apple/internal:providers.bzl", "new_appledynamicframeworkinfo")
 def _framework_provider_partial_impl(
         *,
         actions,
-        bin_root_path,
         binary_artifact,
         bundle_name,
         bundle_only,
@@ -50,12 +49,6 @@ def _framework_provider_partial_impl(
     actions.symlink(
         target_file = binary_artifact,
         output = framework_file,
-    )
-
-    absolute_framework_dir = paths.join(
-        bin_root_path,
-        rule_label.package,
-        framework_dir,
     )
 
     library_to_link = cc_common.create_library_to_link(
@@ -82,7 +75,7 @@ def _framework_provider_partial_impl(
     framework_provider = new_appledynamicframeworkinfo(
         binary = binary_artifact,
         cc_info = wrapper_cc_info,
-        framework_dirs = depset([absolute_framework_dir]),
+        framework_dirs = depset([framework_file.dirname]),
         framework_files = depset([framework_file]),
     )
 
@@ -93,7 +86,6 @@ def _framework_provider_partial_impl(
 def framework_provider_partial(
         *,
         actions,
-        bin_root_path,
         binary_artifact,
         bundle_name,
         bundle_only,
@@ -110,7 +102,6 @@ def framework_provider_partial(
 
     Args:
       actions: The actions provider from `ctx.actions`.
-      bin_root_path: The path to the root `-bin` directory.
       binary_artifact: The linked dynamic framework binary.
       bundle_name: The name of the output bundle.
       bundle_only: Only include the bundle but do not link the framework
@@ -128,7 +119,6 @@ def framework_provider_partial(
     return partial.make(
         _framework_provider_partial_impl,
         actions = actions,
-        bin_root_path = bin_root_path,
         binary_artifact = binary_artifact,
         bundle_name = bundle_name,
         bundle_only = bundle_only,
