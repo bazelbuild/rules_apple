@@ -146,6 +146,18 @@ def macos_dylib_test_suite(name):
         macho_load_commands_contain = ["cmd LC_BUILD_VERSION", "platform MACOS"],
         tags = [name],
     )
+    binary_contents_test(
+        name = "{}_pointer_authentication_arm64e_x1_slice_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:pointer_authentication_dylib",
+        cpus = {
+            "macos_cpus": ["arm64", "arm64e", "arm64e.x1"],
+        },
+        binary_test_file = "$BINARY",
+        binary_test_architecture = "arm64e.x1",
+        macho_load_commands_contain = ["cmd LC_BUILD_VERSION", "platform MACOS"],
+        tags = [name],
+    )
 
     # Tests secure features support for validating features at the rule level.
     analysis_failure_message_test(

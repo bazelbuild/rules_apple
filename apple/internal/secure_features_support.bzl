@@ -58,6 +58,29 @@ _CHECKED_ALLOCATIONS_SUPPORTED_OSES = set([
     "watchos",
 ])
 
+_ARM64E_X1_ARCH = "arm64e.x1"
+
+_MIN_ARM64E_X1_XCODE_VERSION = apple_common.dotted_version("27.0")
+
+_CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES = set([
+    "ios",
+    "macos",
+    "watchos",
+])
+
+_CHECKED_POINTER_ARITHMETIC_ENTITLEMENT_KEY = (
+    "com.apple.security.hardened-process.checked-allocations." +
+    "enforce-checked-pointer-arithmetic-overflow"
+)
+
+_OS_TO_CPUS_FLAG = {
+    "ios": "--ios_multi_cpus",
+    "macos": "--macos_cpus",
+    "tvos": "--tvos_cpus",
+    "visionos": "--visionos_cpus",
+    "watchos": "--watchos_cpus",
+}
+
 _MIN_CHECKED_ALLOCATIONS_XCODE_VERSION = apple_common.dotted_version("26.4")
 
 # Entitlement keys emitted by the ARM MTE `apple.checked_allocations*` secure features.
@@ -259,6 +282,7 @@ Either remove the secure feature from the "secure_features" attribute to disable
 
 def _entitlements_from_secure_features(
         *,
+        cc_toolchain_forwarder = None,
         rule_label,
         secure_features,
         xcode_version_config):
@@ -290,6 +314,15 @@ def _entitlements_from_secure_features(
     if xcode_error:
         fail(xcode_error)
 
+    if cc_toolchain_forwarder != None:
+        arm64e_x1_xcode_error = _validate_arm64e_x1_xcode_version(
+            cc_toolchain_forwarder = cc_toolchain_forwarder,
+            rule_label = rule_label,
+            xcode_version_config = xcode_version_config,
+        )
+        if arm64e_x1_xcode_error:
+            fail(arm64e_x1_xcode_error)
+
     has_mandatory_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN in requested_secure_features
     xcode_version = xcode_version_config.xcode_version()
     if has_mandatory_xcode_26_opt_in and (
@@ -300,6 +333,13 @@ def _entitlements_from_secure_features(
 
     if _ADOPT_GUARD_OBJECTS in requested_secure_features:
         required_entitlements.pop("com.apple.security.hardened-process.no-guard-objects", None)
+
+    if (
+        has_mandatory_xcode_26_opt_in and
+        _CHECKED_ALLOCATIONS in requested_secure_features and
+        _has_checked_pointer_arithmetic_slice(cc_toolchain_forwarder)
+    ):
+        required_entitlements[_CHECKED_POINTER_ARITHMETIC_ENTITLEMENT_KEY] = True
 
     return required_entitlements
 
@@ -379,6 +419,59 @@ Xcode 26.4 or later (found Xcode {xcode_version}).
             xcode_version = str(xcode_version),
         )
     return None
+
+def _validate_arm64e_x1_xcode_version(
+        *,
+        cc_toolchain_forwarder = None,
+        rule_label,
+        target_archs = None,
+        xcode_version_config):
+    """Validates that the configured Xcode version is 27.0 or later for `arm64e.x1` slices.
+
+    Args:
+      cc_toolchain_forwarder: Optional dictionary of split toolchain targets providing
+        `ApplePlatformInfo`.
+      rule_label: The label of the target being analyzed.
+      target_archs: Optional list of architecture strings to inspect when `cc_toolchain_forwarder`
+        is not available (for example, `apple_universal_binary`).
+      xcode_version_config: The `XcodeVersionInfo` provider from the current context.
+
+    Returns:
+      An error message string if an `arm64e.x1` slice was requested on an unsupported Xcode
+      version, or `None` if valid.
+    """
+    has_arm64e_x1 = False
+    if cc_toolchain_forwarder != None:
+        for cc_toolchain in cc_toolchain_forwarder.values():
+            if cc_toolchain[ApplePlatformInfo].target_arch == _ARM64E_X1_ARCH:
+                has_arm64e_x1 = True
+                break
+    if not has_arm64e_x1 and target_archs:
+        has_arm64e_x1 = _ARM64E_X1_ARCH in target_archs
+    if not has_arm64e_x1:
+        return None
+    xcode_version = xcode_version_config.xcode_version()
+    if not xcode_version or xcode_version < _MIN_ARM64E_X1_XCODE_VERSION:
+        return """
+Building `{rule_label}` for the `arm64e.x1` architecture requires Xcode 27.0 or later (found \
+Xcode {xcode_version}).
+""".format(
+            rule_label = str(rule_label),
+            xcode_version = str(xcode_version),
+        )
+    return None
+
+def _has_checked_pointer_arithmetic_slice(cc_toolchain_forwarder):
+    if not cc_toolchain_forwarder:
+        return False
+    for cc_toolchain in cc_toolchain_forwarder.values():
+        apple_platform_info = cc_toolchain[ApplePlatformInfo]
+        if (
+            apple_platform_info.target_arch == _ARM64E_X1_ARCH and
+            apple_platform_info.target_os in _CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES
+        ):
+            return True
+    return False
 
 def _is_arm64e_arch(target_arch):
     return target_arch == "arm64e" or target_arch.startswith("arm64e.")
@@ -512,18 +605,82 @@ Memory Tagging is only supported on {supported_oses}.
             if xcode_error:
                 fail(xcode_error)
 
-    has_enhanced_security_opt_in = (
-        bool(secure_features) and _REQUIRED_XCODE_26_OPT_IN in secure_features
-    )
+    if xcode_version_config != None:
+        arm64e_x1_xcode_error = _validate_arm64e_x1_xcode_version(
+            cc_toolchain_forwarder = cc_toolchain_forwarder,
+            rule_label = rule_label,
+            xcode_version_config = xcode_version_config,
+        )
+        if arm64e_x1_xcode_error:
+            fail(arm64e_x1_xcode_error)
+
+    has_enhanced_security_opt_in = _REQUIRED_XCODE_26_OPT_IN in requested_secure_features
+    has_checked_allocations_opt_in = _CHECKED_ALLOCATIONS in requested_secure_features
+
+    # Validate `arm64e.x1` slices before plain `arm64e` slices so multi-slice builds (such as
+    # `arm64,arm64e,arm64e.x1`) immediately report Checked Pointer Arithmetic requirements and
+    # recommend the full 3-slice CPU list.
+    for cc_toolchain in cc_toolchain_forwarder.values():
+        apple_platform_info = cc_toolchain[ApplePlatformInfo]
+        target_arch = apple_platform_info.target_arch
+        if target_arch != _ARM64E_X1_ARCH:
+            continue
+        target_os = apple_platform_info.target_os
+        cpus_flag = _OS_TO_CPUS_FLAG.get(target_os, "--ios_multi_cpus")
+        if (
+            supports_entitlements and
+            target_os in _CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES
+        ):
+            if not has_enhanced_security_opt_in or not has_checked_allocations_opt_in:
+                fail(
+                    """
+Building `{rule_label}` for the `arm64e.x1` architecture on `{target_os}` requires opting into \
+Apple Enhanced Security and Hardware Memory Tagging by adding both "{required_xcode_26_opt_in}" \
+and "{checked_allocations}" to the target's `secure_features` attribute (Checked Pointer \
+Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
+
+Please add `secure_features = ["{required_xcode_26_opt_in}", "{checked_allocations}"]` (along \
+with any other desired Enhanced Security features) to `{rule_label}`, or remove `arm64e.x1` from \
+the requested target CPUs. Note that for App Store distribution, `arm64e.x1` should be built \
+alongside `arm64` and `arm64e` (for example, `{cpus_flag}=arm64,arm64e,arm64e.x1`).
+                    """.format(
+                        checked_allocations = _CHECKED_ALLOCATIONS,
+                        cpus_flag = cpus_flag,
+                        required_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN,
+                        rule_label = str(rule_label),
+                        target_os = target_os,
+                    ),
+                )
+        elif require_enhanced_security_for_arm64e and not has_enhanced_security_opt_in:
+            fail(
+                """
+Building `{rule_label}` for the `arm64e.x1` architecture requires opting into Apple Enhanced \
+Security by adding "{required_xcode_26_opt_in}" to the target's `secure_features` attribute.
+
+Please add `secure_features = ["{required_xcode_26_opt_in}"]` (along with any other desired \
+Enhanced Security features) to `{rule_label}`, or remove `arm64e.x1` from the requested target \
+CPUs. Note that for App Store distribution, `arm64e.x1` should be built alongside `arm64` and \
+`arm64e` (for example, `{cpus_flag}=arm64,arm64e,arm64e.x1`).
+                """.format(
+                    cpus_flag = cpus_flag,
+                    required_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN,
+                    rule_label = str(rule_label),
+                ),
+            )
 
     for cc_toolchain in cc_toolchain_forwarder.values():
-        target_arch = cc_toolchain[ApplePlatformInfo].target_arch
+        apple_platform_info = cc_toolchain[ApplePlatformInfo]
+        target_arch = apple_platform_info.target_arch
         if (
             require_enhanced_security_for_arm64e and
             _is_arm64e_arch(target_arch) and
             not has_enhanced_security_opt_in and
-            not _is_allowed_arm64e_without_enhanced_security(rule_label)
+            not (
+                target_arch == "arm64e" and
+                _is_allowed_arm64e_without_enhanced_security(rule_label)
+            )
         ):
+            cpus_flag = _OS_TO_CPUS_FLAG.get(apple_platform_info.target_os, "--ios_multi_cpus")
             fail(
                 """
 Building `{rule_label}` for the `{target_arch}` architecture requires opting into Apple Enhanced \
@@ -532,8 +689,9 @@ Security by adding "{required_xcode_26_opt_in}" to the target's `secure_features
 Please add `secure_features = ["{required_xcode_26_opt_in}"]` (along with any other desired \
 Enhanced Security features) to `{rule_label}`, or remove `{target_arch}` from the requested target \
 CPUs. Note that for App Store distribution, `{target_arch}` must be built alongside `arm64` (for \
-example, `--ios_multi_cpus=arm64,{target_arch}`).
+example, `{cpus_flag}=arm64,{target_arch}`).
                 """.format(
+                    cpus_flag = cpus_flag,
                     required_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN,
                     rule_label = str(rule_label),
                     target_arch = target_arch,
@@ -585,8 +743,10 @@ attempting to explicitly disable the feature via minus prefixed feature names, s
 secure_features_support = struct(
     ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS = _ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS,
     CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS = _CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS,
+    CHECKED_POINTER_ARITHMETIC_ENTITLEMENT_KEY = _CHECKED_POINTER_ARITHMETIC_ENTITLEMENT_KEY,
     crosstool_features_from_secure_features = _crosstool_features_from_secure_features,
     entitlements_from_secure_features = _entitlements_from_secure_features,
+    validate_arm64e_x1_xcode_version = _validate_arm64e_x1_xcode_version,
     validate_checked_allocations_xcode_version = _validate_checked_allocations_xcode_version,
     validate_expected_secure_features = _validate_expected_secure_features,
     validate_secure_features_support = _validate_secure_features_support,

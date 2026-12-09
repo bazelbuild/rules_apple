@@ -471,6 +471,19 @@ Please address the minimum_os_version on framework //test/starlark_tests/targets
         tags = [name],
     )
 
+    archive_contents_test(
+        name = "{}_arm64e_x1_slice_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:fmwk",
+        cpus = {
+            "macos_cpus": ["arm64", "arm64e", "arm64e.x1"],
+        },
+        binary_test_file = "$BUNDLE_ROOT/fmwk",
+        binary_test_architecture = "arm64e.x1",
+        macho_load_commands_contain = ["cmd LC_BUILD_VERSION", "platform MACOS"],
+        tags = [name],
+    )
+
     native.test_suite(
         name = name,
         tags = [name],

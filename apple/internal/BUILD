@@ -42,6 +42,7 @@ bzl_library(
     deps = [
         ":apple_universal_binary_transition",
         ":providers",
+        ":secure_features_support",
         ":transition_support",
         "@build_bazel_apple_support//lib:apple_support",
         "@build_bazel_apple_support//lib:lipo",
@@ -372,6 +373,7 @@ bzl_library(
         ":intermediates",
         ":outputs",
         ":providers",
+        ":secure_features_support",
         "//apple/internal/providers:apple_dynamic_framework_info",
         "//apple/internal/providers:apple_linked_images_info",
         "//apple/internal/toolchains:apple_toolchains",

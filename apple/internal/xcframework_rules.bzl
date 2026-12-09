@@ -1436,6 +1436,7 @@ def _apple_xcframework_impl(ctx):
         require_enhanced_security_for_arm64e = False,
         rule_label = rule_label,
         secure_features = secure_features,
+        xcode_version_config = xcode_version_config,
     )
 
     _validate_resource_attrs(
@@ -1941,6 +1942,7 @@ def _apple_static_xcframework_impl(ctx):
         require_enhanced_security_for_arm64e = False,
         rule_label = rule_label,
         secure_features = secure_features,
+        xcode_version_config = xcode_version_config,
     )
 
     archive_result = linking_support.register_static_library_archive_action(

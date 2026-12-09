@@ -453,7 +453,9 @@ the provisioning profile to ensure they are supported.
             "secure_features": attr.string_list(
                 doc = """
 A list of strings representing Apple Enhanced Security crosstool features that should be enabled for
-this target. Including `"apple.enable_enhanced_security"` is required when building for `arm64e`.
+this target. Including `"apple.enable_enhanced_security"` is required when building for `arm64e`,
+and both `"apple.enable_enhanced_security"` and `"apple.checked_allocations"` are required when
+building for `arm64e.x1` on iOS, macOS, or watchOS.
 """,
             ),
             "shared_capabilities": attr.label_list(

@@ -119,6 +119,7 @@ def _apple_build_test_rule_impl(ctx):
         cc_toolchain_forwarder = cc_toolchain_forwarder,
         rule_label = ctx.label,
         secure_features = ctx.attr.secure_features,
+        xcode_version_config = ctx.attr._xcode_config[XcodeVersionInfo],
     )
 
     for target in ctx.attr.targets:

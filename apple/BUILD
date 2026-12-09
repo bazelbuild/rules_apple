@@ -19,6 +19,7 @@ bzl_library(
         "//apple/internal:secure_features_support",
         "//apple/internal:transition_support",
         "@build_bazel_apple_support//lib:apple_support",
+        "@build_bazel_apple_support//xcode:providers",
         "@rules_cc//cc/common",
     ],
 )
@@ -78,6 +79,7 @@ bzl_library(
         "//apple/internal:transition_support",
         "@build_bazel_apple_support//lib:apple_support",
         "@build_bazel_apple_support//lib:providers",
+        "@build_bazel_apple_support//xcode:providers",
         "@rules_cc//cc/common",
     ],
 )

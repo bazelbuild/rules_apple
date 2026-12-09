@@ -21,6 +21,7 @@ load(
 load(
     "//test/starlark_tests/rules:analysis_failure_message_test.bzl",
     "analysis_failure_message_test",
+    "make_analysis_failure_message_test",
 )
 load(
     "//test/starlark_tests/rules:analysis_target_actions_test.bzl",
@@ -63,6 +64,12 @@ analysis_target_actions_macos_codesigning_test = make_analysis_target_actions_te
     config_settings = {
         build_settings_labels.force_codesigningtool_on_mac: True,
         "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+analysis_failure_message_with_watchos_arm64e_x1_test = make_analysis_failure_message_test(
+    config_settings = {
+        "//command_line_option:watchos_cpus": ["arm64", "arm64e", "arm64e.x1"],
     },
 )
 
@@ -744,6 +751,98 @@ bundles are present.""",
                 "com.apple.security.hardened-process.enhanced-security-version-string=2",
             ],
         },
+        tags = [name],
+    )
+
+    archive_contents_test(
+        name = "{}_arm64e_x1_checked_pointer_arithmetic_slice_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos:app_checked_allocations",
+        cpus = {
+            "watchos_cpus": ["arm64", "arm64e", "arm64e.x1"],
+        },
+        binary_test_file = "$BINARY",
+        binary_test_architecture = "arm64e.x1",
+        macho_load_commands_contain = ["cmd LC_BUILD_VERSION", "platform WATCHOS"],
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_arm64e_x1_checked_pointer_arithmetic_entitlements_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos:app_checked_allocations",
+        cpus = {
+            "watchos_cpus": ["arm64", "arm64e", "arm64e.x1"],
+        },
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.checked-allocations=true",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow=true",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_arm64_and_arm64e_omits_cpa_entitlement_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos:app_checked_allocations",
+        cpus = {
+            "watchos_cpus": ["arm64", "arm64e"],
+        },
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.checked-allocations=true",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    analysis_failure_message_with_watchos_arm64e_x1_test(
+        name = "{}_arm64e_x1_without_checked_allocations_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos:simple_pointer_authentication_app",
+        expected_error = """
+Building `//test/starlark_tests/targets_under_test/watchos:simple_pointer_authentication_app` \
+for the `arm64e.x1` architecture on `watchos` requires opting into Apple Enhanced Security and \
+Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
+"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
+Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
+
+Please add `secure_features = ["apple.enable_enhanced_security", "apple.checked_allocations"]` \
+(along with any other desired Enhanced Security features) to \
+`//test/starlark_tests/targets_under_test/watchos:simple_pointer_authentication_app`, \
+or remove `arm64e.x1` from the requested target CPUs. Note that for App Store distribution, \
+`arm64e.x1` should be built alongside `arm64` and `arm64e` (for example, \
+`--watchos_cpus=arm64,arm64e,arm64e.x1`).
+""",
         tags = [name],
     )
 

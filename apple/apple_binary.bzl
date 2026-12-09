@@ -18,6 +18,7 @@ load(
     "@build_bazel_apple_support//lib:apple_support.bzl",
     "apple_support",
 )
+load("@build_bazel_apple_support//xcode:providers.bzl", "XcodeVersionInfo")
 load(
     "@build_bazel_rules_apple//apple/internal:features_support.bzl",
     "features_support",
@@ -91,6 +92,7 @@ def _apple_binary_impl(ctx):
         cc_toolchain_forwarder = cc_toolchain_forwarder,
         rule_label = rule_label,
         secure_features = secure_features,
+        xcode_version_config = ctx.attr._xcode_config[XcodeVersionInfo],
     )
 
     extra_linkopts.extend([

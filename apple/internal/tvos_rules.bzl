@@ -1245,6 +1245,7 @@ def _tvos_static_framework_impl(ctx):
         cc_toolchain_forwarder = cc_toolchain_forwarder,
         rule_label = label,
         secure_features = secure_features,
+        xcode_version_config = platform_prerequisites.xcode_version_config,
     )
 
     archive_result = linking_support.register_static_library_archive_action(

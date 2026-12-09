@@ -347,6 +347,18 @@ def ios_static_framework_test_suite(name):
         macho_load_commands_contain = ["cmd LC_BUILD_VERSION", "platform IOS"],
         tags = [name],
     )
+    archive_contents_test(
+        name = "{}_pointer_authentication_arm64e_x1_slice_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:pointer_authentication_static_fmwk",
+        cpus = {
+            "ios_multi_cpus": ["arm64", "arm64e", "arm64e.x1"],
+        },
+        binary_test_file = "$BUNDLE_ROOT/pointer_authentication_static_fmwk",
+        binary_test_architecture = "arm64e.x1",
+        macho_load_commands_contain = ["cmd LC_BUILD_VERSION", "platform IOS"],
+        tags = [name],
+    )
 
     # Tests secure features support for validating features at the rule level.
     analysis_failure_message_test(

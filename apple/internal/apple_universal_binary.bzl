@@ -29,6 +29,10 @@ load(
     "new_applebinaryinfo",
 )
 load(
+    "@build_bazel_rules_apple//apple/internal:secure_features_support.bzl",
+    "secure_features_support",
+)
+load(
     "@build_bazel_rules_apple//apple/internal:transition_support.bzl",
     "transition_support",
 )
@@ -53,6 +57,20 @@ def _lipo_or_symlink_inputs(*, actions, inputs, output, apple_platform_info, xco
         actions.symlink(target_file = inputs[0], output = output)
 
 def _apple_universal_binary_impl(ctx):
+    xcode_config = ctx.attr._xcode_config[XcodeVersionInfo]
+    target_archs = [
+        split_key.split("_", 1)[1]
+        for split_key in ctx.split_attr.binary.keys()
+        if "_" in split_key
+    ]
+    arm64e_x1_xcode_error = secure_features_support.validate_arm64e_x1_xcode_version(
+        rule_label = ctx.label,
+        target_archs = target_archs,
+        xcode_version_config = xcode_config,
+    )
+    if arm64e_x1_xcode_error:
+        fail(arm64e_x1_xcode_error)
+
     inputs = [
         binary.files.to_list()[0]
         for binary in ctx.split_attr.binary.values()
@@ -71,7 +89,7 @@ def _apple_universal_binary_impl(ctx):
         inputs = inputs,
         output = universal_binary,
         apple_platform_info = apple_platform_info,
-        xcode_config = ctx.attr._xcode_config[XcodeVersionInfo],
+        xcode_config = xcode_config,
     )
 
     # The apple_universal_binary doesn't have its own `data` attribute, so there's no runfiles to

@@ -49,6 +49,10 @@ load(
     "AppleExecutableBinaryInfo",
 )
 load(
+    "@build_bazel_rules_apple//apple/internal:secure_features_support.bzl",
+    "secure_features_support",
+)
+load(
     "@build_bazel_rules_apple//apple/internal/providers:apple_dynamic_framework_info.bzl",
     "AppleDynamicFrameworkInfo",
 )
@@ -725,6 +729,14 @@ def _register_binary_linking_action(
             targets that load the linked binary into their process (e.g. as a framework or bundle
             loader) can validate it.
     """
+    arm64e_x1_xcode_error = secure_features_support.validate_arm64e_x1_xcode_version(
+        cc_toolchain_forwarder = cc_toolchains,
+        rule_label = ctx.label,
+        xcode_version_config = ctx.attr._xcode_config[XcodeVersionInfo],
+    )
+    if arm64e_x1_xcode_error:
+        fail(arm64e_x1_xcode_error)
+
     if verify_platform_variants:
         _validate_platform_variants(cc_toolchains = cc_toolchains, label = ctx.label)
 
@@ -1017,6 +1029,14 @@ def _register_static_library_archive_action(
         *   `output_groups`: A `dict` containing output groups that should be returned in the
             `OutputGroupInfo` provider of the calling rule.
     """
+    arm64e_x1_xcode_error = secure_features_support.validate_arm64e_x1_xcode_version(
+        cc_toolchain_forwarder = cc_toolchains,
+        rule_label = ctx.label,
+        xcode_version_config = ctx.attr._xcode_config[XcodeVersionInfo],
+    )
+    if arm64e_x1_xcode_error:
+        fail(arm64e_x1_xcode_error)
+
     if verify_platform_variants:
         _validate_platform_variants(cc_toolchains = cc_toolchains, label = ctx.label)
 

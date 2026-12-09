@@ -78,7 +78,9 @@ _SECURE_FEATURES_KEYS_TO_MATCH_PROFILE = [
 # profile whenever emitted by `secure_features`, regardless of
 # `validate_enhanced_security_entitlements` or the legacy exemption allowlist.
 _ALWAYS_MATCHED_SECURE_FEATURES_PROFILE_KEYS = (
-    secure_features_support.CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS
+    secure_features_support.CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS + [
+        secure_features_support.CHECKED_POINTER_ARITHMETIC_ENTITLEMENT_KEY,
+    ]
 )
 
 def _tool_validation_mode(*, is_device, rules_mode):
@@ -457,6 +459,7 @@ def _process_entitlements(
         # Retrieve the entitlements required by the requested secure features, if there are any.
         secure_features_entitlements = (
             secure_features_support.entitlements_from_secure_features(
+                cc_toolchain_forwarder = cc_toolchains,
                 rule_label = rule_label,
                 secure_features = secure_features,
                 xcode_version_config = platform_prerequisites.xcode_version_config,

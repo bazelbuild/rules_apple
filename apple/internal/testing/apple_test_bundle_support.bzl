@@ -424,6 +424,7 @@ def _apple_test_bundle_impl(*, ctx, product_type):
         cc_toolchain_forwarder = cc_toolchain_forwarder,
         rule_label = label,
         secure_features = ctx.attr.secure_features,
+        xcode_version_config = platform_prerequisites.xcode_version_config,
     )
 
     predeclared_outputs = ctx.outputs

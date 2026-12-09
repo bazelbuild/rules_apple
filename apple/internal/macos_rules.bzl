@@ -1887,6 +1887,8 @@ def _macos_command_line_application_impl(ctx):
             cc_toolchain_forwarder = cc_toolchain_forwarder,
             rule_label = label,
             secure_features = ctx.attr.secure_features,
+            supports_entitlements = True,
+            xcode_version_config = platform_prerequisites.xcode_version_config,
         )
 
     link_result = linking_support.register_binary_linking_action(
@@ -2075,6 +2077,7 @@ def _macos_dylib_impl(ctx):
         cc_toolchain_forwarder = cc_toolchain_forwarder,
         rule_label = label,
         secure_features = secure_features,
+        xcode_version_config = platform_prerequisites.xcode_version_config,
     )
 
     extra_link_inputs = []

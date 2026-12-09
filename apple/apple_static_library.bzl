@@ -22,6 +22,7 @@ load(
     "@build_bazel_apple_support//lib:providers.bzl",
     "ApplePlatformInfo",
 )
+load("@build_bazel_apple_support//xcode:providers.bzl", "XcodeVersionInfo")
 load(
     "@build_bazel_rules_apple//apple/internal:features_support.bzl",
     "features_support",
@@ -79,6 +80,7 @@ Expected Apple platform type of "{platform_type}", but that was not found in {to
         cc_toolchain_forwarder = cc_toolchain_forwarder,
         rule_label = rule_label,
         secure_features = secure_features,
+        xcode_version_config = ctx.attr._xcode_config[XcodeVersionInfo],
     )
 
     archive_result = linking_support.register_static_library_archive_action(
