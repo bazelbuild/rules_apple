@@ -20,6 +20,7 @@ bzl_library(
         # App Intents aspect hint.
         "//apple/hints:__subpackages__",
         "//apple/internal:__subpackages__",
+        "//test:__subpackages__",
     ],
 )
 

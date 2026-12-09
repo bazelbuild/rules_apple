@@ -475,6 +475,19 @@ def visionos_application_test_suite(name):
         tags = [name],
     )
 
+    archive_contents_test(
+        name = "{}_with_app_intents_contains_app_intents_metadata_bundle_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+            "$BUNDLE_ROOT/Metadata.appintents/version.json",
+        ],
+        tags = [
+            name,
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/visionos:app_with_app_intents",
+    )
+
     native.test_suite(
         name = name,
         tags = [name],

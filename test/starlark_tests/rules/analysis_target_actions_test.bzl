@@ -58,6 +58,21 @@ def _analysis_target_actions_test_impl(ctx):
         unittest.fail(env, "Could not find any matching actions for mnemonic: %s" % target_mnemonic)
         return analysistest.end(env)
 
+    if ctx.attr.expected_content:
+        inputs = {f: True for action in target_mnemonic_actions for f in action.inputs.to_list()}
+        contents = [
+            action.content
+            for action in target_actions
+            if action.content != None and (
+                action.mnemonic == target_mnemonic or
+                any([f in inputs for f in action.outputs.to_list()])
+            )
+        ]
+        for expected in ctx.attr.expected_content:
+            if not any([expected in content for content in contents]):
+                unittest.fail(env, "Missing {} in {} control file for {}".format(expected, target_mnemonic, target_under_test.label))
+                return analysistest.end(env)
+
     for expected_argv in ctx.attr.expected_argv:
         # Concatenate the arguments into a single string so that we can easily look
         # for subsequences of arguments. Note that we append an extra space to the
@@ -156,6 +171,7 @@ A list of strings representing substrings expected to appear in the action
 command line, after concatenating all command line arguments into a single
 space-delimited string.""",
             ),
+            "expected_content": attr.string_list(doc = "Substrings expected in the action or its input FileWrite actions."),
             "expected_env": attr.string_dict(
                 doc = """
 A string dictionary representing expected environment values that should be
