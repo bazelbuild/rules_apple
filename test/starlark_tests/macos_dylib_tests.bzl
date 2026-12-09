@@ -218,6 +218,17 @@ def macos_dylib_test_suite(name):
         tags = [name],
     )
 
+    analysis_failure_message_test(
+        name = "{}_checked_allocations_non_entitled_target_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:dylib_with_checked_allocations",
+        expected_error = """
+ARM MTE secure_features ["apple.checked_allocations"] are process-level entitlements and cannot be \
+set on non-entitled target \
+`//test/starlark_tests/targets_under_test/macos:dylib_with_checked_allocations`.
+""",
+        tags = [name],
+    )
+
     native.test_suite(
         name = name,
         tags = [name],

@@ -3686,6 +3686,134 @@ directories.
         tags = [name],
     )
 
+    apple_verification_test(
+        name = "{}_checked_allocations_entitlements_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.checked-allocations=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_checked_allocations_all_subfeatures_entitlements_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_all_subfeatures",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.checked-allocations=true",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data=true",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive=true",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_checked_allocations_all_subfeatures_entitlements_simulator_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_all_subfeatures",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.checked-allocations=true",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data=true",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive=true",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    analysis_failure_message_test(
+        name = "{}_checked_allocations_subfeature_missing_parent_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_subfeature_without_checked_allocations",
+        expected_error = """
+Requested ARM MTE sub-feature(s) ["apple.checked_allocations_soft_mode"] at \
+`//test/starlark_tests/targets_under_test/ios:app_checked_allocations_subfeature_without_checked_allocations`, \
+but the parent "apple.checked_allocations" feature is missing from `secure_features`.
+""",
+        tags = [name],
+    )
+
+    analysis_failure_message_test(
+        name = "{}_checked_allocations_multiple_subfeatures_missing_parent_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_multiple_subfeatures_without_checked_allocations",
+        expected_error = """
+Requested ARM MTE sub-feature(s) ["apple.checked_allocations_enable_pure_data", \
+"apple.checked_allocations_no_tagged_receive"] at \
+`//test/starlark_tests/targets_under_test/ios:app_checked_allocations_multiple_subfeatures_without_checked_allocations`, \
+but the parent "apple.checked_allocations" feature is missing from `secure_features`.
+""",
+        tags = [name],
+    )
+
+    analysis_failure_message_test(
+        name = "{}_checked_allocations_non_entitled_target_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:static_fmwk_with_checked_allocations",
+        expected_error = """
+ARM MTE secure_features ["apple.checked_allocations"] are process-level entitlements and cannot be \
+set on non-entitled target \
+`//test/starlark_tests/targets_under_test/ios:static_fmwk_with_checked_allocations`.
+""",
+        tags = [name],
+    )
+
+    analysis_failure_message_test(
+        name = "{}_checked_allocations_missing_enhanced_security_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_without_enhanced_security",
+        expected_error = """
+Apple enhanced security features were requested, but the build is missing the required feature \
+"apple.enable_enhanced_security" that is needed to enable required entitlements in Xcode 26.0 or later.
+""",
+        tags = [name],
+    )
+
     native.test_suite(
         name = name,
         tags = [name],

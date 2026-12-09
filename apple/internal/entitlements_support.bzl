@@ -74,6 +74,13 @@ _SECURE_FEATURES_KEYS_TO_MATCH_PROFILE = [
     if key not in _UNVALIDATED_SECURE_FEATURES_PROFILE_KEYS
 ]
 
+# Entitlement keys that have no legacy users and are always validated against the provisioning
+# profile whenever emitted by `secure_features`, regardless of
+# `validate_enhanced_security_entitlements` or the legacy exemption allowlist.
+_ALWAYS_MATCHED_SECURE_FEATURES_PROFILE_KEYS = (
+    secure_features_support.CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS
+)
+
 def _tool_validation_mode(*, is_device, rules_mode):
     """Returns the tools validation_mode to use.
 
@@ -178,11 +185,18 @@ def _should_validate_enhanced_security_entitlements(*, build_settings, rule_labe
     label_str = "//{}:{}".format(rule_label.package, label_name)
     return label_str not in _ALLOWED_USERS_OF_UNVALIDATED_ENHANCED_SECURITY_ENTITLEMENTS
 
-def _secure_features_keys_to_match_profile(*, build_settings, rule_label):
+def _secure_features_keys_to_match_profile(
+        *,
+        build_settings,
+        emitted_secure_features_keys = [],
+        rule_label):
     """Returns the Enhanced Security entitlement keys to validate against the profile.
 
     Args:
       build_settings: The `build_settings` struct from `apple_xplat_toolchain_info`.
+      emitted_secure_features_keys: Entitlement keys emitted from `secure_features` for this
+        target. Any emitted keys in `_ALWAYS_MATCHED_SECURE_FEATURES_PROFILE_KEYS` are always
+        included regardless of `validate_enhanced_security_entitlements`.
       rule_label: The label of the target being analyzed.
 
     Returns:
@@ -194,7 +208,14 @@ def _secure_features_keys_to_match_profile(*, build_settings, rule_label):
         rule_label = rule_label,
     ):
         return list(_SECURE_FEATURES_KEYS_TO_MATCH_PROFILE)
-    return []
+    if not emitted_secure_features_keys:
+        return []
+    emitted_keys = set(emitted_secure_features_keys)
+    return [
+        key
+        for key in _ALWAYS_MATCHED_SECURE_FEATURES_PROFILE_KEYS
+        if key in emitted_keys
+    ]
 
 def _should_validate_macos_application_identifier(
         *,
@@ -429,6 +450,8 @@ def _process_entitlements(
         cc_toolchain_forwarder = cc_toolchains,
         rule_label = rule_label,
         secure_features = secure_features,
+        supports_entitlements = True,
+        xcode_version_config = platform_prerequisites.xcode_version_config,
     )
     if secure_features:
         # Retrieve the entitlements required by the requested secure features, if there are any.
@@ -474,6 +497,7 @@ def _process_entitlements(
     extra_keys_to_match_profile.extend(
         _secure_features_keys_to_match_profile(
             build_settings = apple_xplat_toolchain_info.build_settings,
+            emitted_secure_features_keys = entitlements_from_secure_features,
             rule_label = rule_label,
         ),
     )

@@ -86,6 +86,21 @@ load(
 
 visibility("private")
 
+def _xcode_version_none():
+    return None
+
+def _xcode_26_0_version():
+    return apple_common.dotted_version("26.0")
+
+def _xcode_26_3_9_version():
+    return apple_common.dotted_version("26.3.9")
+
+def _xcode_26_4_version():
+    return apple_common.dotted_version("26.4")
+
+def _xcode_26_4_beta_version():
+    return apple_common.dotted_version("26.4.0.26D1")
+
 def _xcode_26_6_version():
     return apple_common.dotted_version("26.6")
 
@@ -94,6 +109,11 @@ def _xcode_27_0_version():
 
 def _secure_features_entitlements_unit_test_impl(ctx):
     env = unittest.begin(ctx)
+    xcode_none = struct(xcode_version = _xcode_version_none)
+    xcode_26_0 = struct(xcode_version = _xcode_26_0_version)
+    xcode_26_3_9 = struct(xcode_version = _xcode_26_3_9_version)
+    xcode_26_4 = struct(xcode_version = _xcode_26_4_version)
+    xcode_26_4_beta = struct(xcode_version = _xcode_26_4_beta_version)
     xcode_26 = struct(xcode_version = _xcode_26_6_version)
     xcode_27 = struct(xcode_version = _xcode_27_0_version)
 
@@ -154,6 +174,86 @@ def _secure_features_entitlements_unit_test_impl(ctx):
     )
     asserts.equals(
         env,
+        {
+            "com.apple.security.hardened-process": True,
+            "com.apple.security.hardened-process.checked-allocations": True,
+            "com.apple.security.hardened-process.enhanced-security-version-string": "1",
+        },
+        secure_features_support.entitlements_from_secure_features(
+            rule_label = ctx.label,
+            secure_features = [
+                "apple.checked_allocations",
+                "apple.enable_enhanced_security",
+            ],
+            xcode_version_config = xcode_26_4,
+        ),
+    )
+    asserts.equals(
+        env,
+        {
+            "com.apple.security.hardened-process": True,
+            "com.apple.security.hardened-process.checked-allocations": True,
+            "com.apple.security.hardened-process.checked-allocations.soft-mode": True,
+            "com.apple.security.hardened-process.enhanced-security-version-string": "1",
+        },
+        secure_features_support.entitlements_from_secure_features(
+            rule_label = ctx.label,
+            secure_features = [
+                "apple.checked_allocations",
+                "apple.checked_allocations_soft_mode",
+                "apple.enable_enhanced_security",
+            ],
+            xcode_version_config = xcode_26,
+        ),
+    )
+    asserts.equals(
+        env,
+        {
+            "com.apple.security.hardened-process": True,
+            "com.apple.security.hardened-process.checked-allocations": True,
+            "com.apple.security.hardened-process.checked-allocations.enable-pure-data": True,
+            "com.apple.security.hardened-process.checked-allocations.no-tagged-receive": True,
+            "com.apple.security.hardened-process.checked-allocations.soft-mode": True,
+            "com.apple.security.hardened-process.enhanced-security-version-string": "2",
+            "com.apple.security.hardened-process.no-guard-objects": True,
+        },
+        secure_features_support.entitlements_from_secure_features(
+            rule_label = ctx.label,
+            secure_features = [
+                "apple.checked_allocations",
+                "apple.checked_allocations_enable_pure_data",
+                "apple.checked_allocations_no_tagged_receive",
+                "apple.checked_allocations_soft_mode",
+                "apple.enable_enhanced_security",
+            ],
+            xcode_version_config = xcode_27,
+        ),
+    )
+    asserts.equals(
+        env,
+        {
+            "com.apple.security.hardened-process": True,
+            "com.apple.security.hardened-process.checked-allocations": True,
+            "com.apple.security.hardened-process.checked-allocations.enable-pure-data": True,
+            "com.apple.security.hardened-process.checked-allocations.no-tagged-receive": True,
+            "com.apple.security.hardened-process.checked-allocations.soft-mode": True,
+            "com.apple.security.hardened-process.enhanced-security-version-string": "2",
+        },
+        secure_features_support.entitlements_from_secure_features(
+            rule_label = ctx.label,
+            secure_features = [
+                "apple.adopt_guard_objects",
+                "apple.checked_allocations",
+                "apple.checked_allocations_enable_pure_data",
+                "apple.checked_allocations_no_tagged_receive",
+                "apple.checked_allocations_soft_mode",
+                "apple.enable_enhanced_security",
+            ],
+            xcode_version_config = xcode_27,
+        ),
+    )
+    asserts.equals(
+        env,
         {},
         secure_features_support.entitlements_from_secure_features(
             rule_label = ctx.label,
@@ -185,6 +285,117 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             ],
         ),
     )
+    asserts.equals(
+        env,
+        [
+            "apple.checked_allocations",
+            "apple.checked_allocations_enable_pure_data",
+            "apple.checked_allocations_no_tagged_receive",
+            "apple.checked_allocations_soft_mode",
+            "apple.enable_enhanced_security",
+        ],
+        secure_features_support.crosstool_features_from_secure_features(
+            features = [],
+            name = ctx.label.name,
+            secure_features = [
+                "apple.checked_allocations",
+                "apple.checked_allocations_enable_pure_data",
+                "apple.checked_allocations_no_tagged_receive",
+                "apple.checked_allocations_soft_mode",
+                "apple.enable_enhanced_security",
+            ],
+        ),
+    )
+    asserts.equals(
+        env,
+        ["apple.enable_enhanced_security"],
+        secure_features_support.crosstool_features_from_secure_features(
+            features = [
+                "apple.checked_allocations",
+                "apple.checked_allocations_soft_mode",
+            ],
+            name = ctx.label.name,
+            secure_features = ["apple.enable_enhanced_security"],
+        ),
+    )
+
+    for old_xcode in [xcode_none, xcode_26_0, xcode_26_3_9]:
+        err = secure_features_support.validate_checked_allocations_xcode_version(
+            rule_label = ctx.label,
+            secure_features = ["apple.checked_allocations", "apple.enable_enhanced_security"],
+            xcode_version_config = old_xcode,
+        )
+        asserts.true(env, err != None and "require Xcode 26.4 or later" in err)
+        subfeature_err = secure_features_support.validate_checked_allocations_xcode_version(
+            rule_label = ctx.label,
+            secure_features = ["apple.checked_allocations_soft_mode"],
+            xcode_version_config = old_xcode,
+        )
+        asserts.true(env, subfeature_err != None and "require Xcode 26.4 or later" in subfeature_err)
+        asserts.equals(
+            env,
+            None,
+            secure_features_support.validate_checked_allocations_xcode_version(
+                rule_label = ctx.label,
+                secure_features = [],
+                xcode_version_config = old_xcode,
+            ),
+        )
+        asserts.equals(
+            env,
+            None,
+            secure_features_support.validate_checked_allocations_xcode_version(
+                rule_label = ctx.label,
+                secure_features = ["apple.enable_enhanced_security"],
+                xcode_version_config = old_xcode,
+            ),
+        )
+
+    for supported_xcode in [xcode_26_4, xcode_26_4_beta, xcode_26, xcode_27]:
+        asserts.equals(
+            env,
+            None,
+            secure_features_support.validate_checked_allocations_xcode_version(
+                rule_label = ctx.label,
+                secure_features = [
+                    "apple.checked_allocations",
+                    "apple.checked_allocations_enable_pure_data",
+                    "apple.checked_allocations_no_tagged_receive",
+                    "apple.checked_allocations_soft_mode",
+                    "apple.enable_enhanced_security",
+                ],
+                xcode_version_config = supported_xcode,
+            ),
+        )
+
+    # Precompiled frameworks do not need to declare apple.checked_allocations* in
+    # expected_secure_features because MTE is runtime-entitlement-only.
+    secure_features_support.validate_expected_secure_features(
+        cc_configured_features = struct(
+            enabled_features = set([
+                "apple.checked_allocations",
+                "apple.checked_allocations_enable_pure_data",
+                "apple.checked_allocations_no_tagged_receive",
+                "apple.checked_allocations_soft_mode",
+                "apple.enable_enhanced_security",
+            ]),
+        ),
+        expected_secure_features = [],
+        rule_label = Label("//test/starlark_tests/targets_under_test/ios:ios_imported_dynamic_xcframework"),
+    )
+
+    asserts.equals(
+        env,
+        [
+            "com.apple.security.hardened-process.checked-allocations",
+            "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+            "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+            "com.apple.security.hardened-process.checked-allocations.soft-mode",
+        ],
+        list(secure_features_support.CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS),
+    )
+    for key in secure_features_support.CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS:
+        asserts.true(env, key in secure_features_support.ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS)
 
     asserts.true(
         env,
@@ -307,6 +518,7 @@ def _enhanced_security_entitlements_options_action_test_impl(ctx):
 
     entitlements_options = json.decode(json_str).get("entitlements_options", {})
     all_secure_keys = entitlements_options.get("all_secure_features_keys", [])
+    allowed_secure_keys = entitlements_options.get("allowed_secure_features_keys", [])
     extra_keys = entitlements_options.get("extra_keys_to_match_profile", [])
 
     asserts.equals(
@@ -318,18 +530,31 @@ def _enhanced_security_entitlements_options_action_test_impl(ctx):
         env,
         "com.apple.security.hardened-process.no-guard-objects" in extra_keys,
     )
+    asserts.equals(env, len(extra_keys), len(set(extra_keys)))
 
     expected_profile_keys = [
         key
         for key in secure_features_support.ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS
         if key != "com.apple.security.hardened-process.no-guard-objects"
     ]
+    always_matched = set(ctx.attr.expected_always_matched_keys)
+    for key in ctx.attr.expected_always_matched_keys:
+        asserts.true(env, key in extra_keys)
+    if always_matched:
+        for key in secure_features_support.CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS:
+            if key in always_matched:
+                asserts.true(env, key in allowed_secure_keys)
+            else:
+                asserts.false(env, key in allowed_secure_keys)
     if ctx.attr.expect_enhanced_security_keys_in_extra_keys:
         for key in expected_profile_keys:
             asserts.true(env, key in extra_keys)
     else:
         for key in expected_profile_keys:
-            asserts.false(env, key in extra_keys)
+            if key in always_matched:
+                asserts.true(env, key in extra_keys)
+            else:
+                asserts.false(env, key in extra_keys)
     return analysistest.end(env)
 
 def _make_enhanced_security_entitlements_options_action_test(config_settings = {}):
@@ -337,6 +562,7 @@ def _make_enhanced_security_entitlements_options_action_test(config_settings = {
         _enhanced_security_entitlements_options_action_test_impl,
         attrs = {
             "expect_enhanced_security_keys_in_extra_keys": attr.bool(mandatory = True),
+            "expected_always_matched_keys": attr.string_list(default = []),
         },
         config_settings = config_settings,
     )
@@ -440,6 +666,65 @@ def _validate_enhanced_security_entitlements_unit_test_impl(ctx):
             rule_label = Label("//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app"),
         ),
     )
+    asserts.equals(
+        env,
+        [],
+        entitlements_support.secure_features_keys_to_match_profile(
+            build_settings = disabled_settings,
+            emitted_secure_features_keys = [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.dyld-ro",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+                "com.apple.security.hardened-process.no-guard-objects",
+            ],
+            rule_label = Label("//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app"),
+        ),
+    )
+    asserts.equals(
+        env,
+        ["com.apple.security.hardened-process.checked-allocations"],
+        entitlements_support.secure_features_keys_to_match_profile(
+            build_settings = disabled_settings,
+            emitted_secure_features_keys = [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            rule_label = Label("//test/starlark_tests/targets_under_test/ios:app_checked_allocations"),
+        ),
+    )
+    asserts.equals(
+        env,
+        [
+            "com.apple.security.hardened-process.checked-allocations",
+            "com.apple.security.hardened-process.checked-allocations.soft-mode",
+        ],
+        entitlements_support.secure_features_keys_to_match_profile(
+            build_settings = disabled_settings,
+            emitted_secure_features_keys = [
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.checked-allocations",
+            ],
+            rule_label = Label("//test/starlark_tests/targets_under_test/ios:app_checked_allocations"),
+        ),
+    )
+    all_mte_keys = list(secure_features_support.CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS)
+    asserts.equals(
+        env,
+        all_mte_keys,
+        entitlements_support.secure_features_keys_to_match_profile(
+            build_settings = disabled_settings,
+            emitted_secure_features_keys = all_mte_keys + ["com.apple.security.hardened-process"],
+            rule_label = Label("//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_checked_allocations_app"),
+        ),
+    )
+    enabled_with_mte_keys = entitlements_support.secure_features_keys_to_match_profile(
+        build_settings = enabled_settings,
+        emitted_secure_features_keys = all_mte_keys + ["com.apple.security.hardened-process"],
+        rule_label = Label("//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_checked_allocations_app"),
+    )
+    asserts.equals(env, expected_profile_keys, enabled_with_mte_keys)
+    asserts.equals(env, len(enabled_with_mte_keys), len(set(enabled_with_mte_keys)))
 
     return unittest.end(env)
 
@@ -1577,6 +1862,84 @@ Apple enhanced security features were requested, but the build is missing the re
             "ENTITLEMENT_VALUES": [
                 "com.apple.security.hardened-process=true",
                 "com.apple.security.hardened-process.dyld-ro=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_action_test(
+        name = "{}_checked_allocations_always_matched_profile_keys_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_checked_allocations_app",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        expected_always_matched_keys = [
+            "com.apple.security.hardened-process.checked-allocations",
+            "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+            "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+            "com.apple.security.hardened-process.checked-allocations.soft-mode",
+        ],
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_enabled_action_test(
+        name = "{}_checked_allocations_enabled_profile_keys_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_checked_allocations_app",
+        expect_enhanced_security_keys_in_extra_keys = True,
+        expected_always_matched_keys = [
+            "com.apple.security.hardened-process.checked-allocations",
+            "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+            "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+            "com.apple.security.hardened-process.checked-allocations.soft-mode",
+        ],
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_action_test(
+        name = "{}_checked_allocations_always_matched_profile_keys_on_ios_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        expected_always_matched_keys = [
+            "com.apple.security.hardened-process.checked-allocations",
+        ],
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_action_test(
+        name = "{}_checked_allocations_all_subfeatures_always_matched_profile_keys_on_ios_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_all_subfeatures",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        expected_always_matched_keys = [
+            "com.apple.security.hardened-process.checked-allocations",
+            "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+            "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+            "com.apple.security.hardened-process.checked-allocations.soft-mode",
+        ],
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_enhanced_security_checked_allocations_entitlements_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_checked_allocations_app",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.checked-allocations=true",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data=true",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive=true",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode=true",
                 "com.apple.security.hardened-process.enhanced-security-version-string=2",
             ],
         },

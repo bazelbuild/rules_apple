@@ -31,6 +31,10 @@ load(
     "apple_dsym_bundle_info_test",
 )
 load(
+    "//test/starlark_tests/rules:apple_verification_test.bzl",
+    "apple_verification_test",
+)
+load(
     "//test/starlark_tests/rules:common_verification_tests.bzl",
     "archive_contents_test",
 )
@@ -359,6 +363,33 @@ def visionos_application_test_suite(name):
             name,
         ],
         target_under_test = "//test/starlark_tests/targets_under_test/visionos:app_with_app_intents",
+    )
+
+    apple_verification_test(
+        name = "{}_checked_allocations_entitlements_simulator_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/visionos:app_checked_allocations",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.checked-allocations=true",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
     )
 
     native.test_suite(

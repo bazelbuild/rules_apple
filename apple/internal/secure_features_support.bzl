@@ -35,6 +35,39 @@ _ADOPT_GUARD_OBJECTS = "apple.adopt_guard_objects"
 # features on Xcode 26.0 or later.
 _REQUIRED_XCODE_26_OPT_IN = "apple.enable_enhanced_security"
 
+# Secure features for ARM MTE Hardware Memory Tagging (Xcode 26.4+; ios, macos, visionos, watchos).
+_CHECKED_ALLOCATIONS = "apple.checked_allocations"
+_CHECKED_ALLOCATIONS_ENABLE_PURE_DATA = "apple.checked_allocations_enable_pure_data"
+_CHECKED_ALLOCATIONS_NO_TAGGED_RECEIVE = "apple.checked_allocations_no_tagged_receive"
+_CHECKED_ALLOCATIONS_SOFT_MODE = "apple.checked_allocations_soft_mode"
+
+_CHECKED_ALLOCATIONS_SUBFEATURES = set([
+    _CHECKED_ALLOCATIONS_ENABLE_PURE_DATA,
+    _CHECKED_ALLOCATIONS_NO_TAGGED_RECEIVE,
+    _CHECKED_ALLOCATIONS_SOFT_MODE,
+])
+
+_ALL_CHECKED_ALLOCATIONS_SECURE_FEATURES = set([
+    _CHECKED_ALLOCATIONS,
+]) | _CHECKED_ALLOCATIONS_SUBFEATURES
+
+_CHECKED_ALLOCATIONS_SUPPORTED_OSES = set([
+    "ios",
+    "macos",
+    "visionos",
+    "watchos",
+])
+
+_MIN_CHECKED_ALLOCATIONS_XCODE_VERSION = apple_common.dotted_version("26.4")
+
+# Entitlement keys emitted by the ARM MTE `apple.checked_allocations*` secure features.
+_CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS = [
+    "com.apple.security.hardened-process.checked-allocations",
+    "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+    "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+    "com.apple.security.hardened-process.checked-allocations.soft-mode",
+]
+
 # Every key that has been defined for the entitlements of Enhanced Security capabilities, including
 # those that have been deprecated or unused.
 _ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS = [
@@ -83,6 +116,18 @@ _ENTITLEMENTS_FROM_SECURE_FEATURES = {
         "com.apple.security.hardened-process.platform-restrictions-string": "2",
     },
     "apple.adopt_guard_objects": {},
+    "apple.checked_allocations": {
+        "com.apple.security.hardened-process.checked-allocations": True,
+    },
+    "apple.checked_allocations_enable_pure_data": {
+        "com.apple.security.hardened-process.checked-allocations.enable-pure-data": True,
+    },
+    "apple.checked_allocations_no_tagged_receive": {
+        "com.apple.security.hardened-process.checked-allocations.no-tagged-receive": True,
+    },
+    "apple.checked_allocations_soft_mode": {
+        "com.apple.security.hardened-process.checked-allocations.soft-mode": True,
+    },
     "apple.read_only_platform_memory": {
         "com.apple.security.hardened-process.dyld-ro": True,
     },
@@ -123,6 +168,10 @@ _SUPPORTED_SECURE_FEATURES = set(list(_ENTITLEMENTS_FROM_SECURE_FEATURES.keys())
 _SECURE_FEATURES_WITHOUT_CLANG_REQUIREMENTS = set([
     "apple.additional_runtime_platform_restrictions",
     _ADOPT_GUARD_OBJECTS,
+    _CHECKED_ALLOCATIONS,
+    _CHECKED_ALLOCATIONS_ENABLE_PURE_DATA,
+    _CHECKED_ALLOCATIONS_NO_TAGGED_RECEIVE,
+    _CHECKED_ALLOCATIONS_SOFT_MODE,
     "apple.read_only_platform_memory",
     "security_compiler_warnings",
     "warn_unsafe_buffer_usage",
@@ -216,17 +265,49 @@ def _entitlements_from_secure_features(
     if not secure_features:
         return {}
 
+    requested_secure_features = set(secure_features)
+
     # Build a set of all of the entitlements that are required by the requested secure features.
     required_entitlements = dict()
-    has_mandatory_xcode_26_opt_in = False
-    requires_xcode_26_opt_in = False
     for feature_name in secure_features:
-        if feature_name == _REQUIRED_XCODE_26_OPT_IN:
-            has_mandatory_xcode_26_opt_in = True
-        if feature_name not in _SECURE_FEATURES_WITHOUT_XCODE_26_OPT_IN_REQUIREMENT:
-            requires_xcode_26_opt_in = True
         required_entitlements |= _ENTITLEMENTS_FROM_SECURE_FEATURES[feature_name]
 
+    _validate_required_xcode_26_opt_in(
+        requested_features = requested_secure_features,
+        rule_label = rule_label,
+    )
+
+    _validate_checked_allocations_dependencies(
+        requested_features = requested_secure_features,
+        rule_label = rule_label,
+    )
+
+    xcode_error = _validate_checked_allocations_xcode_version(
+        rule_label = rule_label,
+        secure_features = requested_secure_features,
+        xcode_version_config = xcode_version_config,
+    )
+    if xcode_error:
+        fail(xcode_error)
+
+    has_mandatory_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN in requested_secure_features
+    xcode_version = xcode_version_config.xcode_version()
+    if has_mandatory_xcode_26_opt_in and (
+        xcode_version != None and xcode_version >= apple_common.dotted_version("27.0")
+    ):
+        required_entitlements["com.apple.security.hardened-process.enhanced-security-version-string"] = "2"
+        required_entitlements["com.apple.security.hardened-process.no-guard-objects"] = True
+
+    if _ADOPT_GUARD_OBJECTS in requested_secure_features:
+        required_entitlements.pop("com.apple.security.hardened-process.no-guard-objects", None)
+
+    return required_entitlements
+
+def _validate_required_xcode_26_opt_in(*, requested_features, rule_label):
+    has_mandatory_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN in requested_features
+    requires_xcode_26_opt_in = bool(
+        requested_features - _SECURE_FEATURES_WITHOUT_XCODE_26_OPT_IN_REQUIREMENT,
+    )
     if requires_xcode_26_opt_in and not has_mandatory_xcode_26_opt_in:
         fail("""
 Apple enhanced security features were requested, but the build is missing the required feature \
@@ -238,21 +319,66 @@ Please add it to the "secure_features" rule attribute at `{rule_label}`.
             rule_label = str(rule_label),
         ))
 
-    if has_mandatory_xcode_26_opt_in and (
-        xcode_version_config.xcode_version() >= apple_common.dotted_version("27.0")
-    ):
-        required_entitlements["com.apple.security.hardened-process.enhanced-security-version-string"] = "2"
-        required_entitlements["com.apple.security.hardened-process.no-guard-objects"] = True
-
-    if _ADOPT_GUARD_OBJECTS in secure_features:
-        required_entitlements.pop("com.apple.security.hardened-process.no-guard-objects", None)
-
-    return required_entitlements
+def _normalized_label_str(rule_label):
+    label_name = rule_label.name.removesuffix(".__internal__.__test_bundle")
+    return "//{}:{}".format(rule_label.package, label_name)
 
 def _is_allowed_arm64e_without_enhanced_security(rule_label):
-    label_name = rule_label.name.removesuffix(".__internal__.__test_bundle")
-    label_str = "//{}:{}".format(rule_label.package, label_name)
-    return label_str in _ALLOWED_USERS_OF_ARM64E_WITHOUT_ENHANCED_SECURITY
+    return _normalized_label_str(rule_label) in _ALLOWED_USERS_OF_ARM64E_WITHOUT_ENHANCED_SECURITY
+
+def _validate_checked_allocations_dependencies(*, requested_features, rule_label):
+    missing_parent_subfeatures = sorted(list(
+        requested_features & _CHECKED_ALLOCATIONS_SUBFEATURES,
+    ))
+    if missing_parent_subfeatures and _CHECKED_ALLOCATIONS not in requested_features:
+        fail(
+            """
+Requested ARM MTE sub-feature(s) {subfeatures} at `{rule_label}`, but the parent \
+"{checked_allocations}" feature is missing from `secure_features`.
+
+Please add "{checked_allocations}" (along with "{required_xcode_26_opt_in}") to `secure_features` \
+at `{rule_label}`, or remove {subfeatures}.
+""".format(
+                checked_allocations = _CHECKED_ALLOCATIONS,
+                required_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN,
+                rule_label = str(rule_label),
+                subfeatures = str(missing_parent_subfeatures),
+            ),
+        )
+
+def _validate_checked_allocations_xcode_version(
+        *,
+        rule_label,
+        secure_features,
+        xcode_version_config):
+    """Validates that the configured Xcode version is 26.4 or later for checked allocations.
+
+    Args:
+      rule_label: The label of the target being analyzed.
+      secure_features: A list or set of requested `secure_features`.
+      xcode_version_config: The `XcodeVersionInfo` provider from the current context.
+
+    Returns:
+      An error message string if `apple.checked_allocations*` was requested on an unsupported
+      Xcode version, or `None` if valid.
+    """
+    requested = secure_features if type(secure_features) == "set" else set(secure_features)
+    checked_allocations_features = sorted(list(
+        requested & _ALL_CHECKED_ALLOCATIONS_SECURE_FEATURES,
+    ))
+    if not checked_allocations_features:
+        return None
+    xcode_version = xcode_version_config.xcode_version()
+    if not xcode_version or xcode_version < _MIN_CHECKED_ALLOCATIONS_XCODE_VERSION:
+        return """
+ARM MTE secure_features {checked_allocations_features} requested at `{rule_label}` require \
+Xcode 26.4 or later (found Xcode {xcode_version}).
+""".format(
+            checked_allocations_features = str(checked_allocations_features),
+            rule_label = str(rule_label),
+            xcode_version = str(xcode_version),
+        )
+    return None
 
 def _is_arm64e_arch(target_arch):
     return target_arch == "arm64e" or target_arch.startswith("arm64e.")
@@ -315,7 +441,9 @@ def _validate_secure_features_support(
         cc_toolchain_forwarder,
         require_enhanced_security_for_arm64e = True,
         rule_label,
-        secure_features):
+        secure_features,
+        supports_entitlements = False,
+        xcode_version_config = None):
     requested_secure_features = set(secure_features) if secure_features else set()
     unsupported_secure_features = requested_secure_features - _SUPPORTED_SECURE_FEATURES
     if unsupported_secure_features:
@@ -332,6 +460,57 @@ The full list of supported secure_features is:
             rule_label = str(rule_label),
             unsupported_features = str(list(unsupported_secure_features)),
         ))
+
+    checked_allocations_features = sorted(list(
+        requested_secure_features & _ALL_CHECKED_ALLOCATIONS_SECURE_FEATURES,
+    ))
+    if checked_allocations_features and not supports_entitlements:
+        fail(
+            """
+ARM MTE secure_features {checked_allocations_features} are process-level entitlements and cannot \
+be set on non-entitled target `{rule_label}`.
+
+Set them on the consuming application or extension target instead.
+""".format(
+                checked_allocations_features = str(checked_allocations_features),
+                rule_label = str(rule_label),
+            ),
+        )
+
+    if checked_allocations_features:
+        for cc_toolchain in cc_toolchain_forwarder.values():
+            target_os = cc_toolchain[ApplePlatformInfo].target_os
+            if target_os not in _CHECKED_ALLOCATIONS_SUPPORTED_OSES:
+                fail(
+                    """
+Target `{rule_label}` requested {checked_allocations_features} for `{target_os}`, but Hardware \
+Memory Tagging is only supported on {supported_oses}.
+""".format(
+                        checked_allocations_features = str(checked_allocations_features),
+                        rule_label = str(rule_label),
+                        supported_oses = str(sorted(list(_CHECKED_ALLOCATIONS_SUPPORTED_OSES))),
+                        target_os = target_os,
+                    ),
+                )
+
+        _validate_checked_allocations_dependencies(
+            requested_features = requested_secure_features,
+            rule_label = rule_label,
+        )
+
+        _validate_required_xcode_26_opt_in(
+            requested_features = requested_secure_features,
+            rule_label = rule_label,
+        )
+
+        if xcode_version_config != None:
+            xcode_error = _validate_checked_allocations_xcode_version(
+                rule_label = rule_label,
+                secure_features = requested_secure_features,
+                xcode_version_config = xcode_version_config,
+            )
+            if xcode_error:
+                fail(xcode_error)
 
     has_enhanced_security_opt_in = (
         bool(secure_features) and _REQUIRED_XCODE_26_OPT_IN in secure_features
@@ -405,8 +584,10 @@ attempting to explicitly disable the feature via minus prefixed feature names, s
 
 secure_features_support = struct(
     ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS = _ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS,
+    CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS = _CHECKED_ALLOCATIONS_ENTITLEMENTS_KEYS,
     crosstool_features_from_secure_features = _crosstool_features_from_secure_features,
     entitlements_from_secure_features = _entitlements_from_secure_features,
+    validate_checked_allocations_xcode_version = _validate_checked_allocations_xcode_version,
     validate_expected_secure_features = _validate_expected_secure_features,
     validate_secure_features_support = _validate_secure_features_support,
 )

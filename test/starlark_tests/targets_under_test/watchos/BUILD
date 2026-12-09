@@ -692,6 +692,27 @@ watchos_application(
     ],
 )
 
+watchos_application(
+    name = "app_checked_allocations",
+    app_icons = ["//test/starlark_tests/resources:WatchAppIcon.xcassets"],
+    bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
+    infoplists = [
+        "//test/starlark_tests/resources:WatchosAppInfo.plist",
+    ],
+    minimum_os_version = common.min_os_watchos.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
+    secure_features = [
+        "apple.checked_allocations",
+        "apple.checked_allocations_soft_mode",
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:watchkit_single_target_app_main_lib",
+    ],
+)
+
 # ---------------------------------------------------------------------------------------
 # Targets for base_bundle_id and bundle_id flows with and without shared capabilities.
 

@@ -1608,6 +1608,42 @@ macos_application(
 )
 
 macos_application(
+    name = "simple_enhanced_security_checked_allocations_app",
+    bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_macos.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_macos_enhanced_security.provisionprofile",
+    secure_features = [
+        "apple.checked_allocations",
+        "apple.checked_allocations_enable_pure_data",
+        "apple.checked_allocations_no_tagged_receive",
+        "apple.checked_allocations_soft_mode",
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+macos_dylib(
+    name = "dylib_with_checked_allocations",
+    minimum_os_version = common.min_os_macos.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_macos.provisionprofile",
+    secure_features = [
+        "apple.checked_allocations",
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_shared_lib",
+    ],
+)
+
+macos_application(
     name = "simple_enhanced_security_adopt_guard_objects_without_opt_in_app",
     bundle_id = "com.google.example",
     entitlements = "//test/starlark_tests/resources:entitlements.plist",

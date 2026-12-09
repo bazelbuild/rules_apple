@@ -867,6 +867,17 @@ App Intents bundles were defined by the following framework-referenced targets:
         tags = [name],
     )
 
+    analysis_failure_message_test(
+        name = "{}_checked_allocations_unsupported_os_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/tvos:app_with_checked_allocations",
+        expected_error = """
+Target `//test/starlark_tests/targets_under_test/tvos:app_with_checked_allocations` \
+requested ["apple.checked_allocations"] for `tvos`, but Hardware Memory Tagging is only supported \
+on ["ios", "macos", "visionos", "watchos"].
+""",
+        tags = [name],
+    )
+
     native.test_suite(
         name = name,
         tags = [name],

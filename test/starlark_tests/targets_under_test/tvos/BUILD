@@ -1595,3 +1595,22 @@ tvos_application(
         "//test/starlark_tests/resources:objc_main_lib",
     ],
 )
+
+tvos_application(
+    name = "app_with_checked_allocations",
+    bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_tvos.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_tvos.mobileprovision",
+    secure_features = [
+        "apple.checked_allocations",
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
