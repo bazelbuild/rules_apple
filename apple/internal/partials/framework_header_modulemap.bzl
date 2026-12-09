@@ -23,8 +23,8 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 
 def _get_link_declarations(dylibs = [], frameworks = []):
@@ -155,7 +155,7 @@ def _framework_header_modulemap_partial_impl(
     if umbrella_header:
         umbrella_header_name = umbrella_header.basename
         bundle_files.append(
-            (processor.location.bundle, "Headers", depset(hdrs + [umbrella_header])),
+            (location_enum.bundle, "Headers", depset(hdrs + [umbrella_header])),
         )
     elif hdrs:
         umbrella_header_name = "{}.h".format(bundle_name)
@@ -177,7 +177,7 @@ def _framework_header_modulemap_partial_impl(
         # which has the same name
         if len(hdrs) == 1 and hdrs[0].basename == umbrella_header_name:
             bundle_files.append(
-                (processor.location.bundle, "Headers", depset(hdrs)),
+                (location_enum.bundle, "Headers", depset(hdrs)),
             )
         else:
             exported_hdrs = _exported_headers(
@@ -186,7 +186,7 @@ def _framework_header_modulemap_partial_impl(
             )
 
             bundle_files.append(
-                (processor.location.bundle, "Headers", depset(exported_hdrs)),
+                (location_enum.bundle, "Headers", depset(exported_hdrs)),
             )
     else:
         umbrella_header_name = None
@@ -209,7 +209,7 @@ def _framework_header_modulemap_partial_impl(
             sdk_frameworks = sorted(sdk_frameworks.to_list() if sdk_frameworks else []),
             umbrella_header_name = umbrella_header_name,
         )
-        bundle_files.append((processor.location.bundle, "Modules", depset([modulemap_file])))
+        bundle_files.append((location_enum.bundle, "Modules", depset([modulemap_file])))
 
     return struct(
         bundle_files = bundle_files,

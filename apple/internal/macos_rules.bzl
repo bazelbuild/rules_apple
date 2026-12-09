@@ -77,6 +77,10 @@ load(
     "linking_support",
 )
 load(
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
+)
+load(
     "//apple/internal:outputs.bzl",
     "outputs",
 )
@@ -423,7 +427,7 @@ def _macos_application_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -645,7 +649,7 @@ def _macos_bundle_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             label_name = label.name,
@@ -711,7 +715,7 @@ def _macos_bundle_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -862,10 +866,13 @@ def _macos_extension_impl(ctx):
         rule_descriptor = rule_descriptor,
     )
 
+    bundle_location = ""
     embedded_bundles_args = {}
     if rule_descriptor.product_type == apple_product_type.app_extension:
+        bundle_location = location_enum.plugin
         embedded_bundles_args["plugins"] = [archive]
     elif rule_descriptor.product_type == apple_product_type.extensionkit_extension:
+        bundle_location = location_enum.extension
         embedded_bundles_args["extensions"] = [archive]
     else:
         fail("Internal Error: Unexpectedly found product_type " + rule_descriptor.product_type)
@@ -936,7 +943,7 @@ def _macos_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = bundle_location,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             entitlements = entitlements.codesigning,
@@ -1017,7 +1024,7 @@ def _macos_extension_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -1208,7 +1215,7 @@ def _macos_quick_look_plugin_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             entitlements = entitlements.codesigning,
@@ -1285,7 +1292,7 @@ def _macos_quick_look_plugin_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -1471,7 +1478,7 @@ def _macos_kernel_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             entitlements = entitlements.codesigning,
@@ -1548,7 +1555,7 @@ def _macos_kernel_extension_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -1724,7 +1731,7 @@ def _macos_spotlight_importer_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             entitlements = entitlements.codesigning,
@@ -1800,7 +1807,7 @@ def _macos_spotlight_importer_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -1976,7 +1983,7 @@ def _macos_xpc_service_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.xpc_service,
+            bundle_location = location_enum.xpc_service,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             entitlements = entitlements.codesigning,
@@ -2052,7 +2059,7 @@ def _macos_xpc_service_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -3159,7 +3166,7 @@ def _macos_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -3451,7 +3458,7 @@ def _macos_dynamic_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,

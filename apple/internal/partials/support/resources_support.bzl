@@ -51,8 +51,8 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
     "//apple/internal:resource_actions.bzl",
@@ -125,7 +125,7 @@ def _compile_datamodels(
             xctoolrunner = xctoolrunner,
         )
         output_files.append(
-            (processor.location.resource, datamodel_parent, depset(direct = [output_file])),
+            (location_enum.resource, datamodel_parent, depset(direct = [output_file])),
         )
 
     return (output_files, processed_origins)
@@ -166,7 +166,7 @@ def _compile_mappingmodels(
         )
 
         output_files.append(
-            (processor.location.resource, parent_dir, depset(direct = [output_file])),
+            (location_enum.resource, parent_dir, depset(direct = [output_file])),
         )
 
     return (output_files, processed_origins)
@@ -290,7 +290,7 @@ was declared. Skipping asset catalog compilation.
     return struct(
         files = [
             (
-                processor.location.resource,
+                location_enum.resource,
                 parent_dir,
                 depset(direct = [assets_dir] + alternate_icons),
             ),
@@ -446,7 +446,7 @@ def _infoplists(
         )
         return struct(
             files = [
-                (processor.location.resource, parent_dir, depset(direct = [out_plist])),
+                (location_enum.resource, parent_dir, depset(direct = [out_plist])),
             ],
             processed_origins = processed_origins,
         )
@@ -506,7 +506,7 @@ def _metals(
 
     return struct(
         files = [(
-            processor.location.resource,
+            location_enum.resource,
             parent_dir,
             depset(direct = [metallib_file]),
         )],
@@ -560,7 +560,7 @@ def _mlmodels(
 
         mlmodel_bundles.append(
             (
-                processor.location.resource,
+                location_enum.resource,
                 paths.join(parent_dir or "", output_bundle.basename),
                 depset(direct = [output_bundle]),
             ),
@@ -636,7 +636,7 @@ def _plists_and_strings(
     return struct(
         app_intents_resources = _app_intents_resources(parent_dir = parent_dir, files = plist_files),
         files = [
-            (processor.location.resource, parent_dir, depset(direct = plist_files)),
+            (location_enum.resource, parent_dir, depset(direct = plist_files)),
         ],
         processed_origins = processed_origins,
     )
@@ -691,7 +691,7 @@ def _pngs(
 
     return struct(
         files = [
-            (processor.location.resource, parent_dir, depset(direct = png_files)),
+            (location_enum.resource, parent_dir, depset(direct = png_files)),
         ],
         processed_origins = processed_origins,
     )
@@ -760,7 +760,7 @@ def _storyboards(
     )
     return struct(
         files = [
-            (processor.location.resource, parent_dir, depset(direct = [linked_storyboard_dir])),
+            (location_enum.resource, parent_dir, depset(direct = [linked_storyboard_dir])),
         ],
         processed_origins = {
             linked_storyboard_dir.short_path: origin_short_paths,
@@ -811,7 +811,7 @@ def _texture_atlases(
 
     return struct(
         files = [
-            (processor.location.resource, parent_dir, depset(direct = atlasc_files)),
+            (location_enum.resource, parent_dir, depset(direct = atlasc_files)),
         ],
         processed_origins = processed_origins,
     )
@@ -854,7 +854,7 @@ def _xibs(
         nib_files.append(out_dir)
 
     return struct(
-        files = [(processor.location.resource, parent_dir, depset(direct = nib_files))],
+        files = [(location_enum.resource, parent_dir, depset(direct = nib_files))],
         processed_origins = processed_origins,
     )
 
@@ -894,7 +894,7 @@ def _xcstrings(
 
     return struct(
         app_intents_resources = _app_intents_resources(parent_dir = parent_dir, files = lproj_files),
-        files = [(processor.location.resource, parent_dir, depset(lproj_files))],
+        files = [(location_enum.resource, parent_dir, depset(lproj_files))],
         processed_origins = processed_origins,
     )
 
@@ -910,7 +910,7 @@ def _noop(
         processed_origins[file.short_path] = [file.short_path]
     return struct(
         app_intents_resources = _app_intents_resources(parent_dir = parent_dir, files = file_list),
-        files = [(processor.location.resource, parent_dir, files)],
+        files = [(location_enum.resource, parent_dir, files)],
         processed_origins = processed_origins,
     )
 
@@ -923,11 +923,11 @@ def _apple_bundle(bundle_type):
     Returns:
         A function to register bundling of an Apple bundle.
     """
-    if not hasattr(processor.location, bundle_type):
+    if not hasattr(location_enum, bundle_type):
         fail("Bundle type location not supported: ", bundle_type)
 
     def _bundle_at_location(*, files, platform_prerequisites, **_kwargs):
-        location = getattr(processor.location, bundle_type)
+        location = getattr(location_enum, bundle_type)
 
         # If tree artifacts are enabled, iterate each bundle and set the bundle name
         # as the parent directory. Otherwise, let bundletool unzip the bundle as is.
@@ -949,7 +949,7 @@ def _apple_bundle(bundle_type):
 PROVIDER_TO_FIELD_ACTION = {
     "asset_catalogs": (_asset_catalogs, False),
     "datamodels": (_datamodels, True),
-    "framework": (_apple_bundle(processor.location.framework), False),
+    "framework": (_apple_bundle(location_enum.framework), False),
     "infoplists": (_infoplists, False),
     "metals": (_metals, False),
     "mlmodels": (_mlmodels, False),

@@ -342,6 +342,7 @@ bzl_library(
         ":features_support",
         ":framework_import_support",
         ":linking_support",
+        ":location_enum",
         ":outputs",
         ":partials",
         ":platform_support",
@@ -395,6 +396,14 @@ bzl_library(
 )
 
 bzl_library(
+    name = "location_enum",
+    srcs = ["location_enum.bzl"],
+    visibility = [
+        "//apple:__subpackages__",
+    ],
+)
+
+bzl_library(
     name = "macos_rules",
     srcs = ["macos_rules.bzl"],
     visibility = [
@@ -410,6 +419,7 @@ bzl_library(
         ":framework_import_support",
         ":intermediates",
         ":linking_support",
+        ":location_enum",
         ":outputs",
         ":partials",
         ":platform_support",
@@ -532,6 +542,7 @@ bzl_library(
         ":codesigning_support",
         ":experimental",
         ":intermediates",
+        ":location_enum",
         ":outputs",
         "//apple/internal/utils:bundle_paths",
         "//apple/internal/utils:defines",
@@ -736,6 +747,7 @@ bzl_library(
         ":features_support",
         ":framework_import_support",
         ":linking_support",
+        ":location_enum",
         ":outputs",
         ":partials",
         ":platform_support",
@@ -776,6 +788,7 @@ bzl_library(
         ":features_support",
         ":framework_import_support",
         ":linking_support",
+        ":location_enum",
         ":outputs",
         ":partials",
         ":platform_support",
@@ -815,6 +828,7 @@ bzl_library(
         ":features_support",
         ":framework_import_support",
         ":linking_support",
+        ":location_enum",
         ":outputs",
         ":partials",
         ":platform_support",

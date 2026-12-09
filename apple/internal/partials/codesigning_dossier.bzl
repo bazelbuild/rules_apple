@@ -39,12 +39,12 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:outputs.bzl",
-    "outputs",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:outputs.bzl",
+    "outputs",
 )
 load(
     "//apple/internal:providers.bzl",
@@ -65,11 +65,12 @@ Depset of structs with codesigning dossier information to be embedded in another
 )
 
 _VALID_LOCATIONS = sets.make([
-    processor.location.app_clip,
-    processor.location.framework,
-    processor.location.plugin,
-    processor.location.watch,
-    processor.location.xpc_service,
+    location_enum.app_clip,
+    location_enum.extension,
+    location_enum.framework,
+    location_enum.plugin,
+    location_enum.watch,
+    location_enum.xpc_service,
 ])
 
 def _is_location_valid(location):
@@ -94,11 +95,12 @@ def _location_map(rule_descriptor):
     """
     resolved = rule_descriptor.bundle_locations
     return {
-        processor.location.app_clip: resolved.contents_relative_app_clips,
-        processor.location.framework: resolved.contents_relative_frameworks,
-        processor.location.plugin: resolved.contents_relative_plugins,
-        processor.location.watch: resolved.contents_relative_watch,
-        processor.location.xpc_service: resolved.contents_relative_xpc_service,
+        location_enum.app_clip: resolved.contents_relative_app_clips,
+        location_enum.extension: resolved.contents_relative_extensions,
+        location_enum.framework: resolved.contents_relative_frameworks,
+        location_enum.plugin: resolved.contents_relative_plugins,
+        location_enum.watch: resolved.contents_relative_watch,
+        location_enum.xpc_service: resolved.contents_relative_xpc_service,
     }
 
 def _codesigning_dossier_info(codesigning_dossier, bundle_extension, bundle_location, bundle_name):

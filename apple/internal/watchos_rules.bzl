@@ -75,6 +75,10 @@ load(
     "linking_support",
 )
 load(
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
+)
+load(
     "//apple/internal:outputs.bzl",
     "outputs",
 )
@@ -292,7 +296,7 @@ def _watchos_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -580,7 +584,7 @@ def _watchos_dynamic_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -949,7 +953,7 @@ reproducible error case.".format(
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.watch,
+            bundle_location = location_enum.watch,
             bundle_name = bundle_name,
             embed_target_dossiers = True,
             embedded_targets = [watch_extension],
@@ -1297,7 +1301,7 @@ def _watchos_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = True,
             embedded_targets = embeddable_targets,
@@ -1784,7 +1788,7 @@ delegate is referenced in the single-target `watchos_application`'s `deps`.
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.watch,
+            bundle_location = location_enum.watch,
             bundle_name = bundle_name,
             embed_target_dossiers = True,
             embedded_targets = embeddable_targets,

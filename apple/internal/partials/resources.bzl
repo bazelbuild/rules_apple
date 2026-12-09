@@ -38,12 +38,12 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:outputs.bzl",
-    "outputs",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:outputs.bzl",
+    "outputs",
 )
 load(
     "//apple/internal:resource_actions.bzl",
@@ -112,8 +112,8 @@ def _merge_root_infoplists(
 
     # A versioned bundle (a macOS framework) keeps its Info.plist in Versions/<v>/Resources.
     if rule_descriptor.bundle_locations.bundle_version:
-        return [(processor.location.resource, None, depset(direct = files))]
-    return [(processor.location.content, None, depset(direct = files))]
+        return [(location_enum.resource, None, depset(direct = files))]
+    return [(location_enum.content, None, depset(direct = files))]
 
 def _locales_requested(*, build_setting_locales_to_include, locales_to_include, config_vars):
     """Determines which locales to include when resource actions.

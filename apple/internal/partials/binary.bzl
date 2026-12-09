@@ -19,12 +19,12 @@ load(
     "partial",
 )
 load(
-    "//apple/internal:outputs.bzl",
-    "outputs",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:outputs.bzl",
+    "outputs",
 )
 
 def _binary_partial_impl(
@@ -49,7 +49,7 @@ def _binary_partial_impl(
 
     return struct(
         bundle_files = [
-            (processor.location.binary, None, depset([output_binary])),
+            (location_enum.binary, None, depset([output_binary])),
         ],
     )
 
