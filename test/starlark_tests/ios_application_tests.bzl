@@ -3572,6 +3572,120 @@ directories.
         tags = [name],
     )
 
+    apple_verification_test(
+        name = "{}_validate_enhanced_security_entitlements_enabled_device_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.validate_enhanced_security_entitlements: "True",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.dyld-ro",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+                "com.apple.security.hardened-process.hardened-heap",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+                "com.apple.security.hardened-process.hardened-heap=true",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_validate_enhanced_security_entitlements_enabled_extracted_entitlements_device_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.validate_enhanced_security_entitlements: "True",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app_with_extracted_entitlements",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            # TODO: b/579455328 - Assert via ABSENT_ENTITLEMENT_KEYS that unrequested Enhanced
+            # Security keys from the profile (such as platform-restrictions-string, dyld-ro,
+            # hardened-heap, and checked-allocations*) are stripped once plisttool's
+            # strip_disallowed_secure_features_keys option is wired for extracted entitlements.
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_validate_enhanced_security_entitlements_disabled_unmodified_profile_device_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.validate_enhanced_security_entitlements: "False",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app_without_enhanced_security_profile",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_validate_enhanced_security_entitlements_enabled_unmodified_profile_simulator_test".format(name),
+        build_type = "simulator",
+        build_settings = {
+            build_settings_labels.validate_enhanced_security_entitlements: "True",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app_without_enhanced_security_profile",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_validate_enhanced_security_entitlements_enabled_without_profile_simulator_test".format(name),
+        build_type = "simulator",
+        build_settings = {
+            build_settings_labels.validate_enhanced_security_entitlements: "True",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app_no_entitlements_no_profile",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
     native.test_suite(
         name = name,
         tags = [name],

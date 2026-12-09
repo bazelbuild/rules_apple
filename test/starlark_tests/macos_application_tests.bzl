@@ -190,6 +190,14 @@ def _secure_features_entitlements_unit_test_impl(ctx):
         env,
         "com.apple.security.hardened-process.no-guard-objects" in secure_features_support.ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS,
     )
+    asserts.true(
+        env,
+        "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow" in secure_features_support.ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS,
+    )
+    asserts.false(
+        env,
+        "com.apple.security.hardened-process.containment.vm.cow-defeatured" in secure_features_support.ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS,
+    )
     return unittest.end(env)
 
 _secure_features_entitlements_unit_test = unittest.make(
@@ -283,6 +291,160 @@ def _validate_macos_application_identifier_unit_test_impl(ctx):
 
 _validate_macos_application_identifier_unit_test = unittest.make(
     _validate_macos_application_identifier_unit_test_impl,
+)
+
+def _enhanced_security_entitlements_options_action_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target_under_test = analysistest.target_under_test(env)
+    actions = [a for a in target_under_test.actions if a.mnemonic == "ProcessEntitlementsFiles"]
+    if not actions:
+        analysistest.fail(env, "No ProcessEntitlementsFiles action found on target.")
+        return analysistest.end(env)
+
+    json_str = actions[0].argv[-1]
+    if json_str.startswith("'") and json_str.endswith("'"):
+        json_str = json_str[1:-1].replace("'\\''", "'")
+
+    entitlements_options = json.decode(json_str).get("entitlements_options", {})
+    all_secure_keys = entitlements_options.get("all_secure_features_keys", [])
+    extra_keys = entitlements_options.get("extra_keys_to_match_profile", [])
+
+    asserts.equals(
+        env,
+        list(secure_features_support.ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS),
+        all_secure_keys,
+    )
+    asserts.false(
+        env,
+        "com.apple.security.hardened-process.no-guard-objects" in extra_keys,
+    )
+
+    expected_profile_keys = [
+        key
+        for key in secure_features_support.ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS
+        if key != "com.apple.security.hardened-process.no-guard-objects"
+    ]
+    if ctx.attr.expect_enhanced_security_keys_in_extra_keys:
+        for key in expected_profile_keys:
+            asserts.true(env, key in extra_keys)
+    else:
+        for key in expected_profile_keys:
+            asserts.false(env, key in extra_keys)
+    return analysistest.end(env)
+
+def _make_enhanced_security_entitlements_options_action_test(config_settings = {}):
+    return analysistest.make(
+        _enhanced_security_entitlements_options_action_test_impl,
+        attrs = {
+            "expect_enhanced_security_keys_in_extra_keys": attr.bool(mandatory = True),
+        },
+        config_settings = config_settings,
+    )
+
+enhanced_security_entitlements_options_action_test = _make_enhanced_security_entitlements_options_action_test()
+
+enhanced_security_entitlements_options_disabled_action_test = _make_enhanced_security_entitlements_options_action_test(
+    config_settings = {
+        build_settings_labels.validate_enhanced_security_entitlements: False,
+    },
+)
+
+enhanced_security_entitlements_options_enabled_action_test = _make_enhanced_security_entitlements_options_action_test(
+    config_settings = {
+        build_settings_labels.validate_enhanced_security_entitlements: True,
+    },
+)
+
+def _validate_enhanced_security_entitlements_unit_test_impl(ctx):
+    env = unittest.begin(ctx)
+    enabled_settings = struct(validate_enhanced_security_entitlements = True)
+    disabled_settings = struct(validate_enhanced_security_entitlements = False)
+    expected_profile_keys = [
+        key
+        for key in secure_features_support.ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS
+        if key != "com.apple.security.hardened-process.no-guard-objects"
+    ]
+
+    asserts.true(
+        env,
+        entitlements_support.should_validate_enhanced_security_entitlements(
+            build_settings = enabled_settings,
+            rule_label = Label("//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app"),
+        ),
+    )
+    asserts.equals(
+        env,
+        expected_profile_keys,
+        entitlements_support.secure_features_keys_to_match_profile(
+            build_settings = enabled_settings,
+            rule_label = Label("//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app"),
+        ),
+    )
+    asserts.true(
+        env,
+        entitlements_support.should_validate_enhanced_security_entitlements(
+            build_settings = enabled_settings,
+            rule_label = Label("//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app"),
+        ),
+    )
+    asserts.equals(
+        env,
+        expected_profile_keys,
+        entitlements_support.secure_features_keys_to_match_profile(
+            build_settings = enabled_settings,
+            rule_label = Label("//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app"),
+        ),
+    )
+    asserts.true(
+        env,
+        entitlements_support.should_validate_enhanced_security_entitlements(
+            build_settings = enabled_settings,
+            rule_label = Label("//test/starlark_tests/targets_under_test/watchos:simple_pointer_authentication_app"),
+        ),
+    )
+    asserts.equals(
+        env,
+        expected_profile_keys,
+        entitlements_support.secure_features_keys_to_match_profile(
+            build_settings = enabled_settings,
+            rule_label = Label("//test/starlark_tests/targets_under_test/watchos:simple_pointer_authentication_app"),
+        ),
+    )
+    asserts.true(
+        env,
+        entitlements_support.should_validate_enhanced_security_entitlements(
+            build_settings = enabled_settings,
+            rule_label = Label("//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app.__internal__.__test_bundle"),
+        ),
+    )
+    asserts.equals(
+        env,
+        expected_profile_keys,
+        entitlements_support.secure_features_keys_to_match_profile(
+            build_settings = enabled_settings,
+            rule_label = Label("//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app.__internal__.__test_bundle"),
+        ),
+    )
+    asserts.false(
+        env,
+        entitlements_support.should_validate_enhanced_security_entitlements(
+            build_settings = disabled_settings,
+            rule_label = Label("//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app"),
+        ),
+    )
+    asserts.equals(
+        env,
+        [],
+        entitlements_support.secure_features_keys_to_match_profile(
+            build_settings = disabled_settings,
+            rule_label = Label("//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app"),
+        ),
+    )
+
+    return unittest.end(env)
+
+_validate_enhanced_security_entitlements_unit_test = unittest.make(
+    _validate_enhanced_security_entitlements_unit_test_impl,
 )
 
 analysis_target_actions_macos_signing_test = make_analysis_target_actions_test(
@@ -1304,6 +1466,120 @@ Apple enhanced security features were requested, but the build is missing the re
                 "version_keys_required": True,
             },
         }),
+        tags = [name],
+    )
+
+    _validate_enhanced_security_entitlements_unit_test(
+        name = "{}_validate_enhanced_security_entitlements_unit_test".format(name),
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_action_test(
+        name = "{}_validate_enhanced_security_entitlements_default_disabled_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_disabled_action_test(
+        name = "{}_validate_enhanced_security_entitlements_disabled_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_enabled_action_test(
+        name = "{}_validate_enhanced_security_entitlements_enabled_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
+        expect_enhanced_security_keys_in_extra_keys = True,
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_action_test(
+        name = "{}_validate_enhanced_security_entitlements_default_disabled_on_ios_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_disabled_action_test(
+        name = "{}_validate_enhanced_security_entitlements_disabled_on_ios_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_enabled_action_test(
+        name = "{}_validate_enhanced_security_entitlements_enabled_on_ios_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
+        expect_enhanced_security_keys_in_extra_keys = True,
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_validate_enhanced_security_entitlements_enabled_device_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.validate_enhanced_security_entitlements: "True",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+                "com.apple.security.hardened-process.no-guard-objects",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+                "com.apple.security.hardened-process.no-guard-objects=true",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_validate_enhanced_security_entitlements_disabled_unmodified_profile_device_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.validate_enhanced_security_entitlements: "False",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app_without_enhanced_security_profile",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_validate_enhanced_security_entitlements_enabled_without_profile_device_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.validate_enhanced_security_entitlements: "True",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app_without_entitlements_or_profile",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.dyld-ro",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.dyld-ro=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
         tags = [name],
     )
 

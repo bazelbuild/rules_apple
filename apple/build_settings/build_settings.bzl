@@ -129,6 +129,13 @@ advertise their required App Intents aspect hints.
 """,
         default = True,
     ),
+    "validate_enhanced_security_entitlements": struct(
+        doc = """
+Enables validating Apple Enhanced Security (`com.apple.security.hardened-process*`) entitlements
+against the target's provisioning profile via `plisttool`.
+""",
+        default = False,
+    ),
 }
 
 # List of all registered build settings without command line flags at

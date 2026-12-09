@@ -59,6 +59,10 @@ _ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS = [
     "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
     "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
     "com.apple.security.hardened-process.checked-allocations.soft-mode",
+    # Checked Pointer Arithmetic, requiring Xcode 27.0 or later, an `arm64e.x1` slice,
+    # `com.apple.security.hardened-process.checked-allocations`, and a `FEAT_CPA2`-capable chip
+    # (such as A20 Pro, S11, or M6 or later).
+    "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
 ]
 
 # A map of all of the secure features that requires crosstool support and the entitlements that they

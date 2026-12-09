@@ -56,9 +56,23 @@ visibility([
     "@build_bazel_rules_apple//test/...",
 ])
 
+_ALLOWED_USERS_OF_UNVALIDATED_ENHANCED_SECURITY_ENTITLEMENTS = []
 _ALLOWED_USERS_OF_UNVALIDATED_MACOS_APPLICATION_IDENTIFIER = []
 
 _SECURE_FEATURES_KEYS = secure_features_support.ALL_SECURE_FEATURES_ENTITLEMENTS_KEYS
+
+# Keys still tracked in `_SECURE_FEATURES_KEYS` for user-tampering checks, but temporarily excluded
+# from provisioning profile matching while provisioning profiles are regenerated for Xcode 27+
+# Enhanced Security entitlements.
+_UNVALIDATED_SECURE_FEATURES_PROFILE_KEYS = set([
+    "com.apple.security.hardened-process.no-guard-objects",
+])
+
+_SECURE_FEATURES_KEYS_TO_MATCH_PROFILE = [
+    key
+    for key in _SECURE_FEATURES_KEYS
+    if key not in _UNVALIDATED_SECURE_FEATURES_PROFILE_KEYS
+]
 
 def _tool_validation_mode(*, is_device, rules_mode):
     """Returns the tools validation_mode to use.
@@ -146,6 +160,41 @@ def _include_app_clip_entitlements(*, product_type):
       True if the app clip entitlements should be included, otherwise False.
     """
     return product_type == apple_product_type.app_clip
+
+def _should_validate_enhanced_security_entitlements(*, build_settings, rule_label):
+    """Returns whether Enhanced Security entitlements should be validated against the profile.
+
+    Args:
+      build_settings: The `build_settings` struct from `apple_xplat_toolchain_info`.
+      rule_label: The label of the target being analyzed.
+
+    Returns:
+      True if Enhanced Security entitlement keys should be included in
+      `extra_keys_to_match_profile`.
+    """
+    if not build_settings.validate_enhanced_security_entitlements:
+        return False
+    label_name = rule_label.name.removesuffix(".__internal__.__test_bundle")
+    label_str = "//{}:{}".format(rule_label.package, label_name)
+    return label_str not in _ALLOWED_USERS_OF_UNVALIDATED_ENHANCED_SECURITY_ENTITLEMENTS
+
+def _secure_features_keys_to_match_profile(*, build_settings, rule_label):
+    """Returns the Enhanced Security entitlement keys to validate against the profile.
+
+    Args:
+      build_settings: The `build_settings` struct from `apple_xplat_toolchain_info`.
+      rule_label: The label of the target being analyzed.
+
+    Returns:
+      A list of Enhanced Security entitlement keys to append to
+      `extra_keys_to_match_profile`.
+    """
+    if _should_validate_enhanced_security_entitlements(
+        build_settings = build_settings,
+        rule_label = rule_label,
+    ):
+        return list(_SECURE_FEATURES_KEYS_TO_MATCH_PROFILE)
+    return []
 
 def _should_validate_macos_application_identifier(
         *,
@@ -422,6 +471,12 @@ def _process_entitlements(
     ]
     if platform_prerequisites.platform_type != "macos":
         extra_keys_to_match_profile.append("com.apple.security.application-groups")
+    extra_keys_to_match_profile.extend(
+        _secure_features_keys_to_match_profile(
+            build_settings = apple_xplat_toolchain_info.build_settings,
+            rule_label = rule_label,
+        ),
+    )
 
     entitlements_options = {
         "all_secure_features_keys": _SECURE_FEATURES_KEYS,
@@ -552,5 +607,7 @@ def _generate_der_entitlements(
 entitlements_support = struct(
     generate_der_entitlements = _generate_der_entitlements,
     process_entitlements = _process_entitlements,
+    secure_features_keys_to_match_profile = _secure_features_keys_to_match_profile,
+    should_validate_enhanced_security_entitlements = _should_validate_enhanced_security_entitlements,
     should_validate_macos_application_identifier = _should_validate_macos_application_identifier,
 )
