@@ -58,23 +58,6 @@ _MIN_OS_PLATFORM_SWIFT_PRESENCE = {
     "watchos": apple_common.dotted_version("26.0"),
 }
 
-# swift-stdlib-tool bundles an unnecessary copy of the Swift runtime whenever it bundles the
-# back-deploy version of the Swift concurrency runtime. This is because the back-deploy version
-# of the Swift concurrency runtime contains an `@rpath`-relative reference to the Swift runtime due
-# to being built with a deployment target that predates the Swift runtime being shipped with the
-# operating system.
-#
-# The Swift runtime only needs to be bundled if the binary's deployment target is old enough that
-# it may run on OS versions that lack the Swift runtime, so we detect this scenario and remove the
-# Swift runtime from the output path.
-_MIN_OS_PLATFORM_SWIFT_RUNTIME_EMBEDDING = {
-    "ios": apple_common.dotted_version("12.2"),
-    "macos": apple_common.dotted_version("10.14.4"),
-    "tvos": apple_common.dotted_version("12.2"),
-    "visionos": apple_common.dotted_version("1.0"),
-    "watchos": apple_common.dotted_version("5.2"),
-}
-
 def _generate_macho_header_stub(
         *,
         actions,
@@ -132,10 +115,6 @@ def _generate_swift_support_dylibs(
         binary_inputs,
         before_each = "--binary",
     )
-
-    minimum_os = apple_common.dotted_version(platform_prerequisites.minimum_os)
-    if minimum_os < _MIN_OS_PLATFORM_SWIFT_RUNTIME_EMBEDDING[platform_prerequisites.platform_type]:
-        swift_stdlib_tool_args.add("--requires_bundled_swift_runtime")
 
     apple_support.run(
         actions = actions,
