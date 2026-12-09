@@ -309,16 +309,20 @@ def actool_filtering(tool_exit_status, raw_stdout, raw_stderr):
 
 
 def _canonical_car(data):
-  """Returns the Assets.car `data` with a canonical key table layout.
+  """Returns the Assets.car `data` with its key tables in a constant order.
 
-  actool inserts the appearance names (UIAppearanceAny, UIAppearanceDark, ...)
-  and the localization names (it, pt, ...) into the CAR's BOM store in a
-  different order from run to run, so the same asset catalog compiles to
-  different bytes. In each table, the key and value blocks are laid out one
-  after another, 16-byte aligned, in insertion order. This lays them out in the
-  order of the tree's (sorted) leaf instead, which is the file actool writes
-  when it happens to insert them in that order. The identifiers themselves are
-  not changed. A table that doesn't have the expected layout is left unchanged.
+  actool writes the appearance names (UIAppearanceAny, UIAppearanceDark, ...)
+  and the localization names (it, pt, ...) into the BOM store of the CAR. The
+  order of these names is different from one run to the next. Thus the same
+  asset catalog gives different bytes.
+
+  Each table has a key block and a value block for each name. actool puts the
+  blocks one after the other, 16-byte aligned, in the order in which it adds
+  the names. This function puts the blocks in the order of the tree leaf,
+  which is sorted by name. The result is the file that actool writes when it
+  adds the names in sorted order. The function does not change the
+  identifiers. If a table does not have this layout, the function does not
+  change it.
 
   See https://github.com/bazelbuild/rules_apple/issues/1863.
   """

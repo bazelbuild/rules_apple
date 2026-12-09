@@ -59,11 +59,11 @@ def _align(n):
 
 
 def _make_car(insertion_order, var_name=b"APPEARANCEKEYS"):
-  """Returns a minimal Assets.car BOM store with a `var_name` key tree.
+  """Returns a minimal Assets.car BOM store with one key table, `var_name`.
 
-  Blocks 1 and 2 are the tree and its leaf; each entry's key (name) and
-  value (identifier) blocks follow in `insertion_order`, laid out one after
-  another and 16-byte aligned, the way actool writes them.
+  Block 1 is the tree and block 2 is its leaf. Then come the key (name) block
+  and the value (identifier) block of each entry, in `insertion_order`. The
+  blocks are one after the other and 16-byte aligned, as actool writes them.
   """
   blocks = {}
   data = bytearray(512)
