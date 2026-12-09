@@ -15,6 +15,10 @@
 """`dtrace_compile` Starlark tests."""
 
 load(
+    "//test/starlark_tests/rules:analysis_cc_info_quote_includes_test.bzl",
+    "analysis_cc_info_quote_includes_test",
+)
+load(
     "//test/starlark_tests/rules:analysis_target_outputs_test.bzl",
     "analysis_target_outputs_test",
 )
@@ -44,6 +48,17 @@ def dtrace_compile_test_suite(name):
         name = "{}_dtarce_compile_library_output_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/dtrace:dtrace_lib",
         expected_outputs = ["libdtrace_lib.a"],
+        tags = [name],
+    )
+
+    # Test that the headers can be included by their repository-relative paths.
+    analysis_cc_info_quote_includes_test(
+        name = "{}_headers_includable_by_repository_relative_path_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/dtrace:dtrace",
+        expected_include_paths = [
+            "test/starlark_tests/targets_under_test/dtrace/dtrace/folder1/probes.h",
+            "test/starlark_tests/targets_under_test/dtrace/dtrace/folder2/probes.h",
+        ],
         tags = [name],
     )
 
