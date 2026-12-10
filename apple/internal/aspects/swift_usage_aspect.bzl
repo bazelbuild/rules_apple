@@ -54,9 +54,10 @@ def _swift_usage_aspect_impl(target, aspect_ctx):
     # repropagate that information. We currently make the assumption that all
     # Swift dependencies are built with the same toolchain (as in Bazel
     # toolchain, not Swift toolchain).
-    for dep in getattr(aspect_ctx.rule.attr, "deps", []):
-        if SwiftUsageInfo in dep:
-            return [dep[SwiftUsageInfo]]
+    for attr in _SWIFT_USAGE_ASPECT_ATTRS:
+        for dep in getattr(aspect_ctx.rule.attr, attr, []):
+            if SwiftUsageInfo in dep:
+                return [dep[SwiftUsageInfo]]
 
     # Don't propagate the provider at all if the target nor its dependencies use
     # Swift.

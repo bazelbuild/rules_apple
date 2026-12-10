@@ -130,6 +130,13 @@ _DEFAULT_TEST_BUNDLE_ID = "com.bazelbuild.rulesapple.Tests"
 # visible error messaging.
 _TEST_BUNDLE_NAME_SUFFIX = ".__internal__.__test_bundle"
 
+# Attributes that `apple_test_info_aspect` propagates along and reads `AppleTestInfo` from.
+_APPLE_TEST_INFO_ASPECT_ATTRS = [
+    # keep sorted
+    "deps",
+    "implementation_deps",
+]
+
 def _collect_files(rule_attr, attr_names):
     """Collects files from given attr_names (when present) into a depset."""
     transitive_files = []
@@ -183,7 +190,8 @@ def _apple_test_info_aspect_impl(target, ctx):
     # dep doesn't, just filter it out.
     test_infos = [
         x[AppleTestInfo]
-        for x in getattr(ctx.rule.attr, "deps", [])
+        for attr_name in _APPLE_TEST_INFO_ASPECT_ATTRS
+        for x in getattr(ctx.rule.attr, attr_name, [])
         if AppleTestInfo in x
     ]
 
@@ -239,12 +247,10 @@ def _apple_test_info_aspect_impl(target, ctx):
     )]
 
 apple_test_info_aspect = aspect(
-    attr_aspects = [
-        "deps",
-    ],
+    attr_aspects = _APPLE_TEST_INFO_ASPECT_ATTRS,
     doc = """
-This aspect walks the dependency graph through the `deps` attribute and collects sources, transitive
-includes, transitive module maps, and transitive Swift modules.
+This aspect walks the dependency graph through the `deps` and `implementation_deps` attributes and
+collects sources, transitive includes, transitive module maps, and transitive Swift modules.
 
 This aspect propagates an `AppleTestInfo` provider.
 """,
