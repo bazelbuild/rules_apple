@@ -317,6 +317,38 @@ If `BAZEL_APPLE_RUN_MODE=install_without_running` is used together with
 `BAZEL_APPLE_LAUNCH_INFO_PATH`, the runner removes any stale launch info file
 and does not write a new one, since no process is launched.
 
+### Running Apple actions off macOS
+
+rules_apple's Mac-only actions (bundling, codesigning, resource compilation)
+run wherever the registered Mac tools toolchain can run. rules_apple registers
+one that requires macOS, so by default they run on a Mac. To run them on
+another execution platform, e.g. Linux with an SDK and tools that work there,
+register the same toolchain with that platform's constraints:
+
+```starlark
+# BUILD
+toolchain(
+    name = "apple_mac_tools_linux",
+    exec_compatible_with = ["@platforms//os:linux"],
+    toolchain = "@rules_apple//apple/internal:mac_tools_toolchain",
+    toolchain_type = "@rules_apple//apple:mac_tools_toolchain_type",
+)
+```
+
+Name `//apple/internal:mac_tools_toolchain` itself in `toolchain`, not an
+alias of it: Bazel doesn't carry the toolchain's execution platform through an
+alias, so the tools would be built for some other execution platform.
+
+```starlark
+# MODULE.bazel
+register_toolchains("//:apple_mac_tools_linux")
+```
+
+The C++ toolchain those targets link with resolves on the same execution
+platform. Xcode's tools are run from `PATH`; to declare their files as action
+inputs (for sandboxed or remote execution), point
+`--@rules_apple//apple:sdk_tool_files` at a target that provides them.
+
 ### Localization Handling
 
 The Apple bundling rules have two flags for limiting which \*.lproj directories
