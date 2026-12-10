@@ -30,6 +30,13 @@ visibility([
     "@build_bazel_rules_apple//test/...",
 ])
 
+_STARLARK_FLAGS = struct(
+    ios_minimum_os = "@build_bazel_apple_support//xcode:ios_minimum_os",
+    macos_minimum_os = "@build_bazel_apple_support//xcode:macos_minimum_os",
+    tvos_minimum_os = "@build_bazel_apple_support//xcode:tvos_minimum_os",
+    watchos_minimum_os = "@build_bazel_apple_support//xcode:watchos_minimum_os",
+)
+
 _PLATFORM_TYPE_TO_CPUS_FLAG = {
     "ios": "//command_line_option:ios_multi_cpus",
     "macos": "//command_line_option:macos_cpus",
@@ -272,6 +279,17 @@ def _min_os_version_or_none(*, minimum_os_version, platform, platform_type):
         return minimum_os_version
     return None
 
+def _min_os_version_or_empty(*, minimum_os_version, platform, platform_type):
+    """Returns minimum_os_version for matching platform, or an empty string.
+
+    A separate return value ("" instead of None) is needed for Starlark string build settings
+    because Starlark string flags require a string value, whereas native Bazel command line options
+    use None to signify that the option is unset/unmodified in the transition.
+    """
+    if platform_type == platform and minimum_os_version:
+        return minimum_os_version
+    return ""
+
 def _is_arch_supported_for_target_tuple(*, environment_arch, minimum_os_version, platform_type):
     """Indicates if the environment_arch selected is supported for the given platform and min os.
 
@@ -346,7 +364,17 @@ def _command_line_options(
             platform = "ios",
             platform_type = platform_type,
         ),
+        _STARLARK_FLAGS.ios_minimum_os: _min_os_version_or_empty(
+            minimum_os_version = minimum_os_version,
+            platform = "ios",
+            platform_type = platform_type,
+        ),
         "//command_line_option:macos_minimum_os": _min_os_version_or_none(
+            minimum_os_version = minimum_os_version,
+            platform = "macos",
+            platform_type = platform_type,
+        ),
+        _STARLARK_FLAGS.macos_minimum_os: _min_os_version_or_empty(
             minimum_os_version = minimum_os_version,
             platform = "macos",
             platform_type = platform_type,
@@ -357,7 +385,17 @@ def _command_line_options(
             platform = "tvos",
             platform_type = platform_type,
         ),
+        _STARLARK_FLAGS.tvos_minimum_os: _min_os_version_or_empty(
+            minimum_os_version = minimum_os_version,
+            platform = "tvos",
+            platform_type = platform_type,
+        ),
         "//command_line_option:watchos_minimum_os": _min_os_version_or_none(
+            minimum_os_version = minimum_os_version,
+            platform = "watchos",
+            platform_type = platform_type,
+        ),
+        _STARLARK_FLAGS.watchos_minimum_os: _min_os_version_or_empty(
             minimum_os_version = minimum_os_version,
             platform = "watchos",
             platform_type = platform_type,
@@ -429,11 +467,15 @@ _apple_rule_base_transition_outputs = [
     "//command_line_option:fission",
     "//command_line_option:grte_top",
     "//command_line_option:ios_minimum_os",
+    _STARLARK_FLAGS.ios_minimum_os,
     "//command_line_option:macos_minimum_os",
+    _STARLARK_FLAGS.macos_minimum_os,
     "//command_line_option:minimum_os_version",
     "//command_line_option:platforms",
     "//command_line_option:tvos_minimum_os",
+    _STARLARK_FLAGS.tvos_minimum_os,
     "//command_line_option:watchos_minimum_os",
+    _STARLARK_FLAGS.watchos_minimum_os,
 ]
 
 _apple_rule_base_transition = transition(
