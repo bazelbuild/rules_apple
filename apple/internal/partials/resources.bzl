@@ -107,7 +107,7 @@ def _merge_root_infoplists(
         output_pkginfo = out_pkginfo,
         rule_descriptor = rule_descriptor,
         rule_label = rule_label,
-        **kwargs
+        **kwargs,
     )
 
     # A versioned bundle (a macOS framework) keeps its Info.plist in Versions/<v>/Resources.

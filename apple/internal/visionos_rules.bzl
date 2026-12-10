@@ -489,7 +489,7 @@ Resolved Xcode is version {xcode_version}.
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_visionosapplicationbundleinfo(),
         new_appleexecutablebinaryinfo(
@@ -803,7 +803,7 @@ def _visionos_dynamic_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_visionosframeworkbundleinfo(),
     ] + providers
@@ -1075,7 +1075,7 @@ def _visionos_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleframeworkbundleinfo(),
         new_visionosframeworkbundleinfo(),
@@ -1275,7 +1275,7 @@ def _visionos_extension_impl(ctx):
         partials.embedded_bundles_partial(
             embeddable_targets = ctx.attr.frameworks,
             platform_prerequisites = platform_prerequisites,
-            **embedded_bundles_args
+            **embedded_bundles_args,
         ),
         partials.extension_safe_validation_partial(
             is_extension_safe = True,
@@ -1364,7 +1364,7 @@ def _visionos_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,

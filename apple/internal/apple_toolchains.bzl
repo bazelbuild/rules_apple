@@ -284,7 +284,7 @@ def _apple_xplat_tools_toolchain_impl(ctx):
             **{
                 build_setting.label.name: build_setting[BuildSettingInfo].value
                 for build_setting in ctx.attr.build_settings
-            }
+            },
         ),
         bundletool = ctx.attr.bundletool,
         versiontool = ctx.attr.versiontool,

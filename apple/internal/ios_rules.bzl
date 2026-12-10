@@ -575,7 +575,7 @@ def _ios_application_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,
@@ -922,7 +922,7 @@ def _ios_app_clip_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,
@@ -1217,7 +1217,7 @@ def _ios_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -1452,7 +1452,7 @@ def _ios_extension_impl(ctx):
         partials.embedded_bundles_partial(
             embeddable_targets = ctx.attr.frameworks,
             platform_prerequisites = platform_prerequisites,
-            **embedded_bundles_args
+            **embedded_bundles_args,
         ),
         partials.extension_safe_validation_partial(
             is_extension_safe = True,
@@ -1546,7 +1546,7 @@ def _ios_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         merged_apple_framework_import_info,
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
@@ -1859,7 +1859,7 @@ def _ios_dynamic_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
     ] + providers
 
@@ -2498,7 +2498,7 @@ def _ios_imessage_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         merged_apple_framework_import_info,
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
@@ -2922,7 +2922,7 @@ def _ios_kernel_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,

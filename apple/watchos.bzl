@@ -60,7 +60,7 @@ def _watchos_unit_test_impl(name, visibility, runner, **kwargs):
         test_rule = _watchos_unit_test,
         runner = runner,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 watchos_unit_test = macro_factory.create_apple_test_macro(
@@ -80,7 +80,7 @@ def _watchos_ui_test_impl(name, visibility, runner, **kwargs):
         test_rule = _watchos_ui_test,
         runner = runner,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 watchos_ui_test = macro_factory.create_apple_test_macro(

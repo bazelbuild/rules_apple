@@ -62,7 +62,7 @@ def apple_multi_shell_test(
             src = src,
             args = config_options,
             tags = ["config_%s" % config_name] + tags,
-            **kwargs
+            **kwargs,
         )
 
     native.test_suite(
@@ -113,5 +113,5 @@ def apple_shell_test(
             "@bazel_tools//tools/bash/runfiles",
         ] + (deps or []),
         tags = ["requires-darwin"] + (tags or []),
-        **kwargs
+        **kwargs,
     )

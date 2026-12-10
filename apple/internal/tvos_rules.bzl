@@ -485,7 +485,7 @@ def _tvos_application_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_tvosapplicationbundleinfo(),
         new_appleexecutablebinaryinfo(
@@ -796,7 +796,7 @@ def _tvos_dynamic_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_tvosframeworkbundleinfo(),
     ] + providers
@@ -1080,7 +1080,7 @@ def _tvos_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleframeworkbundleinfo(),
         new_tvosframeworkbundleinfo(),
@@ -1304,7 +1304,7 @@ def _tvos_extension_impl(ctx):
         partials.embedded_bundles_partial(
             embeddable_targets = ctx.attr.frameworks,
             platform_prerequisites = platform_prerequisites,
-            **embedded_bundles_args
+            **embedded_bundles_args,
         ),
         partials.extension_safe_validation_partial(
             is_extension_safe = True,
@@ -1393,7 +1393,7 @@ def _tvos_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,

@@ -225,7 +225,7 @@ def _create_combined_zip_artifact(
                     "configuration."
                 ),
             ),
-            **common_combined_dossier_zip_args
+            **common_combined_dossier_zip_args,
         )
     else:
         actions.run(
@@ -238,7 +238,7 @@ def _create_combined_zip_artifact(
                 ],
             ),
             exec_group = xplat_exec_group,
-            **common_combined_dossier_zip_args
+            **common_combined_dossier_zip_args,
         )
 
 def _codesigning_dossier_partial_impl(

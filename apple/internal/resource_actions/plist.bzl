@@ -309,12 +309,12 @@ def merge_root_infoplists(
 
     if child_plists:
         info_plist_options["child_plists"] = struct(
-            **{str(p.owner): p.path for p in child_plists}
+            **{str(p.owner): p.path for p in child_plists},
         )
 
     if child_required_values:
         info_plist_options["child_plist_required_values"] = struct(
-            **{str(p.owner): v for (p, v) in child_required_values}
+            **{str(p.owner): v for (p, v) in child_required_values},
         )
 
     if extensionkit_keys_required:
@@ -369,7 +369,7 @@ def merge_root_infoplists(
             CFBundleSupportedPlatforms = [platform.name_in_plist],
             DTPlatformName = platform.name_in_plist.lower(),
             DTSDKName = platform_with_version,
-            **{plist_key: platform_prerequisites.minimum_deployment_os}
+            **{plist_key: platform_prerequisites.minimum_deployment_os},
         ),
     )
 
