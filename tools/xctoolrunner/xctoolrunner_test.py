@@ -48,17 +48,22 @@ _APPEARANCES = (
     (b"UIAppearanceLight", 4),
 )
 
+_LOCALIZATIONS = (
+    (b"it", 1),
+    (b"pt", 2),
+)
+
 
 def _align(n):
   return (n + 15) & ~15
 
 
-def _make_car(insertion_order):
-  """Returns a minimal Assets.car BOM store with an APPEARANCEKEYS tree.
+def _make_car(insertion_order, var_name=b"APPEARANCEKEYS"):
+  """Returns a minimal Assets.car BOM store with one key table, `var_name`.
 
-  Blocks 1 and 2 are the tree and its leaf; each appearance's key (name) and
-  value (identifier) blocks follow in `insertion_order`, laid out one after
-  another and 16-byte aligned, the way actool writes them.
+  Block 1 is the tree and block 2 is its leaf. Then come the key (name) block
+  and the value (identifier) block of each entry, in `insertion_order`. The
+  blocks are one after the other and 16-byte aligned, as actool writes them.
   """
   blocks = {}
   data = bytearray(512)
@@ -87,7 +92,6 @@ def _make_car(insertion_order):
     index += struct.pack(">II", *blocks.get(block_id, (0, 0)))
   data += index
   vars_offset = len(data)
-  var_name = b"APPEARANCEKEYS"
   variables = struct.pack(">IIB", 1, 1, len(var_name)) + var_name
   data += variables
   struct.pack_into(">8sIIIIII", data, 0, b"BOMStore", 1, next_id,
@@ -104,6 +108,15 @@ class TestCanonicalCar(unittest.TestCase):
       self.assertEqual(len(raw), len(orders))
       canonical = {xctoolrunner._canonical_car(car) for car in raw}
       self.assertEqual(canonical, {_make_car(sorted(_APPEARANCES[:count]))})
+
+  def testLocalizationKeysAreOrderedToo(self):
+    cars = {
+        _make_car(order, b"LOCALIZATIONKEYS")
+        for order in itertools.permutations(_LOCALIZATIONS)
+    }
+    self.assertEqual(len(cars), 2)
+    self.assertEqual({xctoolrunner._canonical_car(car) for car in cars},
+                     {_make_car(_LOCALIZATIONS, b"LOCALIZATIONKEYS")})
 
   def testIsIdempotent(self):
     car = xctoolrunner._canonical_car(_make_car(_APPEARANCES[::-1]))

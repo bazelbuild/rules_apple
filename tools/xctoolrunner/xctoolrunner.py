@@ -309,16 +309,20 @@ def actool_filtering(tool_exit_status, raw_stdout, raw_stderr):
 
 
 def _canonical_car(data):
-  """Returns the Assets.car `data` with a canonical appearance key layout.
+  """Returns the Assets.car `data` with its key tables in a constant order.
 
-  actool inserts the appearance names (UIAppearanceAny, UIAppearanceDark, ...)
-  into the CAR's BOM store in a different order from run to run, so the same
-  asset catalog compiles to different bytes. The key and value blocks are laid
-  out one after another, 16-byte aligned, in insertion order. This lays them
-  out in the order of the tree's (sorted) leaf instead, which is the file
-  actool writes when it happens to insert them in that order. The appearance
-  identifiers themselves are not changed. Anything that doesn't have the
-  expected layout is returned unchanged.
+  actool writes the appearance names (UIAppearanceAny, UIAppearanceDark, ...)
+  and the localization names (it, pt, ...) into the BOM store of the CAR. The
+  order of these names is different from one run to the next. Thus the same
+  asset catalog gives different bytes.
+
+  Each table has a key block and a value block for each name. actool puts the
+  blocks one after the other, 16-byte aligned, in the order in which it adds
+  the names. This function puts the blocks in the order of the tree leaf,
+  which is sorted by name. The result is the file that actool writes when it
+  adds the names in sorted order. The function does not change the
+  identifiers. If a table does not have this layout, the function does not
+  change it.
 
   See https://github.com/bazelbuild/rules_apple/issues/1863.
   """
@@ -332,8 +336,6 @@ def _canonical_car(data):
     index, length = struct.unpack_from(">IB", b, p)
     names[bytes(b[p + 5:p + 5 + length])] = index
     p += 5 + length
-  if b"APPEARANCEKEYS" not in names:
-    return data
 
   def block(i):
     return struct.unpack_from(">II", b, index_offset + 4 + 8 * i)
@@ -341,35 +343,39 @@ def _canonical_car(data):
   def align(n):
     return (n + 15) & ~15
 
-  tree_offset, _ = block(names[b"APPEARANCEKEYS"])
-  if b[tree_offset:tree_offset + 4] != b"tree":
-    return data
-  leaf_offset, _ = block(struct.unpack_from(">I", b, tree_offset + 8)[0])
-  is_leaf, count = struct.unpack_from(">HH", b, leaf_offset)
-  if is_leaf != 1 or count < 2:
-    return data
-  # (value block, key block) pairs, sorted by key.
-  pairs = [
-      struct.unpack_from(">II", b, leaf_offset + 12 + 8 * j)
-      for j in range(count)
-  ]
-  ids = sorted(i for pair in pairs for i in pair)
-  start = min(block(i)[0] for i in ids)
-  end = align(max(sum(block(i)) for i in ids))
-  contents = [
-      bytes(b[block(i)[0]:sum(block(i))]) for v, k in pairs for i in (k, v)
-  ]
-  if start % 16 or sum(align(len(c)) for c in contents) != end - start:
-    return data
-  b[start:end] = bytes(end - start)
-  offset = start
-  for i, content in zip(ids, contents):
-    b[offset:offset + len(content)] = content
-    struct.pack_into(">II", b, index_offset + 4 + 8 * i, offset, len(content))
-    offset = align(offset + len(content))
-  for j in range(count):
-    struct.pack_into(">II", b, leaf_offset + 12 + 8 * j, ids[2 * j + 1],
-                     ids[2 * j])
+  for name in (b"APPEARANCEKEYS", b"LOCALIZATIONKEYS"):
+    if name not in names:
+      continue
+    tree_offset, _ = block(names[name])
+    if b[tree_offset:tree_offset + 4] != b"tree":
+      continue
+    leaf_offset, _ = block(struct.unpack_from(">I", b, tree_offset + 8)[0])
+    is_leaf, count = struct.unpack_from(">HH", b, leaf_offset)
+    if is_leaf != 1 or count < 2:
+      continue
+    # (value block, key block) pairs, sorted by key.
+    pairs = [
+        struct.unpack_from(">II", b, leaf_offset + 12 + 8 * j)
+        for j in range(count)
+    ]
+    ids = sorted(i for pair in pairs for i in pair)
+    start = min(block(i)[0] for i in ids)
+    end = align(max(sum(block(i)) for i in ids))
+    contents = [
+        bytes(b[block(i)[0]:sum(block(i))]) for v, k in pairs for i in (k, v)
+    ]
+    if start % 16 or sum(align(len(c)) for c in contents) != end - start:
+      continue
+    b[start:end] = bytes(end - start)
+    offset = start
+    for i, content in zip(ids, contents):
+      b[offset:offset + len(content)] = content
+      struct.pack_into(">II", b, index_offset + 4 + 8 * i, offset,
+                       len(content))
+      offset = align(offset + len(content))
+    for j in range(count):
+      struct.pack_into(">II", b, leaf_offset + 12 + 8 * j, ids[2 * j + 1],
+                       ids[2 * j])
   return bytes(b)
 
 
