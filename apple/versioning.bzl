@@ -121,7 +121,7 @@ def _apple_bundle_version_impl(ctx):
         build_version_pattern = ctx.attr.build_version,
         short_version_string_pattern = ctx.attr.short_version_string,
         capture_groups = struct(**ctx.attr.capture_groups),
-        **optional_options
+        **optional_options,
     )
     control_file = ctx.actions.declare_file(
         ctx.label.name + ".versiontool-control",

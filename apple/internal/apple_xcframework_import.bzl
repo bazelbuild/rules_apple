@@ -307,7 +307,7 @@ def _get_xcframework_library_with_xcframework_processor(
 
     framework_imports_dir = intermediates.directory(
         dir_name = paths.join("framework_imports", library_path),
-        **intermediates_common
+        **intermediates_common,
     )
 
     # The folowing artifacts are declared here to be used later on as inputs for different
@@ -316,11 +316,11 @@ def _get_xcframework_library_with_xcframework_processor(
     binary_extension = ".a" if xcframework.bundle_type == _BUNDLE_TYPE.libraries else ""
     binary = intermediates.file(
         file_name = paths.join(library_path, xcframework.library_name + binary_extension),
-        **intermediates_common
+        **intermediates_common,
     )
     headers_dir = intermediates.directory(
         dir_name = paths.join(library_path, "Headers"),
-        **intermediates_common
+        **intermediates_common,
     )
     files_by_category = xcframework.files_by_category
     modules_dir_path = paths.join(library_path, "Modules")
@@ -328,7 +328,7 @@ def _get_xcframework_library_with_xcframework_processor(
     for module_map_import in files_by_category.module_map_imports:
         module_map_files.append(intermediates.file(
             file_name = paths.join(modules_dir_path, module_map_import.basename),
-            **intermediates_common
+            **intermediates_common,
         ))
 
     args = actions.args()
@@ -371,7 +371,7 @@ def _get_xcframework_library_with_xcframework_processor(
         )
         swiftinterface_file = intermediates.file(
             file_name = swiftinterface_path,
-            **intermediates_common
+            **intermediates_common,
         )
         args.add_all(
             framework_import_support.get_swift_module_files_with_target_triplet(
@@ -387,7 +387,7 @@ def _get_xcframework_library_with_xcframework_processor(
         library_dsym_path = library_path + ".dSYM"
         dsym_imports_dir = intermediates.directory(
             dir_name = paths.join("dsym_imports", library_dsym_path),
-            **intermediates_common
+            **intermediates_common,
         )
 
         args.add("--dsym_imports_dir", dsym_imports_dir.path)

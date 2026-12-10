@@ -1212,10 +1212,10 @@ swift_library(
 objc_library(
     name = "objc_lib_with_implementation_dep_resources",
     srcs = ["//test/starlark_tests/resources:main.m"],
+    tags = common.fixture_tags,
     implementation_deps = [
         ":nested_private_swift_lib",
     ],
-    tags = common.fixture_tags,
 )
 
 ios_application(
@@ -3720,8 +3720,8 @@ ios_application(
 objc_library(
     name = "dynamic_xcframework_implemetation_deps_depending_lib",
     srcs = [":dynamic_xcframework_depending_lib_file"],
-    implementation_deps = [":ios_imported_dynamic_xcframework"],
     tags = common.fixture_tags,
+    implementation_deps = [":ios_imported_dynamic_xcframework"],
 )
 
 # Swift app with imported Objective-C XCFramework.

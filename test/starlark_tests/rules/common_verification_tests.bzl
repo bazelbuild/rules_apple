@@ -232,7 +232,7 @@ def archive_contents_test(
         },
         target_under_test = target_under_test,
         verifier_script = Label("//test/starlark_tests:verifier_scripts/archive_contents_test.sh"),
-        **kwargs
+        **kwargs,
     )
 
 def binary_contents_test(
@@ -328,7 +328,7 @@ def binary_contents_test(
         },
         target_under_test = target_under_test,
         verifier_script = "//test/starlark_tests:verifier_scripts/binary_contents_test.sh",
-        **kwargs
+        **kwargs,
     )
 
 def apple_symbols_file_test(

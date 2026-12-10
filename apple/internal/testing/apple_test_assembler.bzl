@@ -130,7 +130,7 @@ def _assemble(name, bundle_rule, test_rule, runner = None, runners = None, **kwa
         tags = bundle_tags,
         test_bundle_output = "{}.zip".format(bundle_name),
         testonly = True,
-        **bundle_attrs
+        **bundle_attrs,
     )
 
     if runner:
@@ -138,7 +138,7 @@ def _assemble(name, bundle_rule, test_rule, runner = None, runners = None, **kwa
             name = name,
             runner = runner,
             deps = [":{}".format(test_bundle_name)],
-            **test_attrs
+            **test_attrs,
         )
     elif runners:
         tests = []
@@ -149,13 +149,13 @@ def _assemble(name, bundle_rule, test_rule, runner = None, runners = None, **kwa
                 name = test_name,
                 runner = runner,
                 deps = [":{}".format(test_bundle_name)],
-                **test_attrs
+                **test_attrs,
             )
         shared_test_suite_attrs = {k: v for (k, v) in test_attrs.items() if k in _SHARED_SUITE_TEST_ATTRS}
         native.test_suite(
             name = name,
             tests = tests,
-            **shared_test_suite_attrs
+            **shared_test_suite_attrs,
         )
 
 apple_test_assembler = struct(

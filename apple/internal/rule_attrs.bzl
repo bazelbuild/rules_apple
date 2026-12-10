@@ -514,7 +514,7 @@ for what is supported.
             allow_empty = False,
             allow_files = [".plist"],
             doc = doc_text,
-            **attr_args
+            **attr_args,
         ),
     }
 
@@ -582,7 +582,7 @@ def _device_family_attrs(*, allowed_families, is_mandatory = False):
             doc = """
 A list of device families supported by this rule. At least one must be specified.
 """,
-            **extra_args
+            **extra_args,
         ),
     }
 

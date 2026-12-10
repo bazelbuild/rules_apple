@@ -233,7 +233,7 @@ def _apple_resource_aspect_impl(target, ctx):
     if collect_infoplists_args and is_resource_action:
         infoplists = resources.collect(
             attr = ctx.rule.attr,
-            **collect_infoplists_args
+            **collect_infoplists_args,
         )
         if infoplists:
             bucketized_owners, unowned_resources, buckets = resources.bucketize_typed_data(
@@ -241,7 +241,7 @@ def _apple_resource_aspect_impl(target, ctx):
                 owner = owner,
                 parent_dir_param = bundle_name,
                 resources = infoplists,
-                **bucketize_args
+                **bucketize_args,
             )
             apple_resource_infos.append(
                 resources.process_bucketized_data(
@@ -250,21 +250,21 @@ def _apple_resource_aspect_impl(target, ctx):
                     platform_prerequisites = _platform_prerequisites_for_aspect(target, ctx),
                     processing_owner = owner,
                     unowned_resources = unowned_resources,
-                    **process_args
+                    **process_args,
                 ),
             )
 
     if collect_args and is_resource_action:
         resource_files = resources.collect(
             attr = ctx.rule.attr,
-            **collect_args
+            **collect_args,
         )
         if resource_files:
             bucketized_owners, unowned_resources, buckets = resources.bucketize_data(
                 resources = resource_files,
                 owner = owner,
                 parent_dir_param = bundle_name,
-                **bucketize_args
+                **bucketize_args,
             )
             apple_resource_infos.append(
                 resources.process_bucketized_data(
@@ -273,7 +273,7 @@ def _apple_resource_aspect_impl(target, ctx):
                     platform_prerequisites = _platform_prerequisites_for_aspect(target, ctx),
                     processing_owner = owner,
                     unowned_resources = unowned_resources,
-                    **process_args
+                    **process_args,
                 ),
             )
 
@@ -294,7 +294,7 @@ def _apple_resource_aspect_impl(target, ctx):
 
         structured_files = resources.collect(
             attr = ctx.rule.attr,
-            **collect_structured_args
+            **collect_structured_args,
         )
         if structured_files:
             structured_parent_dir_param = partial.make(
@@ -314,7 +314,7 @@ def _apple_resource_aspect_impl(target, ctx):
                 owner = owner,
                 parent_dir_param = structured_parent_dir_param,
                 resources = structured_files,
-                **bucketize_args
+                **bucketize_args,
             )
             apple_resource_infos.append(
                 resources.process_bucketized_data(
@@ -323,7 +323,7 @@ def _apple_resource_aspect_impl(target, ctx):
                     platform_prerequisites = _platform_prerequisites_for_aspect(target, ctx),
                     processing_owner = owner,
                     unowned_resources = unowned_resources,
-                    **process_args
+                    **process_args,
                 ),
             )
 

@@ -495,7 +495,7 @@ def _macos_application_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,
@@ -752,7 +752,7 @@ def _macos_bundle_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -973,7 +973,7 @@ def _macos_extension_impl(ctx):
         partials.embedded_bundles_partial(
             embeddable_targets = ctx.attr.frameworks,
             platform_prerequisites = platform_prerequisites,
-            **embedded_bundles_args
+            **embedded_bundles_args,
         ),
         partials.macos_additional_contents_partial(
             additional_contents = ctx.attr.additional_contents,
@@ -1066,7 +1066,7 @@ def _macos_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -1326,7 +1326,7 @@ def _macos_quick_look_plugin_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -1592,7 +1592,7 @@ def _macos_kernel_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -1844,7 +1844,7 @@ def _macos_spotlight_importer_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -2096,7 +2096,7 @@ def _macos_xpc_service_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -2314,7 +2314,7 @@ def _macos_command_line_application_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,
@@ -2494,7 +2494,7 @@ def _macos_dylib_impl(ctx):
                 link_result.output_groups,
                 processor_result.output_groups,
                 {"dylib": depset(direct = [output_file])},
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -3307,7 +3307,7 @@ def _macos_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -3620,7 +3620,7 @@ def _macos_dynamic_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
     ] + providers
 

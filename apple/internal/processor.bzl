@@ -496,7 +496,7 @@ def _bundle_partial_outputs_files(
             progress_message = "Bundling, processing and signing %s" % label_name,
             tools = bundling_tools,
             xcode_config = platform_prerequisites.xcode_version_config,
-            **action_args
+            **action_args,
         )
     else:
         bundletool = apple_xplat_toolchain_info.bundletool
@@ -506,7 +506,7 @@ def _bundle_partial_outputs_files(
             mnemonic = "BundleApp",
             progress_message = "Bundling %s" % label_name,
             exec_group = xplat_exec_group,
-            **action_args
+            **action_args,
         )
 
 def _bundle_post_process_and_sign(

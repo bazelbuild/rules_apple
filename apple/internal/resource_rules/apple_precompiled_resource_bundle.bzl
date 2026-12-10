@@ -134,7 +134,7 @@ def _apple_precompiled_resource_bundle_impl(ctx):
         owner = owner,
         parent_dir_param = bundle_name,
         resources = infoplists,
-        **bucketize_args
+        **bucketize_args,
     )
     apple_resource_infos.append(
         resources.process_bucketized_data(
@@ -144,7 +144,7 @@ def _apple_precompiled_resource_bundle_impl(ctx):
             processing_owner = owner,
             resource_types_to_process = ["infoplists"],
             unowned_resources = unowned_resources,
-            **process_args
+            **process_args,
         ),
     )
 
@@ -157,7 +157,7 @@ def _apple_precompiled_resource_bundle_impl(ctx):
             resources = resource_files,
             owner = owner,
             parent_dir_param = bundle_name,
-            **bucketize_args
+            **bucketize_args,
         )
         apple_resource_infos.append(
             resources.process_bucketized_data(
@@ -179,7 +179,7 @@ def _apple_precompiled_resource_bundle_impl(ctx):
                     "xibs",
                 ],
                 unowned_resources = unowned_resources,
-                **process_args
+                **process_args,
             ),
         )
 
@@ -205,7 +205,7 @@ def _apple_precompiled_resource_bundle_impl(ctx):
             owner = owner,
             parent_dir_param = structured_parent_dir_param,
             resources = structured_files,
-            **bucketize_args
+            **bucketize_args,
         )
         apple_resource_infos.append(
             resources.process_bucketized_data(
@@ -215,7 +215,7 @@ def _apple_precompiled_resource_bundle_impl(ctx):
                 processing_owner = owner,
                 resource_types_to_process = ["strings", "plists"],
                 unowned_resources = unowned_resources,
-                **process_args
+                **process_args,
             ),
         )
 

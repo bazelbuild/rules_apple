@@ -143,5 +143,5 @@ build_settings_labels = struct(
             target_name = build_setting_name,
         )))
         for build_setting_name in _all_build_settings
-    }
+    },
 )

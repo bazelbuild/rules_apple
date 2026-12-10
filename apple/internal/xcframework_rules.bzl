@@ -943,8 +943,8 @@ def _apple_xcframework_impl(ctx):
         ),
         OutputGroupInfo(
             **outputs.merge_output_groups(
-                *framework_output_groups
-            )
+                *framework_output_groups,
+            ),
         ),
     ]
     return processor_output

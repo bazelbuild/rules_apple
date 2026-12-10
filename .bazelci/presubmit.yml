@@ -75,4 +75,4 @@ tasks:
     test_flags:
       - --module_mirrors=https://bcr.cloudflaremirrors.com
 
-buildifier: 8.5.1
+buildifier: latest

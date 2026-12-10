@@ -100,7 +100,7 @@ def apple_core_ml_library(name, mlmodel, **kwargs):
         objc_header = objc_header,
         objc_public_header = objc_public_header,
         visibility = ["//visibility:private"],
-        **core_ml_args
+        **core_ml_args,
     )
 
     objc_library(
@@ -109,7 +109,7 @@ def apple_core_ml_library(name, mlmodel, **kwargs):
         hdrs = [objc_header],
         sdk_frameworks = ["CoreML"],
         data = [mlmodel],
-        **kwargs
+        **kwargs,
     )
 
 def swift_apple_core_ml_library(name, mlmodel, **kwargs):
@@ -142,13 +142,13 @@ def swift_apple_core_ml_library(name, mlmodel, **kwargs):
         language = "Swift",
         swift_source = swift_source,
         visibility = ["//visibility:private"],
-        **core_ml_args
+        **core_ml_args,
     )
     swift_library(
         name = name,
         srcs = [swift_source],
         data = [mlmodel],
-        **kwargs
+        **kwargs,
     )
 
 def objc_intent_library(
@@ -192,7 +192,7 @@ def objc_intent_library(
         sdk_frameworks = ["Intents"],
         data = [src],
         testonly = testonly,
-        **kwargs
+        **kwargs,
     )
 
 # Note: rules_apples depends on rules_swift, not the other way around. This means
@@ -238,5 +238,5 @@ Args:
         srcs = [intent_name],
         data = [src],
         testonly = testonly,
-        **kwargs
+        **kwargs,
     )

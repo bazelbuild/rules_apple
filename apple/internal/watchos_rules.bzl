@@ -435,7 +435,7 @@ def _watchos_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -746,7 +746,7 @@ def _watchos_dynamic_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
     ] + providers
 
@@ -1436,7 +1436,7 @@ def _watchos_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_watchosextensionbundleinfo(),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
@@ -1956,7 +1956,7 @@ delegate is referenced in the single-target `watchos_application`'s `deps`.
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_watchosapplicationbundleinfo(),
     ] + processor_result.providers

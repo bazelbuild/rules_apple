@@ -141,7 +141,7 @@ def _embedded_bundles_partial_impl(
 
     return struct(
         providers = [AppleEmbeddableInfo(**embeddedable_info_fields)],
-        **partial_output_fields
+        **partial_output_fields,
     )
 
 def embedded_bundles_partial(
