@@ -40,7 +40,8 @@ def _app_intents_nl_training_partial_impl(
         metadata_bundle,
         nl_training_tool,
         partial_outputs,
-        platform_prerequisites):
+        platform_prerequisites,
+        sdk_tool_files):
     """Implementation of the App Shortcuts Flexible Matching partial.
 
     It consumes the training inputs explicitly exported by resource processing.
@@ -73,6 +74,7 @@ def _app_intents_nl_training_partial_impl(
         metadata_bundle = metadata_bundle,
         nl_training_tool = nl_training_tool,
         resource_trees = resource_trees,
+        sdk_tool_files = sdk_tool_files,
         xcode_version_config = platform_prerequisites.xcode_version_config,
     )
 
@@ -191,7 +193,8 @@ def _app_intents_metadata_bundle_partial_impl(
         label,
         nl_training_tool,
         platform_prerequisites,
-        json_tool):
+        json_tool,
+        sdk_tool_files):
     """Implementation of the AppIntents metadata bundle partial."""
 
     # Mirroring Xcode 15+ behavior, the metadata tool only looks at the first split for a given arch
@@ -302,6 +305,7 @@ def _app_intents_metadata_bundle_partial_impl(
             target_triples = target_triples,
             xcode_version_config = platform_prerequisites.xcode_version_config,
             json_tool = json_tool,
+            sdk_tool_files = sdk_tool_files,
         )
         metadata_outputs.append(output)
         outputs_by_module[entry.module_name] = output
@@ -325,6 +329,7 @@ def _app_intents_metadata_bundle_partial_impl(
             metadata_bundle = metadata_bundle_output.bundle,
             nl_training_tool = nl_training_tool,
             platform_prerequisites = platform_prerequisites,
+            sdk_tool_files = sdk_tool_files,
         )
 
     metadata_files = [metadata_bundle_output.bundle]
@@ -374,7 +379,8 @@ def app_intents_metadata_bundle_partial(
         label,
         nl_training_tool = None,
         platform_prerequisites,
-        json_tool):
+        json_tool,
+        sdk_tool_files = []):
     """Constructor for the AppIntents metadata bundle processing partial.
 
     This partial generates the Metadata.appintents bundle required for AppIntents functionality.
@@ -401,6 +407,7 @@ def app_intents_metadata_bundle_partial(
         json_tool: A `files_to_run` wrapping Python's `json.tool` module
             (https://docs.python.org/3.5/library/json.html#module-json.tool) for deterministic
             JSON handling.
+        sdk_tool_files: The toolchain's files the Xcode tools run from, as action inputs.
     Returns:
         A partial that generates the Metadata.appintents bundle.
     """
@@ -420,4 +427,5 @@ def app_intents_metadata_bundle_partial(
         nl_training_tool = nl_training_tool,
         platform_prerequisites = platform_prerequisites,
         json_tool = json_tool,
+        sdk_tool_files = sdk_tool_files,
     )

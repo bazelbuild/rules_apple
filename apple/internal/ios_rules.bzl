@@ -310,6 +310,7 @@ def _ios_application_impl(ctx):
             nl_training_tool = apple_mac_toolchain_info.app_intents_nl_training_tool,
             platform_prerequisites = platform_prerequisites,
             json_tool = ctx.attr._json_tool.files_to_run,
+            sdk_tool_files = apple_mac_toolchain_info.sdk_tool_files,
         ),
         partials.apple_bundle_info_partial(
             actions = actions,
@@ -1049,6 +1050,7 @@ def _ios_framework_impl(ctx):
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
             json_tool = ctx.attr._json_tool.files_to_run,
+            sdk_tool_files = apple_mac_toolchain_info.sdk_tool_files,
         ),
         partials.apple_bundle_info_partial(
             actions = actions,
@@ -1373,6 +1375,7 @@ def _ios_extension_impl(ctx):
             nl_training_tool = apple_mac_toolchain_info.app_intents_nl_training_tool,
             platform_prerequisites = platform_prerequisites,
             json_tool = ctx.attr._json_tool.files_to_run,
+            sdk_tool_files = apple_mac_toolchain_info.sdk_tool_files,
         ),
         partials.apple_bundle_info_partial(
             actions = actions,
@@ -2085,6 +2088,7 @@ def _ios_imessage_application_impl(ctx):
         actions = actions,
         platform_prerequisites = platform_prerequisites,
         rule_label = label,
+        sdk_tool_files = apple_toolchain_utils.get_mac_toolchain(ctx).sdk_tool_files,
         xcode_stub_path = rule_descriptor.stub_binary_path,
     )
 
@@ -2580,6 +2584,7 @@ def _ios_sticker_pack_extension_impl(ctx):
         actions = actions,
         platform_prerequisites = platform_prerequisites,
         rule_label = label,
+        sdk_tool_files = apple_toolchain_utils.get_mac_toolchain(ctx).sdk_tool_files,
         xcode_stub_path = rule_descriptor.stub_binary_path,
     )
 
