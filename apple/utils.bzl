@@ -103,7 +103,9 @@ def group_files_by_directory(files, extensions, attr):
             if after_index != -1:
                 not_matched = False
                 container = path[:after_index]
-                contained_files = grouped_files.setdefault(container, [])
+
+                # Remove the suppression once this fix is released: https://github.com/bazel-contrib/buildtools/pull/1562
+                contained_files = grouped_files.setdefault(container, [])  # @unused
                 contained_files.append(f)
 
                 # No need to check other extensions
