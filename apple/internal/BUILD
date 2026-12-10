@@ -17,7 +17,10 @@ load(
 
 licenses(["notice"])
 
-toolchain_type(name = "mac_tools_toolchain_type")
+toolchain_type(
+    name = "mac_tools_toolchain_type",
+    visibility = ["//visibility:public"],
+)
 
 toolchain(
     name = "mac_toolchain_declaration",
@@ -44,9 +47,10 @@ apple_mac_tools_toolchain(
     simulator_cleanup = "//apple/testing/default_runner:simulator_cleanup",
     simulator_creator = "//apple/testing/default_runner:simulator_creator",
     swift_stdlib_tool = "//tools/swift_stdlib_tool",
-    # Used by the rule implementations, so it needs to be public; but
-    # should be considered an implementation detail of the rules and
-    # not used by other things.
+    # Public for the rule implementations, and for a toolchain() that
+    # registers it on another execution platform (doc/common_info.md). That
+    # toolchain() has to name this target, not an alias: Bazel builds an
+    # aliased toolchain's tools for the wrong execution platform.
     visibility = ["//visibility:public"],
     xcframework_processor_tool = "//tools/xcframework_processor_tool",
     xctoolrunner = "//tools/xctoolrunner",

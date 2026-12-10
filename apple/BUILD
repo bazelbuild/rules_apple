@@ -334,6 +334,15 @@ apple_resource_hint(
     action = apple_resource_hint_action.suppress,
 )
 
+# The Mac tools toolchain's type, for registering the toolchain on another
+# execution platform (see "Running Apple actions off macOS" in
+# doc/common_info.md). There's deliberately no alias for the toolchain itself:
+# a toolchain() has to name //apple/internal:mac_tools_toolchain directly.
+alias(
+    name = "mac_tools_toolchain_type",
+    actual = "//apple/internal:mac_tools_toolchain_type",
+)
+
 # Xcode tool files that actions declare as inputs, for sandboxed and remote
 # execution with a toolchain that provides its own. Empty by default.
 label_flag(
