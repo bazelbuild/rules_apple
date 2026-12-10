@@ -90,6 +90,16 @@ analysis_target_actions_xplat_codesigning_with_signing_certificate_test = make_a
     },
 )
 
+analysis_target_actions_opt_stripping_with_signing_certificate_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_codesigningtool_on_mac: False,
+        build_settings_labels.signing_certificate_name: "Apple Development",
+        "//command_line_option:macos_cpus": "arm64",
+        "//command_line_option:compilation_mode": "opt",
+        "//command_line_option:objc_enable_binary_stripping": True,
+    },
+)
+
 def macos_command_line_application_test_suite(name):
     """Test suite for macos_command_line_application.
 
@@ -104,16 +114,146 @@ def macos_command_line_application_test_suite(name):
         tags = [name],
     )
 
-    # Verifies that a binary ad-hoc signed on Linux via adhoc_sign (SignBinary on xplat) passes
-    # `codesign --verify` on macOS.
+    # Verifies that an unprovisioned, unentitled binary ad-hoc signed by the linker (skipping
+    # SignBinary) passes `codesign --verify` on macOS even when signing_certificate_name is set.
     apple_verification_test(
         name = "{}_xplat_codesigning_codesign_test".format(name),
         build_type = "device",
         build_settings = {
             build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
         },
         target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
         verifier_script = "verifier_scripts/codesign_verifier.sh",
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_linker_codesign_universal_binary_codesign_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        cpus = {
+            "macos_cpus": ["x86_64", "arm64"],
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
+        verifier_script = "verifier_scripts/codesign_verifier.sh",
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_linker_codesign_unstripped_identifier_codesign_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        env = {
+            "EXPECTED_IDENTIFIER": ["cmd_app_basic"],
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
+        verifier_script = "verifier_scripts/linker_signed_codesign_identifier_verifier.sh",
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_linker_codesign_opt_stripped_codesign_test".format(name),
+        build_type = "device",
+        compilation_mode = "opt",
+        objc_enable_binary_stripping = "True",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        env = {
+            "EXPECTED_IDENTIFIER": ["cmd_app_basic"],
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
+        verifier_script = "verifier_scripts/linker_signed_codesign_identifier_verifier.sh",
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_linker_codesign_opt_stripped_universal_codesign_test".format(name),
+        build_type = "device",
+        compilation_mode = "opt",
+        objc_enable_binary_stripping = "True",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        cpus = {
+            "macos_cpus": ["x86_64", "arm64"],
+        },
+        env = {
+            "EXPECTED_IDENTIFIER": ["cmd_app_basic"],
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
+        verifier_script = "verifier_scripts/linker_signed_codesign_identifier_verifier.sh",
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_linker_codesign_opt_stripped_no_lld_codesign_test".format(name),
+        build_type = "device",
+        compilation_mode = "opt",
+        objc_enable_binary_stripping = "True",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        env = {
+            "EXPECTED_IDENTIFIER": ["cmd_app_basic"],
+        },
+        target_features = ["-lld_compatible"],
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
+        verifier_script = "verifier_scripts/linker_signed_codesign_identifier_verifier.sh",
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_xplat_codesigning_opt_stripped_info_plist_bundle_id_codesign_test".format(name),
+        build_type = "device",
+        compilation_mode = "opt",
+        objc_enable_binary_stripping = "True",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_info_and_launchd_plists",
+        verifier_script = "verifier_scripts/bundle_id_codesigning_verifier.sh",
+        tags = [name],
+    )
+
+    # Verifies that an unprovisioned universal binary with an embedded Info.plist signed via
+    # SignBinary using adhoc_sign passes `codesign --verify` and binds the embedded Info.plist
+    # bundle ID even when signing_certificate_name is set globally.
+    apple_verification_test(
+        name = "{}_xplat_codesigning_unprovisioned_info_plist_universal_binary_codesign_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        cpus = {
+            "macos_cpus": ["x86_64", "arm64"],
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_info_and_launchd_plists",
+        verifier_script = "verifier_scripts/codesign_verifier.sh",
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_xplat_codesigning_unprovisioned_info_plist_bundle_id_codesign_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_info_and_launchd_plists",
+        verifier_script = "verifier_scripts/bundle_id_codesigning_verifier.sh",
         tags = [name],
     )
 
@@ -437,13 +577,75 @@ def macos_command_line_application_test_suite(name):
         tags = [name],
     )
 
-    # cmd_app_basic has no provisioning_profile, so with an empty signing_certificate_name it is
-    # ad-hoc signed ("-") via adhoc_sign on xplat when force_codesigningtool_on_mac is False.
+    # cmd_app_basic has no provisioning_profile, entitlements, or embedded Info.plist, so when
+    # force_codesigningtool_on_mac is False it relies on link-time ad-hoc signing and skips
+    # SignBinary entirely.
     analysis_target_actions_xplat_codesigning_test(
-        name = "{}_sign_binary_xplat_codesigning_does_not_require_darwin_test".format(name),
+        name = "{}_linker_signing_skips_sign_binary_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
+        target_mnemonic = "ObjcLink",
+        expected_argv = ["-Wl,-adhoc_codesign"],
+        not_expected_mnemonic = ["SignBinary"],
+        tags = [name],
+    )
+
+    # cmd_app_basic skips SignBinary even when a global signing_certificate_name is set, because it
+    # has no provisioning_profile, entitlements, or embedded Info.plist.
+    analysis_target_actions_xplat_codesigning_with_signing_certificate_test(
+        name = "{}_linker_signing_with_signing_certificate_skips_sign_binary_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
+        target_mnemonic = "ObjcLink",
+        expected_argv = ["-Wl,-adhoc_codesign"],
+        not_expected_mnemonic = ["SignBinary"],
+        tags = [name],
+    )
+
+    analysis_target_actions_opt_stripping_with_signing_certificate_test(
+        name = "{}_linker_signing_opt_stripping_wires_strip_postprocess_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
+        target_mnemonic = "ObjcLink",
+        expected_argv = ["-Wl,-adhoc_codesign"],
+        not_expected_mnemonic = ["SignBinary"],
+        tags = [name],
+    )
+
+    # Unprovisioned targets with an embedded __TEXT,__info_plist section run SignBinary with
+    # adhoc_sign on xplat so special slot -1 (Info.plist) is bound deterministically, even when a
+    # global signing_certificate_name is set.
+    analysis_target_actions_xplat_codesigning_test(
+        name = "{}_sign_binary_xplat_codesigning_embedded_info_plist_uses_adhoc_sign_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_info_and_launchd_plists",
         target_mnemonic = "SignBinary",
-        expected_argv = ["--codesign", "--identity '-'"],
+        expected_argv = [
+            "--codesign",
+            "--identity '-'",
+        ],
+        not_expected_argv = ["--codesign /usr/bin/codesign"],
+        not_expected_execution_requirements = ["requires-darwin"],
+        tags = [name],
+    )
+
+    analysis_target_actions_xplat_codesigning_with_signing_certificate_test(
+        name = "{}_sign_binary_xplat_codesigning_embedded_info_plist_with_signing_certificate_uses_adhoc_sign_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_info_and_launchd_plists",
+        target_mnemonic = "SignBinary",
+        expected_argv = [
+            "--codesign",
+            "--identity '-'",
+        ],
+        not_expected_argv = ["--codesign /usr/bin/codesign"],
+        not_expected_execution_requirements = ["requires-darwin"],
+        tags = [name],
+    )
+
+    analysis_target_actions_xplat_codesigning_with_signing_certificate_test(
+        name = "{}_sign_binary_xplat_codesigning_version_only_with_signing_certificate_uses_adhoc_sign_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic_version",
+        target_mnemonic = "SignBinary",
+        expected_argv = [
+            "--codesign",
+            "--identity '-'",
+        ],
         not_expected_argv = ["--codesign /usr/bin/codesign"],
         not_expected_execution_requirements = ["requires-darwin"],
         tags = [name],
@@ -463,15 +665,19 @@ def macos_command_line_application_test_suite(name):
         tags = [name],
     )
 
+    # Unprovisioned entitled targets run SignBinary with adhoc_sign on xplat even when
+    # signing_certificate_name is set globally.
     analysis_target_actions_xplat_codesigning_with_signing_certificate_test(
-        name = "{}_sign_binary_xplat_codesigning_with_signing_certificate_requires_darwin_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
+        name = "{}_sign_binary_xplat_codesigning_entitled_with_signing_certificate_uses_adhoc_sign_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_enhanced_security_without_entitlements_or_profile",
         target_mnemonic = "SignBinary",
-        expected_argv = ["--codesign /usr/bin/codesign"],
-        expected_execution_requirements = {
-            "no-sandbox": "1",
-            "requires-darwin": "",
-        },
+        expected_argv = [
+            "--codesign",
+            "--identity '-'",
+            "--entitlements",
+        ],
+        not_expected_argv = ["--codesign /usr/bin/codesign"],
+        not_expected_execution_requirements = ["requires-darwin"],
         tags = [name],
     )
 

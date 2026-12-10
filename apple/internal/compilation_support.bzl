@@ -239,6 +239,7 @@ def _register_configuration_specific_link_actions(
         additional_outputs,
         apple_platform_info,
         attr_linkopts,
+        binary_basename = None,
         bundle_name,
         common_variables,
         cc_configured_features,
@@ -265,6 +266,7 @@ def _register_configuration_specific_link_actions(
     ctx = common_variables.ctx
     binary = outputs.main_binary(
         actions = ctx.actions,
+        binary_basename = binary_basename,
         bundle_name = bundle_name,
         cc_toolchain = common_variables.toolchain,
         label = ctx.label,

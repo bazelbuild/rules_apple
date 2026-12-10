@@ -99,6 +99,7 @@ def _preferred_codesigning_identity(
 def _resolve_signing_identity(
         *,
         build_settings,
+        force_adhoc_signing = False,
         platform_prerequisites,
         provisioning_profile):
     """Resolves how codesigningtool should select the signing identity.
@@ -108,6 +109,8 @@ def _resolve_signing_identity(
 
     Args:
       build_settings: A `dict`-like struct describing build settings.
+      force_adhoc_signing: If `True`, always use the ad-hoc pseudo-identity (`"-"`) regardless of
+          `signing_certificate_name` or `provisioning_profile`.
       platform_prerequisites: Struct containing information on the platform being targeted.
       provisioning_profile: The provisioning profile file. May be `None`.
 
@@ -119,7 +122,7 @@ def _resolve_signing_identity(
     """
     identity = _preferred_codesigning_identity(
         build_settings = build_settings,
-        requires_adhoc_signing = not platform_prerequisites.platform.is_device,
+        requires_adhoc_signing = force_adhoc_signing or not platform_prerequisites.platform.is_device,
     )
     if identity:
         return struct(identity = identity, use_mobileprovision = False)
@@ -141,12 +144,14 @@ def _resolve_codesigning_config(
         *,
         apple_mac_toolchain_info,
         apple_xplat_toolchain_info,
+        force_adhoc_signing = False,
         force_sign_on_mac = False,
         platform_prerequisites,
         provisioning_profile):
     """Resolves the execution mode, tool targets, and codesign binary path for signing."""
     signing_identity = _resolve_signing_identity(
         build_settings = apple_xplat_toolchain_info.build_settings,
+        force_adhoc_signing = force_adhoc_signing,
         platform_prerequisites = platform_prerequisites,
         provisioning_profile = provisioning_profile,
     )
@@ -197,6 +202,7 @@ def _codesign_args_for_path(
         build_settings,
         codesign_path,
         entitlements_file,
+        force_adhoc_signing = False,
         path_to_sign,
         platform_prerequisites,
         provisioning_profile,
@@ -208,6 +214,7 @@ def _codesign_args_for_path(
       codesign_path: Path to the underlying `codesign` or `adhoc_sign` binary.
       entitlements_file: The entitlements file to pass to codesign. May be `None`
           for non-app binaries (e.g. test bundles).
+      force_adhoc_signing: If `True`, always use the ad-hoc pseudo-identity (`"-"`).
       path_to_sign: A struct indicating the path that should be signed and its
           optionality (see `_path_to_sign`).
       platform_prerequisites: Struct containing information on the platform being targeted.
@@ -241,6 +248,7 @@ def _codesign_args_for_path(
     # back to an ad hoc identity if there is no provisioning profile.
     signing_identity = _resolve_signing_identity(
         build_settings = build_settings,
+        force_adhoc_signing = force_adhoc_signing,
         platform_prerequisites = platform_prerequisites,
         provisioning_profile = provisioning_profile,
     )
@@ -332,6 +340,7 @@ def _signing_command_lines(
         build_settings,
         codesigning_config,
         entitlements_file,
+        force_adhoc_signing = False,
         paths_to_sign,
         platform_prerequisites,
         provisioning_profile):
@@ -345,6 +354,7 @@ def _signing_command_lines(
       build_settings: A `dict`-like struct describing build settings.
       codesigning_config: Struct returned by `_resolve_codesigning_config`.
       entitlements_file: The entitlements file to pass to codesign.
+      force_adhoc_signing: If `True`, always use the ad-hoc pseudo-identity (`"-"`).
       paths_to_sign: A list of values returned from `path_to_sign` that indicate
           paths that should be code-signed.
       platform_prerequisites: Struct containing information on the platform being targeted.
@@ -364,6 +374,7 @@ def _signing_command_lines(
             build_settings = build_settings,
             codesign_path = codesigning_config.codesign_path,
             entitlements_file = entitlements_file,
+            force_adhoc_signing = force_adhoc_signing,
             path_to_sign = path_to_sign,
             platform_prerequisites = platform_prerequisites,
             provisioning_profile = provisioning_profile,
@@ -920,6 +931,7 @@ def _sign_binary_action(
         apple_mac_toolchain_info,
         apple_xplat_toolchain_info,
         entitlements,
+        force_adhoc_signing = False,
         input_binary,
         mac_exec_group,
         output_binary,
@@ -934,6 +946,8 @@ def _sign_binary_action(
       apple_mac_toolchain_info: An `AppleMacToolsToolchainInfo` provider.
       apple_xplat_toolchain_info: An `AppleXPlatToolsToolchainInfo` provider.
       entitlements: The `File` representing entitlements to use for signing. May be `None`.
+      force_adhoc_signing: If `True`, sign with the ad-hoc pseudo-identity (`"-"`) rather than any
+          globally configured `signing_certificate_name`.
       input_binary: The `File` representing the binary to be signed.
       mac_exec_group: The exec group associated with apple_mac_toolchain.
       output_binary: The `File` representing signed binary.
@@ -952,6 +966,7 @@ def _sign_binary_action(
     codesigning_config = _resolve_codesigning_config(
         apple_mac_toolchain_info = apple_mac_toolchain_info,
         apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+        force_adhoc_signing = force_adhoc_signing,
         platform_prerequisites = platform_prerequisites,
         provisioning_profile = provisioning_profile,
     )
@@ -964,6 +979,7 @@ def _sign_binary_action(
         build_settings = build_settings,
         codesigning_config = codesigning_config,
         entitlements_file = entitlements,
+        force_adhoc_signing = force_adhoc_signing,
         paths_to_sign = [path_to_sign],
         platform_prerequisites = platform_prerequisites,
         provisioning_profile = provisioning_profile,

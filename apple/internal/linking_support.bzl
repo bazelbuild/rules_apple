@@ -306,6 +306,7 @@ def _link_multi_arch_binary(
         *,
         ctx,
         avoid_deps = [],
+        binary_basename = None,
         bundle_name,
         cc_configured_features,
         cc_toolchains,
@@ -326,6 +327,8 @@ def _link_multi_arch_binary(
             dependencies that will be found at runtime in another image, such as the
             bundle loader or any dynamic libraries/frameworks that will be loaded by
             this binary.
+        binary_basename: Optional basename override for the per-architecture linked binary.
+            Defaults to `outputs.main_binary_basename(bundle_name)` (`<bundle_name>_bin`).
         bundle_name: The name of the bundle name that the linked binary will be a part of, if any.
         cc_configured_features: A struct returned by `features_support.cc_configured_features(...)`
             to capture the rule ctx for a deferred `cc_common.configure_features(...)` call.
@@ -506,7 +509,7 @@ def _link_multi_arch_binary(
             )
             additional_outputs.append(duplicate_linked_objects_linkmap)
 
-        main_binary_basename = outputs.main_binary_basename(bundle_name)
+        main_binary_basename = binary_basename or outputs.main_binary_basename(bundle_name)
 
         platform_extra_linkopts = extra_linkopts + extra_linkopts_by_os.get(
             platform_info.target_os,
@@ -517,6 +520,7 @@ def _link_multi_arch_binary(
             additional_outputs = additional_outputs,
             apple_platform_info = platform_info,
             attr_linkopts = attr_linkopts,
+            binary_basename = main_binary_basename,
             bundle_name = bundle_name,
             common_variables = common_variables,
             cc_configured_features = cc_configured_features,
@@ -648,6 +652,7 @@ def _register_binary_linking_action(
         ctx,
         *,
         avoid_deps = [],
+        binary_basename = None,
         bundle_name,
         bundle_loader = None,
         cc_configured_features,
@@ -660,6 +665,7 @@ def _register_binary_linking_action(
         platform_prerequisites = None,
         rule_descriptor = None,
         stamp = -1,
+        variables_extension = {},
         verify_platform_variants = True,
         xcframework_deps = []):
     """Registers linking actions using the Starlark Apple binary linking API.
@@ -671,6 +677,8 @@ def _register_binary_linking_action(
         ctx: The rule context.
         avoid_deps: A list of `Target`s representing dependencies of the binary but whose
             symbols should not be linked into it.
+        binary_basename: Optional basename override for the per-architecture linked binary.
+            Defaults to `outputs.main_binary_basename(bundle_name)` (`<bundle_name>_bin`).
         bundle_name: The name of the bundle name that the linked binary will be a part of, if any.
         bundle_loader: For Mach-O bundles, the `Target` whose binary will load this bundle.
             This target must propagate the `AppleExecutableBinaryInfo` provider.
@@ -706,6 +714,8 @@ def _register_binary_linking_action(
             excluded. If -1, the default behavior is used, which may be overridden by the
             `--[no]stamp` flag. This should be set to 0 when generating the executable output
             for test rules.
+        variables_extension: A dictionary of user-defined variables to be added to the
+            toolchain configuration when creating the link command line.
         verify_platform_variants: Whether to verify that all requested architectures are device or
             simulator. True by default.
         xcframework_deps: A list of `XCFrameworkDepsInfo` providers from the XCFramework's
@@ -835,6 +845,7 @@ def _register_binary_linking_action(
     linking_outputs = _link_multi_arch_binary(
         ctx = ctx,
         avoid_deps = all_avoid_deps,
+        binary_basename = binary_basename,
         bundle_name = bundle_name,
         cc_configured_features = cc_configured_features,
         cc_toolchains = cc_toolchains,
@@ -844,6 +855,7 @@ def _register_binary_linking_action(
         generate_duplicate_linked_objects_linkmap = emit_linkmap,
         rule_descriptor = rule_descriptor,
         stamp = stamp,
+        variables_extension = variables_extension,
         xcframework_deps = xcframework_deps,
     )
 

@@ -127,6 +127,7 @@ def _linkmaps(*, bundler_result):
 def _main_binary(
         *,
         actions,
+        binary_basename = None,
         bundle_name,
         cc_toolchain,
         label):
@@ -136,7 +137,7 @@ def _main_binary(
         actions = actions,
         target_name = label.name,
         output_discriminator = cc_toolchain.target_gnu_system_name,
-        file_name = _main_binary_basename(bundle_name),
+        file_name = binary_basename or _main_binary_basename(bundle_name),
         no_intermediates = True,
     )
 

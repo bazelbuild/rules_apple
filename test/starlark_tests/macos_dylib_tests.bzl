@@ -69,6 +69,14 @@ analysis_target_actions_xplat_codesigning_test = make_analysis_target_actions_te
     },
 )
 
+analysis_target_actions_xplat_codesigning_with_signing_certificate_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.force_codesigningtool_on_mac: False,
+        build_settings_labels.signing_certificate_name: "Apple Development",
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
 def macos_dylib_test_suite(name):
     """Test suite for macos_dylib.
 
@@ -204,15 +212,73 @@ def macos_dylib_test_suite(name):
         tags = [name],
     )
 
-    # dylib_dead_stripped has no provisioning_profile, so with an empty signing_certificate_name it
-    # is ad-hoc signed ("-") via adhoc_sign on xplat when force_codesigningtool_on_mac is False.
-    analysis_target_actions_xplat_codesigning_test(
-        name = "{}_sign_binary_xplat_codesigning_does_not_require_darwin_test".format(name),
+    # Verifies multiarch linker ad-hoc signing (arm64 + arm64e and arm64 + x86_64) passes
+    # `codesign --verify` on macOS even when signing_certificate_name is set globally.
+    apple_verification_test(
+        name = "{}_linker_codesign_universal_arm64_arm64e_codesign_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        cpus = {
+            "macos_cpus": ["arm64", "arm64e"],
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:pointer_authentication_dylib_unprovisioned",
+        verifier_script = "verifier_scripts/codesign_verifier.sh",
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_linker_codesign_universal_x86_64_arm64_codesign_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        cpus = {
+            "macos_cpus": ["x86_64", "arm64"],
+        },
         target_under_test = "//test/starlark_tests/targets_under_test/macos:dylib_dead_stripped",
-        target_mnemonic = "SignBinary",
-        expected_argv = ["--codesign", "--identity '-'"],
-        not_expected_argv = ["--codesign /usr/bin/codesign"],
-        not_expected_execution_requirements = ["requires-darwin"],
+        verifier_script = "verifier_scripts/codesign_verifier.sh",
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_linker_codesign_opt_stripped_codesign_test".format(name),
+        build_type = "device",
+        compilation_mode = "opt",
+        objc_enable_binary_stripping = "True",
+        build_settings = {
+            build_settings_labels.force_codesigningtool_on_mac: "False",
+            build_settings_labels.signing_certificate_name: "Apple Development",
+        },
+        env = {
+            "EXPECTED_IDENTIFIER": ["dylib_dead_stripped"],
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:dylib_dead_stripped",
+        verifier_script = "verifier_scripts/linker_signed_codesign_identifier_verifier.sh",
+        tags = [name],
+    )
+
+    # dylib_dead_stripped has no provisioning_profile, so when force_codesigningtool_on_mac is False
+    # it relies on link-time ad-hoc signing and skips SignBinary entirely.
+    analysis_target_actions_xplat_codesigning_test(
+        name = "{}_linker_signing_skips_sign_binary_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:dylib_dead_stripped",
+        target_mnemonic = "ObjcLink",
+        expected_argv = ["-Wl,-adhoc_codesign"],
+        not_expected_mnemonic = ["SignBinary"],
+        tags = [name],
+    )
+
+    # dylib_dead_stripped skips SignBinary even when a global signing_certificate_name is set.
+    analysis_target_actions_xplat_codesigning_with_signing_certificate_test(
+        name = "{}_linker_signing_with_signing_certificate_skips_sign_binary_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:dylib_dead_stripped",
+        target_mnemonic = "ObjcLink",
+        expected_argv = ["-Wl,-adhoc_codesign"],
+        not_expected_mnemonic = ["SignBinary"],
         tags = [name],
     )
 

@@ -101,11 +101,14 @@ def _collect_linkmaps(
 
 def _lipo_command_for_dsyms(
         *,
+        binary_basename = None,
         bundle_name,
         found_dsyms_by_arch):
     """Returns a shell command to invoke lipo against all provided dSYMs for a given bundle.
 
     Args:
+        binary_basename: Optional basename override for the DWARF binary inside each per-arch dSYM
+            bundle. Defaults to `outputs.main_binary_basename(bundle_name)`.
         bundle_name: The name of the output bundle.
         found_dsyms_by_arch: A mapping of architectures to Files representing dsym outputs for each
             architecture.
@@ -115,7 +118,7 @@ def _lipo_command_for_dsyms(
         variable that is expected to represent the dSYM bundle root.
     """
     found_binary_paths = []
-    main_binary_basename = outputs.main_binary_basename(bundle_name)
+    main_binary_basename = binary_basename or outputs.main_binary_basename(bundle_name)
     for dsym_bundle in found_dsyms_by_arch.values():
         found_binary = dsym_bundle.path + paths.join(
             "/Contents/Resources/DWARF",
@@ -164,6 +167,7 @@ def _ditto_command_for_dsyms(*, found_binaries_by_arch):
 def _generate_merged_dsym_bundle(
         *,
         actions,
+        binary_basename = None,
         bundle_extension = "",
         bundle_name,
         debug_output_filename,
@@ -212,6 +216,7 @@ def _generate_merged_dsym_bundle(
 
     # 1. Lipo the binaries (Resources/DWARF/{main_binary_basename}).
     lipo_command = _lipo_command_for_dsyms(
+        binary_basename = binary_basename,
         bundle_name = bundle_name,
         found_dsyms_by_arch = dsym_inputs,
     )
@@ -259,6 +264,7 @@ def _generate_merged_dsym_bundle(
 def _debug_symbols_bundling_task_impl(
         *,
         actions,
+        binary_basename = None,
         bundle_extension,
         bundle_name,
         debug_discriminator = None,
@@ -285,6 +291,7 @@ def _debug_symbols_bundling_task_impl(
         if platform_prerequisites.cpp_fragment.apple_generate_dsym:
             dsym_bundle_dir = _generate_merged_dsym_bundle(
                 actions = actions,
+                binary_basename = binary_basename,
                 bundle_extension = bundle_extension,
                 bundle_name = bundle_name,
                 debug_output_filename = debug_output_filename,
@@ -342,6 +349,7 @@ def _debug_symbols_bundling_task_impl(
 def debug_symbols_bundling_task(
         *,
         actions,
+        binary_basename = None,
         bundle_extension,
         bundle_name,
         debug_discriminator = None,
@@ -363,6 +371,8 @@ def debug_symbols_bundling_task(
 
     Args:
         actions: The actions provider from `ctx.actions`.
+        binary_basename: Optional basename override for the DWARF binary inside each per-arch dSYM
+            bundle. Defaults to `outputs.main_binary_basename(bundle_name)`.
         bundle_extension: The extension for the bundle.
         bundle_name: The name of the output bundle.
         debug_discriminator: A suffix to distinguish between different debug output files, or
@@ -383,6 +393,7 @@ def debug_symbols_bundling_task(
     """
     return lambda *args, **kwargs: _debug_symbols_bundling_task_impl(
         actions = actions,
+        binary_basename = binary_basename,
         bundle_extension = bundle_extension,
         bundle_name = bundle_name,
         debug_discriminator = debug_discriminator,

@@ -14,6 +14,7 @@
 
 """Implementation of macOS rules."""
 
+load("@bazel_skylib//lib:paths.bzl", "paths")
 load(
     "@build_bazel_apple_support//lib:apple_support.bzl",
     "apple_support",
@@ -1792,7 +1793,8 @@ def _macos_command_line_application_impl(ctx):
     extra_link_inputs = []
     extra_linkopts = []
 
-    if bundle_id or infoplists or version:
+    has_embedded_infoplist = bool(bundle_id or infoplists or version)
+    if has_embedded_infoplist:
         merged_infoplist = intermediates.file(
             actions = actions,
             target_name = label.name,
@@ -1891,8 +1893,37 @@ def _macos_command_line_application_impl(ctx):
             xcode_version_config = platform_prerequisites.xcode_version_config,
         )
 
+    disable_legacy_signing = "disable_legacy_signing" in cc_configured_features.enabled_features
+    force_adhoc_signing = (
+        not apple_xplat_toolchain_info.build_settings.force_codesigningtool_on_mac and
+        not provisioning_profile
+    )
+
+    # Unprovisioned, unentitled standalone macOS binaries without an embedded __TEXT,__info_plist
+    # section are ad-hoc signed directly during linking rather than in a follow-up SignBinary
+    # action. Unprovisioned binaries with an embedded Info.plist or entitlements still run
+    # SignBinary via adhoc_sign so CodeDirectory special slot -1 (Info.plist) and entitlements are
+    # bound deterministically on xplat even when signing_certificate_name is set globally.
+    use_linker_signing = (
+        not disable_legacy_signing and
+        force_adhoc_signing and
+        not entitlements and
+        not has_embedded_infoplist
+    )
+    skip_sign_binary = disable_legacy_signing or use_linker_signing
+
+    # Link per-architecture binaries with basename `paths.basename(label.name)` (rather than
+    # `<name>_bin`) so both link-time ad-hoc signing and post-link stripping (`llvm-strip`/`strip`,
+    # which re-sign using the output basename) preserve `label.name` as the CodeDirectory
+    # identifier.
+    binary_basename = paths.basename(label.name)
+    link_variables_extension = {}
+    if use_linker_signing:
+        extra_linkopts.append("-Wl,-adhoc_codesign")
+
     link_result = linking_support.register_binary_linking_action(
         ctx,
+        binary_basename = binary_basename,
         bundle_name = bundle_name,
         cc_configured_features = cc_configured_features,
         cc_toolchains = cc_toolchain_forwarder,
@@ -1903,6 +1934,7 @@ def _macos_command_line_application_impl(ctx):
         platform_prerequisites = platform_prerequisites,
         rule_descriptor = rule_descriptor,
         stamp = ctx.attr.stamp,
+        variables_extension = link_variables_extension,
     )
     binary_artifact = link_result.binary
     debug_outputs = linking_support.debug_outputs_by_architecture(link_result.outputs)
@@ -1910,6 +1942,7 @@ def _macos_command_line_application_impl(ctx):
 
     debug_outputs_bundling_task = bundling_tasks.debug_symbols(
         actions = actions,
+        binary_basename = binary_basename,
         bundle_extension = bundle_extension,
         bundle_name = bundle_name,
         dsym_outputs = debug_outputs.dsym_outputs,
@@ -1953,12 +1986,13 @@ def _macos_command_line_application_impl(ctx):
         xplat_exec_group = xplat_exec_group,
     )
     output_file = actions.declare_file(label.name)
-    if "disable_legacy_signing" not in cc_configured_features.enabled_features:
+    if not skip_sign_binary:
         codesigning_support.sign_binary_action(
             actions = actions,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             entitlements = entitlements,
+            force_adhoc_signing = force_adhoc_signing,
             input_binary = binary_artifact,
             mac_exec_group = mac_exec_group,
             output_binary = output_file,
@@ -1968,6 +2002,9 @@ def _macos_command_line_application_impl(ctx):
             xplat_exec_group = xplat_exec_group,
         )
     else:
+        # Copy the binary rather than using actions.symlink: downstream consumers (such as bundles
+        # embedding this executable) do not always resolve symlinks, and a symlink inside a bundle
+        # will not suffice.
         args = actions.args()
         args.add(binary_artifact)
         args.add(output_file)
@@ -2083,8 +2120,29 @@ def _macos_dylib_impl(ctx):
     extra_link_inputs = []
     extra_linkopts = []
 
+    disable_legacy_signing = "disable_legacy_signing" in cc_configured_features.enabled_features
+    use_linker_signing = (
+        not disable_legacy_signing and
+        not apple_xplat_toolchain_info.build_settings.force_codesigningtool_on_mac and
+        not provisioning_profile
+    )
+    skip_sign_binary = disable_legacy_signing or use_linker_signing
+
+    # Link per-architecture dylibs with basename `paths.basename(label.name)` (rather than
+    # `<name>_bin`) so both link-time ad-hoc signing and post-link stripping (`llvm-strip`/`strip`,
+    # which re-sign using the output basename) preserve `label.name` as the CodeDirectory
+    # identifier.
+    binary_basename = paths.basename(label.name)
+    link_variables_extension = {}
+    if use_linker_signing:
+        # Unprovisioned standalone macOS dylibs have no entitlements and are ad-hoc signed directly
+        # during linking rather than in a follow-up SignBinary action, avoiding redundant Mac
+        # codesign runs when signing_certificate_name is set globally.
+        extra_linkopts.append("-Wl,-adhoc_codesign")
+
     link_result = linking_support.register_binary_linking_action(
         ctx,
+        binary_basename = binary_basename,
         bundle_name = bundle_name,
         cc_configured_features = cc_configured_features,
         cc_toolchains = cc_toolchain_forwarder,
@@ -2097,12 +2155,14 @@ def _macos_dylib_impl(ctx):
         platform_prerequisites = platform_prerequisites,
         rule_descriptor = rule_descriptor,
         stamp = ctx.attr.stamp,
+        variables_extension = link_variables_extension,
     )
     binary_artifact = link_result.binary
     debug_outputs = linking_support.debug_outputs_by_architecture(link_result.outputs)
 
     debug_outputs_bundling_task = bundling_tasks.debug_symbols(
         actions = actions,
+        binary_basename = binary_basename,
         bundle_extension = bundle_extension,
         bundle_name = bundle_name,
         dsym_outputs = debug_outputs.dsym_outputs,
@@ -2153,7 +2213,7 @@ def _macos_dylib_impl(ctx):
         xplat_exec_group = xplat_exec_group,
     )
     output_file = actions.declare_file(label.name + ".dylib")
-    if "disable_legacy_signing" not in cc_configured_features.enabled_features:
+    if not skip_sign_binary:
         codesigning_support.sign_binary_action(
             actions = actions,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
@@ -2168,6 +2228,9 @@ def _macos_dylib_impl(ctx):
             xplat_exec_group = xplat_exec_group,
         )
     else:
+        # Copy the dylib rather than using actions.symlink: downstream consumers (such as bundles
+        # embedding this dylib) do not always resolve symlinks, and a symlink inside a bundle will
+        # not suffice.
         args = actions.args()
         args.add(binary_artifact)
         args.add(output_file)

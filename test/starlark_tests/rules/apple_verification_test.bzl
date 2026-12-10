@@ -104,6 +104,14 @@ def _apple_verification_transition_impl(settings, attr):
         existing_features.append(attr.sanitizer)
     output_dictionary["//command_line_option:features"] = existing_features
 
+    objc_enable_binary_stripping = getattr(attr, "objc_enable_binary_stripping", "")
+    if objc_enable_binary_stripping:
+        output_dictionary["//command_line_option:objc_enable_binary_stripping"] = (
+            objc_enable_binary_stripping == "True"
+        )
+    else:
+        output_dictionary["//command_line_option:objc_enable_binary_stripping"] = settings["//command_line_option:objc_enable_binary_stripping"]
+
     # Build settings
     test_build_settings = {
         build_settings_labels.signing_certificate_name: "-",
@@ -130,6 +138,7 @@ apple_verification_transition = transition(
     implementation = _apple_verification_transition_impl,
     inputs = [
         "//command_line_option:features",
+        "//command_line_option:objc_enable_binary_stripping",
     ] + _CUSTOM_BUILD_SETTINGS,
     outputs = [
         "//command_line_option:platforms",
@@ -141,6 +150,7 @@ apple_verification_transition = transition(
         "//command_line_option:compilation_mode",
         "//command_line_option:features",
         "//command_line_option:apple_generate_dsym",
+        "//command_line_option:objc_enable_binary_stripping",
     ] + _CUSTOM_BUILD_SETTINGS,
 )
 
@@ -296,6 +306,11 @@ cpu's to use for test under target (e.g. {'ios_multi_cpus': ['arm64', 'x86_64']}
 The environmental variables to pass to the verifier script. The list of strings will be transformed
 into a bash array. These will be passed to the verifier script.
 """,
+        ),
+        "objc_enable_binary_stripping": attr.string(
+            values = ["", "True", "False"],
+            default = "",
+            doc = "If set, overrides --objc_enable_binary_stripping for the target under test.",
         ),
         "sanitizer": attr.string(
             default = "none",

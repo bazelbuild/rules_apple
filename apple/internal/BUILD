@@ -440,6 +440,7 @@ bzl_library(
         "//apple/internal/toolchains:apple_toolchains",
         "//apple/internal/utils:clang_rt_dylibs",
         "//apple/internal/utils:targets",
+        "@bazel_skylib//lib:paths",
         "@build_bazel_apple_support//lib:apple_support",
         "@build_bazel_apple_support//lib:providers",
         "@build_bazel_apple_support//xcode:providers",

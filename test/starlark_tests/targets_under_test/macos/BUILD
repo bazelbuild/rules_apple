@@ -1535,6 +1535,18 @@ macos_dylib(
     ],
 )
 
+macos_dylib(
+    name = "pointer_authentication_dylib_unprovisioned",
+    minimum_os_version = common.min_os_macos.min_deployment_target,
+    secure_features = [
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_shared_lib",
+    ],
+)
+
 macos_application(
     name = "simple_enhanced_security_app",
     bundle_id = "com.google.example",
