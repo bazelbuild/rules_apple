@@ -445,6 +445,27 @@ def _will_sign_bundle_path(*, build_settings, platform_prerequisites, rule_descr
         )
     )
 
+def _will_sign_top_level_bundle(
+        *,
+        build_settings,
+        cc_configured_features,
+        platform_prerequisites,
+        provisioning_profile,
+        rule_descriptor):
+    """Returns whether build-time signing will sign the top-level bundle."""
+    return (
+        _should_sign_bundles(
+            cc_configured_features = cc_configured_features,
+            provisioning_profile = provisioning_profile,
+            rule_descriptor = rule_descriptor,
+        ) and
+        _will_sign_bundle_path(
+            build_settings = build_settings,
+            platform_prerequisites = platform_prerequisites,
+            rule_descriptor = rule_descriptor,
+        )
+    )
+
 def _codesigning_args(
         *,
         build_settings,
@@ -1087,17 +1108,12 @@ def _should_mark_framework_signed(
     if not provisioning_profile:
         return False
 
-    return (
-        _should_sign_bundles(
-            cc_configured_features = cc_configured_features,
-            provisioning_profile = provisioning_profile,
-            rule_descriptor = rule_descriptor,
-        ) and
-        _will_sign_bundle_path(
-            build_settings = build_settings,
-            platform_prerequisites = platform_prerequisites,
-            rule_descriptor = rule_descriptor,
-        )
+    return _will_sign_top_level_bundle(
+        build_settings = build_settings,
+        cc_configured_features = cc_configured_features,
+        platform_prerequisites = platform_prerequisites,
+        provisioning_profile = provisioning_profile,
+        rule_descriptor = rule_descriptor,
     )
 
 codesigning_support = struct(
@@ -1110,4 +1126,5 @@ codesigning_support = struct(
     should_compress_archive = _should_compress_archive,
     should_mark_framework_signed = _should_mark_framework_signed,
     sign_binary_action = _sign_binary_action,
+    will_sign_top_level_bundle = _will_sign_top_level_bundle,
 )

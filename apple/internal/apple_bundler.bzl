@@ -808,8 +808,10 @@ def _process(
     Returns:
       A `struct` with the results of the processing. The files to make outputs of
       the rule are contained under the `output_files` field, the providers to
-      return are contained under the `providers` field, and a dictionary containing
-      any additional output groups is in the `output_groups` field.
+      return are contained under the `providers` field, a dictionary containing
+      any additional output groups is in the `output_groups` field, and
+      `bundle_signed` indicates whether build-time signing signed the top-level
+      bundle.
     """
 
     task_outputs = [p() for p in bundling_tasks]
@@ -859,7 +861,19 @@ def _process(
         if hasattr(task_output, "output_groups"):
             output_group_dicts.append(task_output.output_groups)
 
+    bundle_signed = (
+        bundle_post_process_and_sign and
+        codesigning_support.will_sign_top_level_bundle(
+            build_settings = apple_xplat_toolchain_info.build_settings,
+            cc_configured_features = cc_configured_features,
+            platform_prerequisites = platform_prerequisites,
+            provisioning_profile = provisioning_profile,
+            rule_descriptor = rule_descriptor,
+        )
+    )
+
     return struct(
+        bundle_signed = bundle_signed,
         output_files = depset(transitive = transitive_output_files),
         output_groups = outputs.merge_output_groups(*output_group_dicts),
         providers = providers,
