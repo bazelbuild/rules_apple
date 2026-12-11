@@ -283,7 +283,14 @@ if [[ -n "$test_host_path" ]]; then
     test_host_mobileprovision_path="$test_tmp_dir/$test_host_name.app/embedded.mobileprovision"
     # Only engage signing workflow if the test host is signed
     if [[ -f "$test_host_mobileprovision_path" ]]; then
-      cp "$test_host_mobileprovision_path" "$test_tmp_dir/$runner_app/embedded.mobileprovision"
+      # As in Xcode, the runner is signed with the UI test's own profile when it has one
+      # (`xctrunner_provisioning_profile`), so the test host may sign with a profile whose App ID
+      # does not cover the runner's identifier. Otherwise it shares the test host's profile.
+      xctrunner_mobileprovision_path="%(xctrunner_provisioning_profile_path)s"
+      if [[ -z "$xctrunner_mobileprovision_path" ]]; then
+        xctrunner_mobileprovision_path="$test_host_mobileprovision_path"
+      fi
+      cp "$xctrunner_mobileprovision_path" "$test_tmp_dir/$runner_app/embedded.mobileprovision"
       xctrunner_entitlements="$test_tmp_dir/$runner_app/RunnerEntitlements.plist"
       test_host_binary_path="$test_tmp_dir/$test_host_name.app/$test_host_name"
       codesigning_team_identifier=$(codesign -dvv "$test_host_binary_path"  2>&1 >/dev/null | /usr/bin/sed -n  -E 's/TeamIdentifier=(.*)/\1/p')
