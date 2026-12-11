@@ -121,7 +121,8 @@ def _get_template_substitutions(
         test_host_bundle_name = "",
         test_filter = None,
         test_host_dossier = None,
-        test_type):
+        test_type,
+        xctrunner_provisioning_profile = None):
     """Dictionary with the substitutions to be applied to the template script.
 
     Args:
@@ -140,6 +141,8 @@ def _get_template_substitutions(
         test_host_dossier: Optional. A File representing the dossier generated for the test host, if
             one exists.
         test_type: String. The test type received from the test rule implementation.
+        xctrunner_provisioning_profile: Optional. A File representing the provisioning profile to
+            sign the UI test runner app with, if one was assigned.
 
     Returns:
         A new dictionary with substitutions suitable for ctx.actions.expand_template when applied to
@@ -156,6 +159,9 @@ def _get_template_substitutions(
         "test_host_path": test_host_artifact.short_path if test_host_artifact else "",
         "test_host_dossier_path": test_host_dossier.short_path if test_host_dossier else "",
         "test_type": test_type.upper(),
+        "xctrunner_provisioning_profile_path": (
+            xctrunner_provisioning_profile.short_path if xctrunner_provisioning_profile else ""
+        ),
     }
     return {"%(" + k + ")s": substitutions[k] for k in substitutions}
 
@@ -330,6 +336,11 @@ def _apple_test_rule_impl(*, ctx, test_type):
     if test_host_artifact:
         direct_runfiles.append(test_host_artifact)
 
+    # Only UI test rules that sign their own runner app have this attribute.
+    xctrunner_provisioning_profile = getattr(ctx.file, "xctrunner_provisioning_profile", None)
+    if xctrunner_provisioning_profile:
+        direct_runfiles.append(xctrunner_provisioning_profile)
+
     test_coverage_manifest = None
     export_covered_binaries = execution_environment.get(
         "APPLE_TEST_EXPORT_COVERED_BINARIES",
@@ -375,6 +386,7 @@ def _apple_test_rule_impl(*, ctx, test_type):
             test_host_bundle_name = test_host_bundle_name,
             test_host_dossier = test_host_dossier,
             test_type = test_type,
+            xctrunner_provisioning_profile = xctrunner_provisioning_profile,
         ),
         is_executable = True,
     )

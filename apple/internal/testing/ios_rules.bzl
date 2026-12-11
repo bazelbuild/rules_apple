@@ -180,6 +180,25 @@ of the attributes inherited by all test rules, please check the
 """,
     implementation = _ios_ui_test_impl,
     platform_type = "ios",
+    attrs = [
+        {
+            "xctrunner_provisioning_profile": attr.label(
+                allow_single_file = [".mobileprovision"],
+                doc = """
+The provisioning profile (`.mobileprovision` file) to sign the UI test runner app
+(`XCTRunner.app`, identified as `<test bundle identifier>.xctrunner`) with when the test runs on a
+real device. Optional. If not set, the runner is signed with the profile embedded in the test host.
+
+As in Xcode, where a UI test target signs its own `-Runner.app`, this lets the test host sign with a
+profile for its own explicit App ID (and so carry capabilities only an explicit App ID grants, such
+as push notifications) while the runner signs with one whose App ID covers the runner's identifier,
+such as a wildcard development profile. The profile must allow the identity that signed the test
+host, which the runner is signed with. Only read by
+[`ios_xctestrun_runner`](#ios_xctestrun_runner).
+""",
+            ),
+        },
+    ],
 )
 
 # Declare it with an underscore so it shows up that way in queries.

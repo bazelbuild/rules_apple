@@ -5254,6 +5254,24 @@ ios_ui_test(
 )
 
 ios_ui_test(
+    name = "ui_test_with_xctrunner_provisioning_profile",
+    families = [
+        "iphone",
+        "ipad",
+    ],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.baseline,
+    tags = common.fixture_tags,
+    test_host = ":app",
+    xctrunner_provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    deps = [
+        "//test/starlark_tests/resources:objc_test_lib",
+    ],
+)
+
+ios_ui_test(
     name = "ui_test_custom_bundle_id",
     bundle_id = "my.test.bundle.id",
     families = [
