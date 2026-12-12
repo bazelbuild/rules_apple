@@ -57,11 +57,8 @@ basename_without_extension() {
   echo "${filename%.*}"
 }
 
-# Set once the runner has a simulator, so that it is cleaned up on every exit
-# path, including early exits, `set -e` aborts, and signals.
 simulator_to_clean_up=""
 
-# Runs the clean up simulator action at most once.
 clean_up_simulator() {
   if [[ -z "$simulator_to_clean_up" ]]; then
     return 0
@@ -72,7 +69,6 @@ clean_up_simulator() {
 }
 
 on_exit() {
-  # Keep the runner's exit status if the clean up action fails here.
   if ! clean_up_simulator; then
     echo "warning: the clean up simulator action failed" >&2
   fi
