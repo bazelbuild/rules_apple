@@ -100,3 +100,24 @@ visionos_application(
         "//test/starlark_tests/resources:objc_main_lib",
     ],
 )
+
+visionos_application(
+    name = "app_checked_allocations_cpa",
+    bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_visionos.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_visionos.mobileprovision",
+    secure_features = [
+        "apple.checked_allocations",
+        "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+        "apple.checked_allocations_soft_mode",
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)

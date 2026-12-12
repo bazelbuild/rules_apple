@@ -827,18 +827,16 @@ bundles are present.""",
     )
 
     analysis_failure_message_with_watchos_arm64e_x1_test(
-        name = "{}_arm64e_x1_without_checked_allocations_should_fail_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/watchos:simple_pointer_authentication_app",
+        name = "{}_arm64e_x1_without_secure_features_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos:single_target_app",
         expected_error = """
-Building `//test/starlark_tests/targets_under_test/watchos:simple_pointer_authentication_app` \
-for the `arm64e.x1` architecture on `watchos` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
+Building `//test/starlark_tests/targets_under_test/watchos:single_target_app` \
+for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by adding \
+"apple.enable_enhanced_security" to the target's `secure_features` attribute.
 
-Please add `secure_features = ["apple.enable_enhanced_security", "apple.checked_allocations"]` \
-(along with any other desired Enhanced Security features) to \
-`//test/starlark_tests/targets_under_test/watchos:simple_pointer_authentication_app`, \
+Please add `secure_features = ["apple.enable_enhanced_security"]` (along with any other desired \
+Enhanced Security features) to \
+`//test/starlark_tests/targets_under_test/watchos:single_target_app`, \
 or remove `arm64e.x1` from the requested target CPUs. Note that for App Store distribution, \
 `arm64e.x1` should be built alongside `arm64` and `arm64e` (for example, \
 `--watchos_cpus=arm64,arm64e,arm64e.x1`).

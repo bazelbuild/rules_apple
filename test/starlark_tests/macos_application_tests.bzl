@@ -309,6 +309,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
         [
             "apple.checked_allocations",
             "apple.checked_allocations_enable_pure_data",
+            "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
             "apple.checked_allocations_no_tagged_receive",
             "apple.checked_allocations_soft_mode",
             "apple.enable_enhanced_security",
@@ -319,6 +320,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             secure_features = [
                 "apple.checked_allocations",
                 "apple.checked_allocations_enable_pure_data",
+                "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
                 "apple.checked_allocations_no_tagged_receive",
                 "apple.checked_allocations_soft_mode",
                 "apple.enable_enhanced_security",
@@ -387,6 +389,32 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             ),
         )
 
+    for old_cpa_xcode in [xcode_none, xcode_26_0, xcode_26_4, xcode_26]:
+        cpa_xcode_err = secure_features_support.validate_checked_allocations_xcode_version(
+            rule_label = ctx.label,
+            secure_features = [
+                "apple.checked_allocations",
+                "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+                "apple.enable_enhanced_security",
+            ],
+            xcode_version_config = old_cpa_xcode,
+        )
+        asserts.true(env, cpa_xcode_err != None and "requires Xcode 27.0 or later" in cpa_xcode_err)
+    for supported_cpa_xcode in [xcode_27, xcode_27_beta]:
+        asserts.equals(
+            env,
+            None,
+            secure_features_support.validate_checked_allocations_xcode_version(
+                rule_label = ctx.label,
+                secure_features = [
+                    "apple.checked_allocations",
+                    "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+                    "apple.enable_enhanced_security",
+                ],
+                xcode_version_config = supported_cpa_xcode,
+            ),
+        )
+
     ios_2slice = _fake_cc_toolchain_forwarder([("ios", "arm64"), ("ios", "arm64e")])
     ios_3slice = _fake_cc_toolchain_forwarder([
         ("ios", "arm64"),
@@ -407,8 +435,8 @@ def _secure_features_entitlements_unit_test_impl(ctx):
     ])
     visionos_x1 = _fake_cc_toolchain_forwarder([("visionos", "arm64e.x1")])
 
-    # Checked Pointer Arithmetic automatic entitlement emission on iOS (3-slice and single-slice
-    # Cider builds), watchOS, and macOS x1 slices.
+    # Checked Pointer Arithmetic entitlement emission on iOS (3-slice and single-slice Cider
+    # builds), watchOS, and macOS x1 slices when explicitly opted in via the CPA sub-feature.
     for ios_x1_toolchains in [ios_3slice, ios_x1_only]:
         asserts.equals(
             env,
@@ -424,6 +452,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
                 rule_label = ctx.label,
                 secure_features = [
                     "apple.checked_allocations",
+                    "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
                     "apple.enable_enhanced_security",
                 ],
                 xcode_version_config = xcode_27,
@@ -444,6 +473,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             rule_label = ctx.label,
             secure_features = [
                 "apple.checked_allocations",
+                "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
                 "apple.checked_allocations_soft_mode",
                 "apple.enable_enhanced_security",
             ],
@@ -464,14 +494,39 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             secure_features = [
                 "apple.adopt_guard_objects",
                 "apple.checked_allocations",
+                "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
                 "apple.enable_enhanced_security",
             ],
             xcode_version_config = xcode_27,
         ),
     )
 
-    # Without an arm64e.x1 slice (or on an OS without CPA support), the CPA key is not emitted.
-    for non_cpa_toolchains in [ios_2slice, macos_2slice, visionos_x1]:
+    # Without the explicit CPA sub-feature, the CPA key is not emitted even on arm64e.x1 slices.
+    for x1_toolchains in [ios_3slice, watchos_3slice, macos_3slice]:
+        asserts.equals(
+            env,
+            {
+                "com.apple.security.hardened-process": True,
+                "com.apple.security.hardened-process.checked-allocations": True,
+                "com.apple.security.hardened-process.checked-allocations.soft-mode": True,
+                "com.apple.security.hardened-process.enhanced-security-version-string": "2",
+                "com.apple.security.hardened-process.no-guard-objects": True,
+            },
+            secure_features_support.entitlements_from_secure_features(
+                cc_toolchain_forwarder = x1_toolchains,
+                rule_label = ctx.label,
+                secure_features = [
+                    "apple.checked_allocations",
+                    "apple.checked_allocations_soft_mode",
+                    "apple.enable_enhanced_security",
+                ],
+                xcode_version_config = xcode_27,
+            ),
+        )
+
+    # Without an arm64e.x1 slice (or on an OS without CPA support), the CPA key is not emitted
+    # even when the CPA sub-feature is requested (e.g. Simulator or 2-slice builds).
+    for non_cpa_toolchains in [None, ios_2slice, macos_2slice, visionos_x1]:
         asserts.equals(
             env,
             {
@@ -485,6 +540,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
                 rule_label = ctx.label,
                 secure_features = [
                     "apple.checked_allocations",
+                    "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
                     "apple.enable_enhanced_security",
                 ],
                 xcode_version_config = xcode_27,
@@ -571,6 +627,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             enabled_features = set([
                 "apple.checked_allocations",
                 "apple.checked_allocations_enable_pure_data",
+                "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
                 "apple.checked_allocations_no_tagged_receive",
                 "apple.checked_allocations_soft_mode",
                 "apple.enable_enhanced_security",
@@ -2227,6 +2284,17 @@ Apple enhanced security features were requested, but the build is missing the re
 
     enhanced_security_entitlements_options_ios_arm64e_action_test(
         name = "{}_checked_allocations_arm64e_without_x1_omits_cpa_profile_key_on_ios_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_cpa",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        expected_always_matched_keys = [
+            "com.apple.security.hardened-process.checked-allocations",
+        ],
+        expected_validation_mode = "error",
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_ios_arm64e_x1_action_test(
+        name = "{}_arm64e_x1_mte_without_cpa_omits_cpa_profile_key_on_ios_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations",
         expect_enhanced_security_keys_in_extra_keys = False,
         expected_always_matched_keys = [
@@ -2238,7 +2306,7 @@ Apple enhanced security features were requested, but the build is missing the re
 
     enhanced_security_entitlements_options_ios_arm64e_x1_action_test(
         name = "{}_checked_pointer_arithmetic_always_matched_profile_key_on_ios_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_cpa",
         expect_enhanced_security_keys_in_extra_keys = False,
         expected_always_matched_keys = [
             "com.apple.security.hardened-process.checked-allocations",
@@ -2347,34 +2415,19 @@ Apple enhanced security features were requested, but the build is missing the re
     )
 
     analysis_failure_message_with_macos_arm64e_x1_test(
-        name = "{}_arm64e_x1_without_checked_allocations_should_fail_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
-        expected_error = """
-Building `//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app` \
-for the `arm64e.x1` architecture on `macos` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
-
-Please add `secure_features = ["apple.enable_enhanced_security", "apple.checked_allocations"]` \
-(along with any other desired Enhanced Security features) to \
-`//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app`, \
-or remove `arm64e.x1` from the requested target CPUs. Note that for App Store distribution, \
-`arm64e.x1` should be built alongside `arm64` and `arm64e` (for example, \
-`--macos_cpus=arm64,arm64e,arm64e.x1`).
-""",
-        tags = [name],
-    )
-
-    analysis_failure_message_with_macos_arm64e_x1_test(
         name = "{}_arm64e_x1_without_secure_features_should_fail_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:app",
         expected_error = """
 Building `//test/starlark_tests/targets_under_test/macos:app` \
-for the `arm64e.x1` architecture on `macos` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
+for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by adding \
+"apple.enable_enhanced_security" to the target's `secure_features` attribute.
+
+Please add `secure_features = ["apple.enable_enhanced_security"]` (along with any other desired \
+Enhanced Security features) to \
+`//test/starlark_tests/targets_under_test/macos:app`, or \
+remove `arm64e.x1` from the requested target CPUs. Note that for App Store distribution, \
+`arm64e.x1` should be built alongside `arm64` and `arm64e` (for example, \
+`--macos_cpus=arm64,arm64e,arm64e.x1`).
 """,
         tags = [name],
     )
@@ -2384,10 +2437,8 @@ Arithmetic overflow enforcement is emitted automatically when building `arm64e.x
         target_under_test = "//test/starlark_tests/targets_under_test/macos:cmd_app_basic",
         expected_error = """
 Building `//test/starlark_tests/targets_under_test/macos:cmd_app_basic` \
-for the `arm64e.x1` architecture on `macos` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
+for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by adding \
+"apple.enable_enhanced_security" to the target's `secure_features` attribute.
 """,
         tags = [name],
     )

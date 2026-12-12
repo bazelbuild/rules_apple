@@ -704,6 +704,7 @@ watchos_application(
     provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
     secure_features = [
         "apple.checked_allocations",
+        "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
         "apple.checked_allocations_soft_mode",
         "apple.enable_enhanced_security",
     ],

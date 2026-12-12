@@ -1631,6 +1631,7 @@ macos_application(
     secure_features = [
         "apple.checked_allocations",
         "apple.checked_allocations_enable_pure_data",
+        "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
         "apple.checked_allocations_no_tagged_receive",
         "apple.checked_allocations_soft_mode",
         "apple.enable_enhanced_security",

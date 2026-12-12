@@ -3835,10 +3835,131 @@ Apple enhanced security features were requested, but the build is missing the re
         tags = [name],
     )
 
+    analysis_failure_message_test(
+        name = "{}_checked_allocations_cpa_missing_parent_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_cpa_without_checked_allocations",
+        expected_error = """
+Requested ARM MTE sub-feature(s) ["apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow"] at \
+`//test/starlark_tests/targets_under_test/ios:app_checked_allocations_cpa_without_checked_allocations`, \
+but the parent "apple.checked_allocations" feature is missing from `secure_features`.
+""",
+        tags = [name],
+    )
+
+    analysis_failure_message_test(
+        name = "{}_checked_allocations_cpa_non_entitled_target_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:static_fmwk_with_cpa",
+        expected_error = """
+ARM MTE secure_features ["apple.checked_allocations", \
+"apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow"] are process-level \
+entitlements and cannot be set on non-entitled target \
+`//test/starlark_tests/targets_under_test/ios:static_fmwk_with_cpa`.
+""",
+        tags = [name],
+    )
+
+    # When watchos_cpus explicitly includes arm64e.x1, the embedded watchos_extension fails first
+    # because it lacks apple.enable_enhanced_security.
+    analysis_failure_message_with_arm64_arm64e_and_arm64e_x1_ios_and_watchos_target_test(
+        name = "{}_embedded_watchos_extension_arm64e_x1_without_enhanced_security_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_with_watchos_app",
+        expected_error = """
+Building `//test/starlark_tests/targets_under_test/watchos:generic_ext` \
+for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by adding \
+"apple.enable_enhanced_security" to the target's `secure_features` attribute.
+""",
+        tags = [name],
+    )
+
+    analysis_failure_message_with_arm64e_x1_target_test(
+        name = "{}_single_slice_arm64e_x1_without_secure_features_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
+        expected_error = """
+Building `//test/starlark_tests/targets_under_test/ios:app_minimal` \
+for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by adding \
+"apple.enable_enhanced_security" to the target's `secure_features` attribute.
+""",
+        tags = [name],
+    )
+
+    archive_contents_test(
+        name = "{}_arm64e_x1_only_slice_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_arm64e_x1_only",
+        cpus = {
+            "ios_multi_cpus": ["arm64", "arm64e", "arm64e.x1"],
+            "watchos_cpus": [],
+        },
+        binary_test_file = "$BINARY",
+        binary_test_architecture = "arm64e.x1",
+        macho_load_commands_contain = ["cmd LC_BUILD_VERSION", "platform IOS"],
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_arm64e_x1_only_omits_mte_and_cpa_entitlements_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_arm64e_x1_only",
+        cpus = {
+            "ios_multi_cpus": ["arm64", "arm64e", "arm64e.x1"],
+            "watchos_cpus": [],
+        },
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_arm64e_x1_mte_soft_without_cpa_omits_cpa_entitlement_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_all_subfeatures",
+        cpus = {
+            "ios_multi_cpus": ["arm64", "arm64e", "arm64e.x1"],
+            "watchos_cpus": [],
+        },
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.checked-allocations=true",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data=true",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive=true",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
     archive_contents_test(
         name = "{}_arm64e_x1_checked_pointer_arithmetic_slice_device_test".format(name),
         build_type = "device",
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_cpa",
         cpus = {
             "ios_multi_cpus": ["arm64", "arm64e", "arm64e.x1"],
             "watchos_cpus": [],
@@ -3852,7 +3973,7 @@ Apple enhanced security features were requested, but the build is missing the re
     apple_verification_test(
         name = "{}_arm64e_x1_checked_pointer_arithmetic_entitlements_device_test".format(name),
         build_type = "device",
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_cpa",
         cpus = {
             "ios_multi_cpus": ["arm64", "arm64e", "arm64e.x1"],
             "watchos_cpus": [],
@@ -3883,7 +4004,7 @@ Apple enhanced security features were requested, but the build is missing the re
     apple_verification_test(
         name = "{}_arm64_and_arm64e_omits_cpa_entitlement_device_test".format(name),
         build_type = "device",
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_cpa",
         cpus = {
             "ios_multi_cpus": ["arm64", "arm64e"],
             "watchos_cpus": [],
@@ -3912,43 +4033,15 @@ Apple enhanced security features were requested, but the build is missing the re
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_minimal",
         expected_error = """
 Building `//test/starlark_tests/targets_under_test/ios:app_minimal` \
-for the `arm64e.x1` architecture on `ios` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
+for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by adding \
+"apple.enable_enhanced_security" to the target's `secure_features` attribute.
 
-Please add `secure_features = ["apple.enable_enhanced_security", "apple.checked_allocations"]` \
-(along with any other desired Enhanced Security features) to \
+Please add `secure_features = ["apple.enable_enhanced_security"]` (along with any other desired \
+Enhanced Security features) to \
 `//test/starlark_tests/targets_under_test/ios:app_minimal`, \
 or remove `arm64e.x1` from the requested target CPUs. Note that for App Store distribution, \
 `arm64e.x1` should be built alongside `arm64` and `arm64e` (for example, \
 `--ios_multi_cpus=arm64,arm64e,arm64e.x1`).
-""",
-        tags = [name],
-    )
-
-    analysis_failure_message_with_arm64_arm64e_and_arm64e_x1_target_test(
-        name = "{}_arm64e_x1_without_checked_allocations_should_fail_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
-        expected_error = """
-Building `//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app` \
-for the `arm64e.x1` architecture on `ios` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
-""",
-        tags = [name],
-    )
-
-    analysis_failure_message_with_arm64e_x1_target_test(
-        name = "{}_single_slice_arm64e_x1_without_checked_allocations_should_fail_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
-        expected_error = """
-Building `//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app` \
-for the `arm64e.x1` architecture on `ios` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
 """,
         tags = [name],
     )
@@ -3967,63 +4060,6 @@ Enhanced Security features) to \
 or remove `arm64e.x1` from the requested target CPUs. Note that for App Store distribution, \
 `arm64e.x1` should be built alongside `arm64` and `arm64e` (for example, \
 `--ios_multi_cpus=arm64,arm64e,arm64e.x1`).
-""",
-        tags = [name],
-    )
-
-    # An embedded watchos_application does not inherit arm64e.x1 from ios_multi_cpus (it transitions
-    # to arm64_32/arm64), so the embedded watch app analyzes cleanly and only the parent iOS app
-    # fails when watchos_cpus is unset.
-    analysis_failure_message_with_arm64_arm64e_and_arm64e_x1_target_test(
-        name = "{}_embedded_watchos_app_does_not_inherit_ios_arm64e_x1_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_with_watchos_app",
-        expected_error = """
-Building `//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_with_watchos_app` \
-for the `arm64e.x1` architecture on `ios` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
-""",
-        tags = [name],
-    )
-
-    # When watchos_cpus explicitly includes arm64e.x1, the embedded watchos_extension fails first.
-    analysis_failure_message_with_arm64_arm64e_and_arm64e_x1_ios_and_watchos_target_test(
-        name = "{}_embedded_watchos_extension_arm64e_x1_without_checked_allocations_should_fail_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_with_watchos_app",
-        expected_error = """
-Building `//test/starlark_tests/targets_under_test/watchos:generic_ext` \
-for the `arm64e.x1` architecture on `watchos` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
-""",
-        tags = [name],
-    )
-
-    # Embedded ios_extension and ios_app_clip targets also enforce CPA when building arm64e.x1.
-    analysis_failure_message_with_arm64_arm64e_and_arm64e_x1_target_test(
-        name = "{}_embedded_extension_arm64e_x1_without_checked_allocations_should_fail_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_and_extension_with_fmwk",
-        expected_error = """
-Building `//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_extension` \
-for the `arm64e.x1` architecture on `ios` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
-""",
-        tags = [name],
-    )
-
-    analysis_failure_message_with_arm64_arm64e_and_arm64e_x1_target_test(
-        name = "{}_embedded_app_clip_arm64e_x1_without_checked_allocations_should_fail_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_with_app_clip_with_pointer_authentication",
-        expected_error = """
-Building `//test/starlark_tests/targets_under_test/ios:app_clip_with_pointer_authentication` \
-for the `arm64e.x1` architecture on `ios` requires opting into Apple Enhanced Security and \
-Hardware Memory Tagging by adding both "apple.enable_enhanced_security" and \
-"apple.checked_allocations" to the target's `secure_features` attribute (Checked Pointer \
-Arithmetic overflow enforcement is emitted automatically when building `arm64e.x1`).
 """,
         tags = [name],
     )

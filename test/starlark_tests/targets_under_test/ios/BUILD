@@ -5710,6 +5710,66 @@ ios_application(
 )
 
 ios_application(
+    name = "app_arm64e_x1_only",
+    bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
+    secure_features = [
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+ios_application(
+    name = "app_checked_allocations_cpa",
+    bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
+    secure_features = [
+        "apple.checked_allocations",
+        "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+ios_application(
+    name = "app_checked_allocations_cpa_without_checked_allocations",
+    bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
+    secure_features = [
+        "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+ios_application(
     name = "app_checked_allocations",
     bundle_id = "com.google.example",
     entitlements = "//test/starlark_tests/resources:entitlements.plist",
@@ -5818,6 +5878,21 @@ ios_static_framework(
     minimum_os_version = common.min_os_ios.min_deployment_target,
     secure_features = [
         "apple.checked_allocations",
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_shared_lib",
+    ],
+)
+
+ios_static_framework(
+    name = "static_fmwk_with_cpa",
+    families = ["iphone"],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    secure_features = [
+        "apple.checked_allocations",
+        "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
         "apple.enable_enhanced_security",
     ],
     tags = common.fixture_tags,
