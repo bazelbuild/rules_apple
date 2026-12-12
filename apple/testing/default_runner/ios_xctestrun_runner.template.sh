@@ -57,15 +57,34 @@ basename_without_extension() {
   echo "${filename%.*}"
 }
 
+# Hands the simulator created for this test to the clean-up action, at most
+# once. Besides the last step of a successful run, it runs from the EXIT trap,
+# so a runner that exits early (an error after the simulator exists, or a
+# failing post_action that determines the exit code) or is ended by SIGTERM or
+# SIGINT (a test timeout, Ctrl-C) does not leave the simulator it created
+# behind, booted.
+simulator_cleaned_up=false
+clean_up_simulator() {
+  if [[ "$simulator_cleaned_up" == true || -z "${simulator_id:-}" || "$simulator_id" == unused ]]; then
+    return 0
+  fi
+  simulator_cleaned_up=true
+  SIMULATOR_UDID="$simulator_id" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(clean_up_simulator_action_binary)s"
+}
+
 test_tmp_dir="$(mktemp -d "${TEST_TMPDIR:-${TMPDIR:-/tmp}}/test_tmp_dir.XXXXXX")"
 if [[ -z "${NO_CLEAN:-}" ]]; then
-  trap 'rm -rf "${test_tmp_dir}"' EXIT
+  trap 'rm -rf "${test_tmp_dir}"; clean_up_simulator || true' EXIT
 else
   test_tmp_dir="${TMPDIR:-/tmp}/test_tmp_dir"
   rm -rf "$test_tmp_dir"
   mkdir -p "$test_tmp_dir"
   echo "note: keeping test dir around at: $test_tmp_dir"
+  trap 'clean_up_simulator || true' EXIT
 fi
+# Bash does not run the EXIT trap when a signal it does not trap ends it.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 test_bundle_path="%(test_bundle_path)s"
 test_bundle_name=$(basename_without_extension "$test_bundle_path")
@@ -802,7 +821,7 @@ if [[
   rm -r "$result_bundle_path"
 fi
 
-SIMULATOR_UDID="$simulator_id" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(clean_up_simulator_action_binary)s"
+clean_up_simulator
 
 if [[ "$post_action_determines_exit_code" == true ]]; then
   if [[ "$post_action_exit_code" -ne 0 ]]; then

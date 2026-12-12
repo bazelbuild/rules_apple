@@ -107,6 +107,28 @@ ios_xctestrun_runner(
     post_action_determines_exit_code = True,
 )
 
+genrule(
+  name = "post_action_fail_gen",
+  executable = True,
+  outs = ["post_action_fail.bash"],
+  cmd = """
+echo 'echo "POST-ACTION: SIMULATOR_UDID=\$\$SIMULATOR_UDID" && exit 1' > \$@
+""",
+)
+
+sh_binary(
+  name = "post_action_fail",
+  srcs = [":post_action_fail_gen"],
+)
+
+ios_xctestrun_runner(
+    name = "ios_x86_64_sim_reuse_disabled_runner_with_failing_post_action",
+    device_type = "iPhone Xs",
+    post_action = ":post_action_fail",
+    post_action_determines_exit_code = True,
+    reuse_simulator = False,
+)
+
 ios_xctestrun_runner(
     name = "ios_x86_64_sim_runner_with_hooks",
     device_type = "iPhone Xs",
@@ -411,6 +433,14 @@ ios_unit_test(
     deps = [":fail_unit_test_lib"],
     minimum_os_version = "${MIN_OS_IOS}",
     runner = ":ios_x86_64_sim_runner_with_soft_fail",
+)
+
+ios_unit_test(
+    name = 'PassingUnitTestWithFailingPostAction',
+    infoplists = ["PassUnitTest-Info.plist"],
+    deps = [":pass_unit_test_lib"],
+    minimum_os_version = "${MIN_OS_IOS}",
+    runner = ":ios_x86_64_sim_reuse_disabled_runner_with_failing_post_action",
 )
 
 ios_unit_test(
@@ -904,6 +934,20 @@ function test_ios_unit_test_soft_fail() {
   expect_log "Test Suite 'SoftFailingUnitTest.xctest' failed"
   expect_log "Executed 1 test, with 1 failure"
   expect_log "POST-ACTION: Soft failing."
+}
+
+function test_ios_unit_test_failing_post_action_deletes_simulator() {
+  create_sim_runners
+  create_ios_unit_tests
+  ! do_ios_test //ios:PassingUnitTestWithFailingPostAction || fail "should fail"
+
+  expect_log "Executed 4 tests, with 0 failures"
+  expect_log "error: post_action exited with '1'"
+  simulator_id=$(sed -n 's/^POST-ACTION: SIMULATOR_UDID=//p' "$TEST_log" | tail -n1)
+  [[ -n "$simulator_id" ]] || fail "post_action did not print the simulator's UDID"
+  if xcrun simctl list devices | grep -q "$simulator_id"; then
+    fail "simulator $simulator_id was not deleted"
+  fi
 }
 
 function test_ios_unit_test_with_host_fail() {
