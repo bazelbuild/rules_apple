@@ -23,6 +23,10 @@ load(
     "analysis_output_group_info_files_test",
 )
 load(
+    "//test/starlark_tests/rules:analysis_runfiles_test.bzl",
+    "analysis_runfiles_test",
+)
+load(
     "//test/starlark_tests/rules:apple_dsym_bundle_info_test.bzl",
     "apple_dsym_bundle_info_test",
 )
@@ -37,6 +41,10 @@ load(
 load(
     "//test/starlark_tests/rules:infoplist_contents_test.bzl",
     "infoplist_contents_test",
+)
+load(
+    "//test/starlark_tests/rules:output_text_match_test.bzl",
+    "output_text_match_test",
 )
 load(
     ":common.bzl",
@@ -182,6 +190,39 @@ def ios_ui_test_test_suite(name):
         target_under_test = "//test/starlark_tests/targets_under_test/ios:ui_test_with_base_bundle_id_derived_bundle_id",
         expected_values = {
             "CFBundleIdentifier": "com.bazel.app.example.ui-test-with-base-bundle-id-derived-bundle-id",
+        },
+        tags = [name],
+    )
+
+    # Tests that the UI test runner app is signed with `xctrunner_provisioning_profile` when one is
+    # set, and with the test host's profile otherwise.
+    analysis_runfiles_test(
+        name = "{}_xctrunner_provisioning_profile_runfiles_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:ui_test_with_xctrunner_provisioning_profile",
+        expected_runfiles = [
+            "test/testdata/provisioning/integration_testing_ios.mobileprovision",
+        ],
+        tags = [name],
+    )
+
+    output_text_match_test(
+        name = "{}_xctrunner_provisioning_profile_runner_script_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:ui_test_with_xctrunner_provisioning_profile",
+        files_match = {
+            "ios/ui_test_with_xctrunner_provisioning_profile": [
+                "xctrunner_mobileprovision_path=\"test/testdata/provisioning/integration_testing_ios.mobileprovision\"",
+            ],
+        },
+        tags = [name],
+    )
+
+    output_text_match_test(
+        name = "{}_no_xctrunner_provisioning_profile_runner_script_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:ui_test",
+        files_match = {
+            "ios/ui_test": [
+                "xctrunner_mobileprovision_path=\"\"",
+            ],
         },
         tags = [name],
     )
