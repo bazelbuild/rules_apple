@@ -19,9 +19,7 @@ import fcntl
 import hashlib
 import json
 import os
-import pwd
 import random
-import shutil
 import string
 import subprocess
 import sys
@@ -155,7 +153,7 @@ class _SlimError(Exception):
 class _SlimConfig:
     """How to slim a simulator with https://github.com/MobAI-App/simslim."""
 
-    binary: Optional[str] = None
+    binary: str
     profile: Optional[str] = None
     except_categories: List[str] = field(default_factory=list)
     required_features: List[str] = field(default_factory=list)
@@ -185,20 +183,6 @@ def _default_device_name(
     # reboots, so slim simulators must not share a name (and therefore a reused
     # device) with stock ones, nor with slim ones that keep other daemons.
     return f"BAZEL_TEST_SLIM{slim.variant()}_{device_type}_{os_version}"
-
-
-def _find_simslim() -> Optional[str]:
-    found = shutil.which("simslim")
-    if found:
-        return found
-    # Bazel runs tests with a minimal PATH (and possibly a fake HOME), so also
-    # look in the places Homebrew and `go install` put the binary.
-    home = pwd.getpwuid(os.getuid()).pw_dir
-    for directory in ("/opt/homebrew/bin", "/usr/local/bin", f"{home}/go/bin"):
-        candidate = os.path.join(directory, "simslim")
-        if os.access(candidate, os.X_OK):
-            return candidate
-    return None
 
 
 def _run_simslim(binary: str, args: List[str], quiet: bool = False) -> int:
@@ -241,8 +225,7 @@ def _slim_shutdown_simulator(simulator_id: str, slim: _SlimConfig) -> None:
     cheaper than booting a stock simulator and stopping them afterwards.
     Failures are ignored: `_ensure_slim` runs after the boot and reports them.
     """
-    if slim.binary:
-        _run_simslim(slim.binary, ["on", simulator_id, *slim.profile_args()])
+    _run_simslim(slim.binary, ["on", simulator_id, *slim.profile_args()])
 
 
 def _ensure_slim(simulator_id: str, slim: _SlimConfig) -> None:
@@ -258,13 +241,6 @@ def _ensure_slim(simulator_id: str, slim: _SlimConfig) -> None:
         return False
 
     def _slim() -> bool:
-        if not slim.binary:
-            return _fail(
-                "a slim simulator was requested but 'simslim' was not found. "
-                "Provide it with the 'simslim' attribute of "
-                "'slim_simulator_creator' or SIMSLIM_BINARY, or install it "
-                "with 'brew install mobai-app/tap/simslim'"
-            )
         profile_args = slim.profile_args()
         # `verify` lists every daemon that drifted, which for a stock device is
         # all of them, so don't forward that.
@@ -400,7 +376,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--simslim",
         required=False,
         default=None,
-        help="The simslim binary to use; default is the one installed on the machine",
+        help="The simslim binary to slim the simulator with; required by --slim",
     )
     parser.add_argument(
         "--slim-profile",
@@ -433,39 +409,30 @@ def _split(value: Optional[str]) -> List[str]:
     return sorted({item.strip() for item in (value or "").split(",") if item.strip()})
 
 
-def _env_flag(name: str) -> bool:
-    return os.getenv(name, default="").lower() in ("1", "true")
-
-
 def _slim_config(
     parser: argparse.ArgumentParser, args: Namespace
 ) -> Optional[_SlimConfig]:
-    slim = args.slim if args.slim is not None else _env_flag("SIMULATOR_SLIM")
-    if not slim:
+    if not args.slim:
         return None
 
-    except_categories = _split(
-        args.slim_except or os.getenv("SIMULATOR_SLIM_EXCEPT")
-    )
+    # Deliberately not looked up in the machine: which simslim is used, and
+    # with it what gets disabled, is decided by the build.
+    if not args.simslim:
+        parser.error("--slim requires the simslim binary to be passed with --simslim")
+    binary = os.path.abspath(args.simslim)
+    if not os.access(binary, os.X_OK):
+        parser.error(f"simslim binary '{binary}' is not an executable file")
+
+    except_categories = _split(args.slim_except)
     if args.slim_profile and except_categories:
         parser.error("A slim profile can't be combined with categories to leave enabled")
 
-    binary = args.simslim or os.getenv("SIMSLIM_BINARY")
-    if binary:
-        binary = os.path.abspath(binary)
-        if not os.access(binary, os.X_OK):
-            parser.error(f"simslim binary '{binary}' is not an executable file")
-
     return _SlimConfig(
-        binary=binary or _find_simslim(),
+        binary=binary,
         profile=args.slim_profile,
         except_categories=except_categories,
         required_features=_split(args.slim_requires),
-        strict=(
-            args.slim_strict
-            if args.slim_strict is not None
-            else _env_flag("SIMULATOR_SLIM_STRICT")
-        ),
+        strict=bool(args.slim_strict),
     )
 
 

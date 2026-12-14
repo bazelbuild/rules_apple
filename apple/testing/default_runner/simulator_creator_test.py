@@ -81,18 +81,17 @@ class SimulatorCreatorSlimTest(unittest.TestCase):
             binary.write("#!/bin/bash\n")
         os.chmod(self.simslim_binary, 0o755)
 
-    def _run(self, fake, args, env=None, found_simslim="/host/simslim"):
+    def _run(self, fake, args, simslim=True):
         """Runs the creator, returns its exit code, stdout and stderr."""
         stdout, stderr = io.StringIO(), io.StringIO()
         argv = ["simulator_creator", "--device-type", "iPhone 16", "--os-version", "18.0"]
+        if simslim and "--slim" in args:
+            argv += ["--simslim", self.simslim_binary]
         patches = [
             mock.patch.object(sys, "argv", argv + args),
-            mock.patch.dict(os.environ, env or {}, clear=True),
+            mock.patch.dict(os.environ, {}, clear=True),
             mock.patch.object(simulator_creator, "_simctl", fake.simctl),
             mock.patch.object(simulator_creator, "_run_simslim", fake.simslim),
-            mock.patch.object(
-                simulator_creator, "_find_simslim", return_value=found_simslim
-            ),
             mock.patch.object(simulator_creator, "_device_lock", contextlib.nullcontext),
             mock.patch.object(simulator_creator.time, "sleep"),
             contextlib.redirect_stdout(stdout),
@@ -129,19 +128,37 @@ class SimulatorCreatorSlimTest(unittest.TestCase):
         commands = [args[0] for args in fake.simctl_calls]
         self.assertLess(commands.index("create"), commands.index("bootstatus"))
 
-    def test_env_enables_slim(self):
+    def test_except_categories(self):
         fake = _FakeSimulators()
-        self._run(fake, [], env={
-            "SIMULATOR_SLIM": "1",
-            "SIMULATOR_SLIM_EXCEPT": "store, icloud",
-            "SIMSLIM_BINARY": self.simslim_binary,
-        })
+        self._run(fake, ["--slim", "--slim-except", "store, icloud"])
         self.assertEqual(
             self._device_names(fake), ["BAZEL_TEST_SLIM+icloud+store_iPhone 16_18.0"]
         )
         self.assertEqual(
             fake.simslim_calls[-1], ["verify", _UDID, "--except", "icloud,store"]
         )
+
+    def test_simslim_is_not_looked_up_in_the_machine(self):
+        fake = _FakeSimulators()
+        exit_code, _, stderr = self._run(fake, ["--slim"], simslim=False)
+        self.assertEqual(exit_code, 2)
+        self.assertIn("--slim requires the simslim binary", stderr)
+        self.assertEqual(fake.devices, [])
+
+    def test_failed_simulator_that_isnt_reused_is_deleted(self):
+        fake = _FakeSimulators(verify=(1,), on=3)
+        exit_code, stdout, _ = self._run(
+            fake, ["--slim", "--slim-strict", "--no-reuse-simulator"]
+        )
+        self.assertEqual(exit_code, 1)
+        self.assertEqual(stdout, "")
+        self.assertIn(["delete", _UDID], fake.simctl_calls)
+
+    def test_failed_reused_simulator_is_kept(self):
+        fake = _FakeSimulators(verify=(1,), on=3)
+        exit_code, _, _ = self._run(fake, ["--slim", "--slim-strict"])
+        self.assertEqual(exit_code, 1)
+        self.assertNotIn(["delete", _UDID], fake.simctl_calls)
 
     def test_stock_simulator_is_not_reused_as_slim(self):
         fake = _FakeSimulators(devices=[
@@ -198,37 +215,6 @@ class SimulatorCreatorSlimTest(unittest.TestCase):
         self.assertIn("can't be combined", stderr)
         self.assertEqual(fake.devices, [])
 
-    def test_missing_simslim_warns(self):
-        fake = _FakeSimulators()
-        exit_code, stdout, stderr = self._run(fake, ["--slim"], found_simslim=None)
-        self.assertEqual(exit_code, 0)
-        self.assertEqual(stdout, _UDID + "\n")
-        self.assertIn("warning: a slim simulator was requested", stderr)
-        self.assertEqual(fake.simslim_calls, [])
-
-    def test_missing_simslim_fails_when_strict(self):
-        fake = _FakeSimulators()
-        exit_code, stdout, stderr = self._run(
-            fake, ["--slim", "--slim-strict", "--no-reuse-simulator"], found_simslim=None
-        )
-        self.assertEqual(exit_code, 1)
-        self.assertEqual(stdout, "")
-        self.assertIn("error: a slim simulator was requested", stderr)
-        # The simulator that was created for this run doesn't leak.
-        self.assertIn(["delete", _UDID], fake.simctl_calls)
-
-    def test_strict_env(self):
-        fake = _FakeSimulators()
-        exit_code, _, _ = self._run(
-            fake,
-            [],
-            env={"SIMULATOR_SLIM": "1", "SIMULATOR_SLIM_STRICT": "1"},
-            found_simslim=None,
-        )
-        self.assertEqual(exit_code, 1)
-        # Reused simulators are left for the next run.
-        self.assertNotIn(["delete", _UDID], fake.simctl_calls)
-
     def test_failing_simslim_warns_or_fails(self):
         for strict, expected_exit_code in (("--no-slim-strict", 0), ("--slim-strict", 1)):
             fake = _FakeSimulators(verify=(1,), on=3)
@@ -253,14 +239,6 @@ class SimulatorCreatorSlimTest(unittest.TestCase):
         self.assertEqual(stdout, "")
         self.assertIn("required features (push)", stderr)
 
-    def test_required_features_are_not_checked_on_a_stock_simulator(self):
-        fake = _FakeSimulators()
-        exit_code, _, _ = self._run(
-            fake, ["--slim", "--slim-requires", "push"], found_simslim=None
-        )
-        self.assertEqual(exit_code, 0)
-        self.assertEqual(fake.simslim_calls, [])
-
     def test_simslim_that_cant_be_executed_is_a_failure(self):
         # No shebang nor a binary format the kernel knows about.
         with open(self.simslim_binary, "w") as binary:
@@ -272,7 +250,9 @@ class SimulatorCreatorSlimTest(unittest.TestCase):
 
     def test_simslim_binary_must_exist(self):
         fake = _FakeSimulators()
-        exit_code, _, stderr = self._run(fake, ["--slim", "--simslim", "/nonexistent"])
+        exit_code, _, stderr = self._run(
+            fake, ["--slim", "--simslim", "/nonexistent"], simslim=False
+        )
         self.assertEqual(exit_code, 2)
         self.assertIn("is not an executable file", stderr)
 

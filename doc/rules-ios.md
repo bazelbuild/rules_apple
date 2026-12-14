@@ -756,8 +756,6 @@ Slimming is stored in the simulator, so slim simulators are created with a diffe
 
 `simslim` has timeouts that may need to be raised in slow machines, which can be done with `--test_env=SIMSLIM_BOOT_TIMEOUT=15m` and `--test_env=SIMSLIM_SPAWN_TIMEOUT=5m`.
 
-To try slim simulators without changing any target, the default `create_simulator_action` also slims the simulator when tests run with `--test_env=SIMULATOR_SLIM=1`. `SIMULATOR_SLIM_EXCEPT`, `SIMULATOR_SLIM_STRICT` and `SIMSLIM_BINARY` are the equivalents of `except_categories`, `strict` and `simslim`; unlike with this rule, the default there is to not be strict.
-
 Simulators that are no longer used, like the stock ones after switching to slim ones, can be listed and deleted with `bazel run @rules_apple//apple/testing/default_runner:simulator_pruner`.
 
 **ATTRIBUTES**
@@ -769,8 +767,8 @@ Simulators that are no longer used, like the stock ones after switching to slim 
 | <a id="slim_simulator_creator-except_categories"></a>except_categories |  The `simslim` categories to leave enabled, for tests that depend on them. E.g. `["store", "icloud"]` for tests that use push notifications, StoreKit or the keychain. `simslim profiles` lists the categories and what they disable. Can't be combined with `profile`.   | List of strings | optional |  `[]`  |
 | <a id="slim_simulator_creator-profile"></a>profile |  A [`simslim` profile file](https://github.com/MobAI-App/simslim#profile-files) with the categories and the individual daemons to leave enabled. Can't be combined with `except_categories`.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 | <a id="slim_simulator_creator-required_features"></a>required_features |  The features that the tests need, as known by `simslim doctor --list`. E.g. `["push", "storekit"]`. If any of them doesn't work in the slim simulator the tests fail before they run, with the list of disabled daemons that broke it.   | List of strings | optional |  `[]`  |
-| <a id="slim_simulator_creator-simslim"></a>simslim |  The `simslim` binary to use, e.g. one fetched with `http_archive` from a pinned release. If not set, the `simslim` installed on the machine running the tests is used: the one in `PATH`, `/opt/homebrew/bin`, `/usr/local/bin` or `~/go/bin`.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
-| <a id="slim_simulator_creator-strict"></a>strict |  Whether to fail the tests if the simulator can't be slimmed, e.g. because `simslim` isn't installed. If disabled a warning is printed and the tests run on the simulator as is, which then uses as much memory as a stock one.   | Boolean | optional |  `True`  |
+| <a id="slim_simulator_creator-simslim"></a>simslim |  The `simslim` binary to use. The default is a release pinned by these rules, that is only fetched if a `slim_simulator_creator` is used and that only runs in Apple silicon Macs; set it to use another version or one built from source. The `simslim` installed on the machine running the tests, if any, is never used.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@simslim"`  |
+| <a id="slim_simulator_creator-strict"></a>strict |  Whether to fail the tests if the simulator can't be slimmed, e.g. because `simslim` doesn't support the simulator runtime. If disabled a warning is printed and the tests run on the simulator as is, which then uses as much memory as a stock one.   | Boolean | optional |  `True`  |
 
 
 <a id="ios_ui_test"></a>

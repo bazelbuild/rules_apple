@@ -146,8 +146,8 @@ py_binary(
     visibility = ["//visibility:public"],
 )
 
-# Requires simslim to be installed in the machine running the tests, see
-# slim_simulator_creator for how to provide it or configure what's disabled.
+# Slims the simulators with the simslim release pinned in MODULE.bazel and its
+# default configuration.
 slim_simulator_creator(
     name = "ios_slim_simulator_creator",
     visibility = ["//visibility:public"],
