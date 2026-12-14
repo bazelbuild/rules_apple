@@ -549,7 +549,6 @@ def _macos_application_impl(ctx):
         bundling_tasks = pending_bundling_tasks,
         cc_configured_features = cc_configured_features,
         entitlements = entitlements,
-        ipa_post_processor = ctx.executable.ipa_post_processor,
         mac_exec_group = mac_exec_group,
         platform_prerequisites = platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
@@ -1107,7 +1106,6 @@ def _macos_framework_impl(ctx):
         bundle_name = bundle_name,
         bundling_tasks = pending_bundling_tasks,
         cc_configured_features = cc_configured_features,
-        ipa_post_processor = ctx.executable.ipa_post_processor,
         mac_exec_group = mac_exec_group,
         platform_prerequisites = platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
@@ -2306,7 +2304,6 @@ macos_application = rule_factory.create_apple_rule(
             is_mandatory = False,
         ),
         rule_attrs.infoplist_attrs(),
-        rule_attrs.ipa_post_processor_attrs(),
         rule_attrs.platform_attrs(
             add_environment_plist = True,
             platform_type = "macos",
@@ -2439,7 +2436,6 @@ macos_framework = rule_factory.create_apple_rule(
             is_mandatory = False,
         ),
         rule_attrs.infoplist_attrs(),
-        rule_attrs.ipa_post_processor_attrs(),
         rule_attrs.platform_attrs(
             add_environment_plist = True,
             platform_type = "macos",

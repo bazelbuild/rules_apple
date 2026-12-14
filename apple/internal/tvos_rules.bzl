@@ -547,7 +547,6 @@ def _tvos_application_impl(ctx):
         bundling_tasks = pending_bundling_tasks,
         cc_configured_features = cc_configured_features,
         entitlements = entitlements,
-        ipa_post_processor = ctx.executable.ipa_post_processor,
         mac_exec_group = mac_exec_group,
         platform_prerequisites = platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
@@ -1386,7 +1385,6 @@ tvos_application = rule_factory.create_apple_rule(
             allowed_families = rule_attrs.defaults.allowed_families.tvos,
         ),
         rule_attrs.infoplist_attrs(),
-        rule_attrs.ipa_post_processor_attrs(),
         rule_attrs.platform_attrs(
             add_environment_plist = True,
             platform_type = "tvos",

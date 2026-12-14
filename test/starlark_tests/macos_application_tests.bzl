@@ -1093,15 +1093,6 @@ analysis_target_actions_xplat_codesigning_test = make_analysis_target_actions_te
     },
 )
 
-analysis_target_actions_tree_artifacts_xplat_codesigning_test = make_analysis_target_actions_test(
-    config_settings = {
-        build_settings_labels.force_codesigningtool_on_mac: False,
-        build_settings_labels.signing_certificate_name: "",
-        build_settings_labels.use_tree_artifacts_outputs: True,
-        "//command_line_option:macos_cpus": "arm64",
-    },
-)
-
 analysis_target_actions_macos_codesigning_test = make_analysis_target_actions_test(
     config_settings = {
         build_settings_labels.force_codesigningtool_on_mac: True,
@@ -1128,32 +1119,6 @@ def macos_application_test_suite(name):
         name = "{}_codesign_test".format(name),
         build_type = "device",
         target_under_test = "//test/starlark_tests/targets_under_test/macos:app",
-        verifier_script = "verifier_scripts/codesign_verifier.sh",
-        tags = [name],
-    )
-
-    # Verifies that a macOS app pinned to macOS by ipa_post_processor and ad-hoc signed via
-    # adhoc_sign (ProcessAndSign and BundleTreeApp on Darwin when force_codesigningtool_on_mac is
-    # False) passes `codesign --verify`.
-    apple_verification_test(
-        name = "{}_xplat_codesigning_with_post_processor_codesign_test".format(name),
-        build_type = "device",
-        build_settings = {
-            build_settings_labels.force_codesigningtool_on_mac: "False",
-        },
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:macos_app_w_post_processor",
-        verifier_script = "verifier_scripts/codesign_verifier.sh",
-        tags = [name],
-    )
-
-    apple_verification_test(
-        name = "{}_xplat_codesigning_tree_artifact_with_post_processor_codesign_test".format(name),
-        build_type = "device",
-        build_settings = {
-            build_settings_labels.force_codesigningtool_on_mac: "False",
-            build_settings_labels.use_tree_artifacts_outputs: "True",
-        },
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:macos_app_w_post_processor",
         verifier_script = "verifier_scripts/codesign_verifier.sh",
         tags = [name],
     )
@@ -1883,20 +1848,6 @@ Apple enhanced security features were requested, but the build is missing the re
         tags = [name],
     )
 
-    archive_contents_test(
-        name = "{}_post_processor_test".format(name),
-        build_type = "device",
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:macos_app_w_post_processor",
-        contains = [
-            "$RESOURCE_ROOT/post_processed.txt",
-        ],
-        text_test_file = "$RESOURCE_ROOT/post_processed.txt",
-        text_test_values = [
-            "^post-processed$",
-        ],
-        tags = [name],
-    )
-
     analysis_failure_message_with_intel_test(
         name = "{}_x86_64_macos_27_failure_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:app_minimum_os_intel_deprecation",
@@ -2011,35 +1962,6 @@ Apple enhanced security features were requested, but the build is missing the re
             "no-sandbox": "1",
             "requires-darwin": "",
         },
-        tags = [name],
-    )
-
-    analysis_target_actions_xplat_codesigning_test(
-        name = "{}_process_and_sign_xplat_codesigning_with_post_processor_uses_adhoc_sign_on_darwin_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:macos_app_w_post_processor",
-        target_mnemonic = "ProcessAndSign",
-        expected_argv = ["should_sign", "should_process"],
-        expected_content = ["adhoc_sign"],
-        not_expected_content = ["/usr/bin/codesign"],
-        expected_execution_requirements = {"requires-darwin": ""},
-        not_expected_execution_requirements = [
-            "no-cache",
-            "no-sandbox",
-        ],
-        tags = [name],
-    )
-
-    analysis_target_actions_tree_artifacts_xplat_codesigning_test(
-        name = "{}_bundle_tree_app_xplat_codesigning_with_post_processor_uses_adhoc_sign_on_darwin_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:macos_app_w_post_processor",
-        target_mnemonic = "BundleTreeApp",
-        expected_content = ["adhoc_sign"],
-        not_expected_content = ["/usr/bin/codesign"],
-        expected_execution_requirements = {"requires-darwin": ""},
-        not_expected_execution_requirements = [
-            "no-remote",
-            "no-sandbox",
-        ],
         tags = [name],
     )
 

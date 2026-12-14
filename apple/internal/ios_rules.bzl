@@ -1269,7 +1269,6 @@ def _ios_framework_impl(ctx):
         bundle_name = bundle_name,
         bundling_tasks = pending_bundling_tasks,
         cc_configured_features = cc_configured_features,
-        ipa_post_processor = ctx.executable.ipa_post_processor,
         mac_exec_group = mac_exec_group,
         platform_prerequisites = platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
@@ -1633,7 +1632,6 @@ def _ios_extension_impl(ctx):
         bundling_tasks = pending_bundling_tasks,
         cc_configured_features = cc_configured_features,
         entitlements = entitlements,
-        ipa_post_processor = ctx.executable.ipa_post_processor,
         mac_exec_group = mac_exec_group,
         platform_prerequisites = platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
@@ -2115,7 +2113,6 @@ def _ios_imessage_extension_impl(ctx):
         bundling_tasks = pending_bundling_tasks,
         cc_configured_features = cc_configured_features,
         entitlements = entitlements,
-        ipa_post_processor = ctx.executable.ipa_post_processor,
         mac_exec_group = mac_exec_group,
         platform_prerequisites = platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
@@ -2333,6 +2330,7 @@ ios_extension = rule_factory.create_apple_rule(
         ),
         rule_attrs.extensionkit_attrs(),
         rule_attrs.infoplist_attrs(),
+        # No-op; retained temporarily while remaining callers pass `ipa_post_processor = None`.
         rule_attrs.ipa_post_processor_attrs(),
         rule_attrs.platform_attrs(
             platform_type = "ios",
@@ -2394,7 +2392,6 @@ ios_framework = rule_factory.create_apple_rule(
             is_mandatory = True,
         ),
         rule_attrs.infoplist_attrs(),
-        rule_attrs.ipa_post_processor_attrs(),
         rule_attrs.platform_attrs(
             platform_type = "ios",
             add_environment_plist = True,
@@ -2511,7 +2508,6 @@ ios_imessage_extension = rule_factory.create_apple_rule(
             is_mandatory = True,
         ),
         rule_attrs.infoplist_attrs(),
-        rule_attrs.ipa_post_processor_attrs(),
         rule_attrs.platform_attrs(
             platform_type = "ios",
             add_environment_plist = True,
