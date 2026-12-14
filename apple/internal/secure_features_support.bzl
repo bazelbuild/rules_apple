@@ -410,6 +410,13 @@ def _normalized_label_str(rule_label):
 def _is_allowed_arm64e_without_enhanced_security(rule_label):
     return _normalized_label_str(rule_label) in _ALLOWED_USERS_OF_ARM64E_WITHOUT_ENHANCED_SECURITY
 
+def _checked_allocations_capability_name(checked_allocations_features):
+    if checked_allocations_features == [_CHECKED_ALLOCATIONS_ENFORCE_CPA_OVERFLOW]:
+        return "Checked Pointer Arithmetic"
+    if _CHECKED_ALLOCATIONS_ENFORCE_CPA_OVERFLOW in checked_allocations_features:
+        return "Hardware Memory Tagging (ARM MTE) / Checked Pointer Arithmetic"
+    return "Hardware Memory Tagging (ARM MTE)"
+
 def _validate_checked_allocations_dependencies(*, requested_features, rule_label):
     missing_parent_subfeatures = sorted(list(
         requested_features & _CHECKED_ALLOCATIONS_SUBFEATURES,
@@ -417,12 +424,13 @@ def _validate_checked_allocations_dependencies(*, requested_features, rule_label
     if missing_parent_subfeatures and _CHECKED_ALLOCATIONS not in requested_features:
         fail(
             """
-Requested ARM MTE sub-feature(s) {subfeatures} at `{rule_label}`, but the parent \
+Requested {capability_name} sub-feature(s) {subfeatures} at `{rule_label}`, but the parent \
 "{checked_allocations}" feature is missing from `secure_features`.
 
 Please add "{checked_allocations}" (along with "{required_xcode_26_opt_in}") to `secure_features` \
 at `{rule_label}`, or remove {subfeatures}.
 """.format(
+                capability_name = _checked_allocations_capability_name(missing_parent_subfeatures),
                 checked_allocations = _CHECKED_ALLOCATIONS,
                 required_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN,
                 rule_label = str(rule_label),
@@ -549,13 +557,33 @@ Unsupported expected_secure_features declared at `{rule_label}`:
 
 Please remove these from this target's "expected_secure_features" attribute.
 
-The full list of supported secure_features is:
+The full list of supported expected_secure_features is:
 {all_supported_features}
 """.format(
-            all_supported_features = str(sorted(list(_SUPPORTED_SECURE_FEATURES))),
+            all_supported_features = str(sorted(list(
+                _SUPPORTED_SECURE_FEATURES - _ALL_CHECKED_ALLOCATIONS_SECURE_FEATURES,
+            ))),
             rule_label = str(rule_label),
             unsupported_features = str(sorted(list(unsupported_expected_secure_features))),
         ))
+
+    checked_allocations_features = sorted(list(
+        declared_expected_secure_features & _ALL_CHECKED_ALLOCATIONS_SECURE_FEATURES,
+    ))
+    if checked_allocations_features:
+        fail(
+            """
+{capability_name} secure_features {checked_allocations_features} are process-level entitlements \
+and cannot be set in `expected_secure_features` on precompiled import `{rule_label}`.
+
+Remove them from `expected_secure_features` and set them on the consuming application or \
+extension target instead.
+""".format(
+                capability_name = _checked_allocations_capability_name(checked_allocations_features),
+                checked_allocations_features = str(checked_allocations_features),
+                rule_label = str(rule_label),
+            ),
+        )
 
     requested_secure_features = cc_configured_features.enabled_features & _SUPPORTED_SECURE_FEATURES
     if not requested_secure_features:
@@ -617,24 +645,53 @@ The full list of supported secure_features is:
     if checked_allocations_features and not supports_entitlements:
         fail(
             """
-ARM MTE secure_features {checked_allocations_features} are process-level entitlements and cannot \
-be set on non-entitled target `{rule_label}`.
+{capability_name} secure_features {checked_allocations_features} are process-level entitlements \
+and cannot be set on non-entitled target `{rule_label}`.
 
 Set them on the consuming application or extension target instead.
 """.format(
+                capability_name = _checked_allocations_capability_name(checked_allocations_features),
                 checked_allocations_features = str(checked_allocations_features),
                 rule_label = str(rule_label),
             ),
         )
 
     if checked_allocations_features:
+        has_cpa = _CHECKED_ALLOCATIONS_ENFORCE_CPA_OVERFLOW in checked_allocations_features
+        has_non_cpa_mte = len(checked_allocations_features) > (1 if has_cpa else 0)
         for cc_toolchain in cc_toolchain_forwarder.values():
             target_os = cc_toolchain[ApplePlatformInfo].target_os
             if target_os not in _CHECKED_ALLOCATIONS_SUPPORTED_OSES:
+                if has_cpa and not has_non_cpa_mte:
+                    fail(
+                        """
+Target `{rule_label}` requested "{cpa_feature}" for `{target_os}`, but Checked Pointer Arithmetic \
+is only supported on {cpa_supported_oses}.
+""".format(
+                            cpa_feature = _CHECKED_ALLOCATIONS_ENFORCE_CPA_OVERFLOW,
+                            cpa_supported_oses = str(sorted(list(_CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES))),
+                            rule_label = str(rule_label),
+                            target_os = target_os,
+                        ),
+                    )
+                if has_cpa:
+                    fail(
+                        """
+Target `{rule_label}` requested {checked_allocations_features} for `{target_os}`, but Hardware \
+Memory Tagging (ARM MTE) is only supported on {supported_oses} and Checked Pointer Arithmetic is \
+only supported on {cpa_supported_oses}.
+""".format(
+                            checked_allocations_features = str(checked_allocations_features),
+                            cpa_supported_oses = str(sorted(list(_CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES))),
+                            rule_label = str(rule_label),
+                            supported_oses = str(sorted(list(_CHECKED_ALLOCATIONS_SUPPORTED_OSES))),
+                            target_os = target_os,
+                        ),
+                    )
                 fail(
                     """
 Target `{rule_label}` requested {checked_allocations_features} for `{target_os}`, but Hardware \
-Memory Tagging is only supported on {supported_oses}.
+Memory Tagging (ARM MTE) is only supported on {supported_oses}.
 """.format(
                         checked_allocations_features = str(checked_allocations_features),
                         rule_label = str(rule_label),
@@ -643,7 +700,7 @@ Memory Tagging is only supported on {supported_oses}.
                     ),
                 )
 
-        if _CHECKED_ALLOCATIONS_ENFORCE_CPA_OVERFLOW in requested_secure_features:
+        if has_cpa:
             for cc_toolchain in cc_toolchain_forwarder.values():
                 target_os = cc_toolchain[ApplePlatformInfo].target_os
                 if target_os not in _CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES:

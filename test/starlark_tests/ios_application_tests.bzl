@@ -3795,7 +3795,7 @@ directories.
         name = "{}_checked_allocations_subfeature_missing_parent_should_fail_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_subfeature_without_checked_allocations",
         expected_error = """
-Requested ARM MTE sub-feature(s) ["apple.checked_allocations_soft_mode"] at \
+Requested Hardware Memory Tagging (ARM MTE) sub-feature(s) ["apple.checked_allocations_soft_mode"] at \
 `//test/starlark_tests/targets_under_test/ios:app_checked_allocations_subfeature_without_checked_allocations`, \
 but the parent "apple.checked_allocations" feature is missing from `secure_features`.
 """,
@@ -3806,7 +3806,7 @@ but the parent "apple.checked_allocations" feature is missing from `secure_featu
         name = "{}_checked_allocations_multiple_subfeatures_missing_parent_should_fail_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_multiple_subfeatures_without_checked_allocations",
         expected_error = """
-Requested ARM MTE sub-feature(s) ["apple.checked_allocations_enable_pure_data", \
+Requested Hardware Memory Tagging (ARM MTE) sub-feature(s) ["apple.checked_allocations_enable_pure_data", \
 "apple.checked_allocations_no_tagged_receive"] at \
 `//test/starlark_tests/targets_under_test/ios:app_checked_allocations_multiple_subfeatures_without_checked_allocations`, \
 but the parent "apple.checked_allocations" feature is missing from `secure_features`.
@@ -3818,8 +3818,8 @@ but the parent "apple.checked_allocations" feature is missing from `secure_featu
         name = "{}_checked_allocations_non_entitled_target_should_fail_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:static_fmwk_with_checked_allocations",
         expected_error = """
-ARM MTE secure_features ["apple.checked_allocations"] are process-level entitlements and cannot be \
-set on non-entitled target \
+Hardware Memory Tagging (ARM MTE) secure_features ["apple.checked_allocations"] are process-level \
+entitlements and cannot be set on non-entitled target \
 `//test/starlark_tests/targets_under_test/ios:static_fmwk_with_checked_allocations`.
 """,
         tags = [name],
@@ -3839,7 +3839,7 @@ Apple enhanced security features were requested, but the build is missing the re
         name = "{}_checked_allocations_cpa_missing_parent_should_fail_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_cpa_without_checked_allocations",
         expected_error = """
-Requested ARM MTE sub-feature(s) ["apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow"] at \
+Requested Checked Pointer Arithmetic sub-feature(s) ["apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow"] at \
 `//test/starlark_tests/targets_under_test/ios:app_checked_allocations_cpa_without_checked_allocations`, \
 but the parent "apple.checked_allocations" feature is missing from `secure_features`.
 """,
@@ -3850,7 +3850,8 @@ but the parent "apple.checked_allocations" feature is missing from `secure_featu
         name = "{}_checked_allocations_cpa_non_entitled_target_should_fail_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:static_fmwk_with_cpa",
         expected_error = """
-ARM MTE secure_features ["apple.checked_allocations", \
+Hardware Memory Tagging (ARM MTE) / Checked Pointer Arithmetic secure_features \
+["apple.checked_allocations", \
 "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow"] are process-level \
 entitlements and cannot be set on non-entitled target \
 `//test/starlark_tests/targets_under_test/ios:static_fmwk_with_cpa`.

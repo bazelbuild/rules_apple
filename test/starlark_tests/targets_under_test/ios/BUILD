@@ -5985,6 +5985,70 @@ apple_dynamic_xcframework_import(
 )
 
 ios_application(
+    name = "app_with_imported_dynamic_xcframework_and_checked_allocations",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    tags = common.fixture_tags,
+    deps = [
+        ":dynamic_xcframework_with_checked_allocations_depending_lib",
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+objc_library(
+    name = "dynamic_xcframework_with_checked_allocations_depending_lib",
+    srcs = [":dynamic_xcframework_depending_lib_file"],
+    tags = common.fixture_tags,
+    deps = [":ios_imported_dynamic_xcframework_with_checked_allocations"],
+)
+
+apple_dynamic_xcframework_import(
+    name = "ios_imported_dynamic_xcframework_with_checked_allocations",
+    expected_secure_features = ["apple.checked_allocations"],
+    features = ["-swift.layering_check_for_c_deps"],
+    tags = common.fixture_tags,
+    xcframework_imports = [":generated_dynamic_xcframework_with_headers"],
+)
+
+ios_application(
+    name = "app_with_imported_dynamic_xcframework_and_cpa",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
+    tags = common.fixture_tags,
+    deps = [
+        ":dynamic_xcframework_with_cpa_depending_lib",
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+objc_library(
+    name = "dynamic_xcframework_with_cpa_depending_lib",
+    srcs = [":dynamic_xcframework_depending_lib_file"],
+    tags = common.fixture_tags,
+    deps = [":ios_imported_dynamic_xcframework_with_cpa"],
+)
+
+apple_dynamic_xcframework_import(
+    name = "ios_imported_dynamic_xcframework_with_cpa",
+    expected_secure_features = [
+        "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+    ],
+    features = ["-swift.layering_check_for_c_deps"],
+    tags = common.fixture_tags,
+    xcframework_imports = [":generated_dynamic_xcframework_with_headers"],
+)
+
+ios_application(
     name = "secure_features_app_with_imported_dynamic_xcframework_and_mismatched_secure_features",
     bundle_id = "com.google.example",
     families = ["iphone"],

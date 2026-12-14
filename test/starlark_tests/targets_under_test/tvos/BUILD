@@ -1614,3 +1614,41 @@ tvos_application(
         "//test/starlark_tests/resources:objc_main_lib",
     ],
 )
+
+tvos_application(
+    name = "app_with_checked_allocations_cpa",
+    bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_tvos.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_tvos.mobileprovision",
+    secure_features = [
+        "apple.checked_allocations",
+        "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+tvos_application(
+    name = "app_with_cpa_only",
+    bundle_id = "com.google.example",
+    entitlements = "//test/starlark_tests/resources:entitlements.plist",
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_tvos.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_tvos.mobileprovision",
+    secure_features = [
+        "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)

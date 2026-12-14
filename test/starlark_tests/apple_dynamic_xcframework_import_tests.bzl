@@ -473,7 +473,39 @@ Please contact the owner of this target to supply a precompiled artifact (likely
         expected_error = """Unsupported expected_secure_features declared at `//test/starlark_tests/targets_under_test/ios:ios_imported_dynamic_xcframework_with_unsupported_expected_secure_features`:
 ["pointer_authentication"]
 
-Please remove these from this target's "expected_secure_features" attribute.""",
+Please remove these from this target's "expected_secure_features" attribute.
+
+The full list of supported expected_secure_features is:
+["apple.additional_runtime_platform_restrictions", "apple.adopt_guard_objects", "apple.enable_enhanced_security", "apple.read_only_platform_memory", "c_bounds_safety", "c_typed_allocator_support", "cpp_bounds_safe_buffers", "cpp_typed_allocator_support", "libcxx_hardened_mode", "security_compiler_warnings", "trivial_auto_var_init", "typed_allocator_support", "warn_unsafe_buffer_usage"]""",
+        tags = [name],
+    )
+
+    analysis_failure_message_test(
+        name = "{}_app_fails_importing_xcframework_with_checked_allocations_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_dynamic_xcframework_and_checked_allocations",
+        expected_error = """
+Hardware Memory Tagging (ARM MTE) secure_features ["apple.checked_allocations"] are process-level \
+entitlements and cannot be set in `expected_secure_features` on precompiled import \
+`//test/starlark_tests/targets_under_test/ios:ios_imported_dynamic_xcframework_with_checked_allocations`.
+
+Remove them from `expected_secure_features` and set them on the consuming application or \
+extension target instead.
+""",
+        tags = [name],
+    )
+
+    analysis_failure_message_test(
+        name = "{}_app_fails_importing_xcframework_with_cpa_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_imported_dynamic_xcframework_and_cpa",
+        expected_error = """
+Checked Pointer Arithmetic secure_features \
+["apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow"] are process-level \
+entitlements and cannot be set in `expected_secure_features` on precompiled import \
+`//test/starlark_tests/targets_under_test/ios:ios_imported_dynamic_xcframework_with_cpa`.
+
+Remove them from `expected_secure_features` and set them on the consuming application or \
+extension target instead.
+""",
         tags = [name],
     )
 

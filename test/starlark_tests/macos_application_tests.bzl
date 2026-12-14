@@ -875,21 +875,23 @@ def _secure_features_entitlements_unit_test_impl(ctx):
         )
 
     # Precompiled frameworks do not need to declare apple.checked_allocations* in
-    # expected_secure_features because MTE is runtime-entitlement-only.
-    secure_features_support.validate_expected_secure_features(
-        cc_configured_features = struct(
-            enabled_features = set([
-                "apple.checked_allocations",
-                "apple.checked_allocations_enable_pure_data",
-                "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
-                "apple.checked_allocations_no_tagged_receive",
-                "apple.checked_allocations_soft_mode",
-                "apple.enable_enhanced_security",
-            ]),
-        ),
-        expected_secure_features = [],
-        rule_label = Label("//test/starlark_tests/targets_under_test/ios:ios_imported_dynamic_xcframework"),
-    )
+    # expected_secure_features because MTE is runtime-entitlement-only, while
+    # apple.enable_enhanced_security remains allowed in expected_secure_features.
+    for expected in [[], ["apple.enable_enhanced_security"]]:
+        secure_features_support.validate_expected_secure_features(
+            cc_configured_features = struct(
+                enabled_features = set([
+                    "apple.checked_allocations",
+                    "apple.checked_allocations_enable_pure_data",
+                    "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+                    "apple.checked_allocations_no_tagged_receive",
+                    "apple.checked_allocations_soft_mode",
+                    "apple.enable_enhanced_security",
+                ]),
+            ),
+            expected_secure_features = expected,
+            rule_label = Label("//test/starlark_tests/targets_under_test/ios:ios_imported_dynamic_xcframework"),
+        )
 
     asserts.equals(
         env,

@@ -465,7 +465,10 @@ Please contact the owner of this target to supply a precompiled artifact (likely
         expected_error = """Unsupported expected_secure_features declared at `//test/starlark_tests/targets_under_test/ios:ios_imported_static_xcframework_with_unsupported_expected_secure_features`:
 ["pointer_authentication"]
 
-Please remove these from this target's "expected_secure_features" attribute.""",
+Please remove these from this target's "expected_secure_features" attribute.
+
+The full list of supported expected_secure_features is:
+["apple.additional_runtime_platform_restrictions", "apple.adopt_guard_objects", "apple.enable_enhanced_security", "apple.read_only_platform_memory", "c_bounds_safety", "c_typed_allocator_support", "cpp_bounds_safe_buffers", "cpp_typed_allocator_support", "libcxx_hardened_mode", "security_compiler_warnings", "trivial_auto_var_init", "typed_allocator_support", "warn_unsafe_buffer_usage"]""",
         tags = [name],
     )
 
