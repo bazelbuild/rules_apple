@@ -327,7 +327,7 @@ def _test_bundle_attrs():
             doc = """
 A list of strings representing Apple Enhanced Security crosstool features that should be enabled for
 this test bundle, independent of the test host (if any). Including
-`"apple.enable_enhanced_security"` is required when building for `arm64e`.
+`"apple.enable_enhanced_security"` is required when building for `arm64e` or `arm64e.x1`.
 """,
         ),
         # We need to add an explicit output attribute so that the output file name from the test

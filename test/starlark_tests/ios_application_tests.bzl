@@ -3859,6 +3859,45 @@ entitlements and cannot be set on non-entitled target \
         tags = [name],
     )
 
+    # OSS-visible embedded `arm64e.x1` enforcement tests (independent of internal allowlists).
+    # An embedded watchos_application does not inherit arm64e.x1 from ios_multi_cpus (it transitions
+    # to arm64_32/arm64), so the embedded watch app analyzes cleanly and only the parent iOS app
+    # fails when watchos_cpus is unset.
+    analysis_failure_message_with_arm64_arm64e_and_arm64e_x1_target_test(
+        name = "{}_embedded_watchos_app_does_not_inherit_ios_arm64e_x1_without_enhanced_security_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos:ios_app_with_watchos_app_with_generic_ext",
+        expected_error = """
+Building `//test/starlark_tests/targets_under_test/watchos:ios_app_with_watchos_app_with_generic_ext` \
+for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by adding \
+"apple.enable_enhanced_security" to the target's `secure_features` attribute.
+""",
+        tags = [name],
+    )
+
+    # Embedded ios_extension and ios_app_clip targets also require apple.enable_enhanced_security
+    # when building arm64e.x1.
+    analysis_failure_message_with_arm64_arm64e_and_arm64e_x1_target_test(
+        name = "{}_embedded_extension_arm64e_x1_without_enhanced_security_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_with_fmwk_and_standard_extension",
+        expected_error = """
+Building `//test/starlark_tests/targets_under_test/ios:ext` \
+for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by adding \
+"apple.enable_enhanced_security" to the target's `secure_features` attribute.
+""",
+        tags = [name],
+    )
+
+    analysis_failure_message_with_arm64_arm64e_and_arm64e_x1_target_test(
+        name = "{}_embedded_app_clip_arm64e_x1_without_enhanced_security_should_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_with_app_clip",
+        expected_error = """
+Building `//test/starlark_tests/targets_under_test/ios:app_clip` \
+for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by adding \
+"apple.enable_enhanced_security" to the target's `secure_features` attribute.
+""",
+        tags = [name],
+    )
+
     # When watchos_cpus explicitly includes arm64e.x1, the embedded watchos_extension fails first
     # because it lacks apple.enable_enhanced_security.
     analysis_failure_message_with_arm64_arm64e_and_arm64e_x1_ios_and_watchos_target_test(
@@ -3996,6 +4035,38 @@ for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by
                 "com.apple.security.hardened-process=true",
                 "com.apple.security.hardened-process.checked-allocations=true",
                 "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_arm64e_x1_cpa_with_soft_mode_rollback_entitlements_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_cpa_with_soft_mode",
+        cpus = {
+            "ios_multi_cpus": ["arm64", "arm64e", "arm64e.x1"],
+            "watchos_cpus": [],
+        },
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.checked-allocations=true",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow=true",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode=true",
                 "com.apple.security.hardened-process.enhanced-security-version-string=2",
             ],
         },

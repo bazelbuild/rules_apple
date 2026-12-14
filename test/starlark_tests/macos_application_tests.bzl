@@ -136,6 +136,26 @@ def _secure_features_entitlements_unit_test_impl(ctx):
     xcode_27 = struct(xcode_version = _xcode_27_0_version)
     xcode_27_beta = struct(xcode_version = _xcode_27_0_beta_version)
 
+    ios_2slice = _fake_cc_toolchain_forwarder([("ios", "arm64"), ("ios", "arm64e")])
+    ios_3slice = _fake_cc_toolchain_forwarder([
+        ("ios", "arm64"),
+        ("ios", "arm64e"),
+        ("ios", "arm64e.x1"),
+    ])
+    ios_x1_only = _fake_cc_toolchain_forwarder([("ios", "arm64e.x1")])
+    watchos_3slice = _fake_cc_toolchain_forwarder([
+        ("watchos", "arm64"),
+        ("watchos", "arm64e"),
+        ("watchos", "arm64e.x1"),
+    ])
+    macos_2slice = _fake_cc_toolchain_forwarder([("macos", "arm64"), ("macos", "arm64e")])
+    macos_3slice = _fake_cc_toolchain_forwarder([
+        ("macos", "arm64"),
+        ("macos", "arm64e"),
+        ("macos", "arm64e.x1"),
+    ])
+    visionos_x1 = _fake_cc_toolchain_forwarder([("visionos", "arm64e.x1")])
+
     asserts.equals(
         env,
         {
@@ -143,6 +163,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             "com.apple.security.hardened-process.enhanced-security-version-string": "1",
         },
         secure_features_support.entitlements_from_secure_features(
+            cc_toolchain_forwarder = macos_2slice,
             rule_label = ctx.label,
             secure_features = ["apple.enable_enhanced_security"],
             xcode_version_config = xcode_26,
@@ -155,6 +176,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             "com.apple.security.hardened-process.enhanced-security-version-string": "1",
         },
         secure_features_support.entitlements_from_secure_features(
+            cc_toolchain_forwarder = macos_2slice,
             rule_label = ctx.label,
             secure_features = [
                 "apple.adopt_guard_objects",
@@ -171,6 +193,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             "com.apple.security.hardened-process.no-guard-objects": True,
         },
         secure_features_support.entitlements_from_secure_features(
+            cc_toolchain_forwarder = macos_2slice,
             rule_label = ctx.label,
             secure_features = ["apple.enable_enhanced_security"],
             xcode_version_config = xcode_27,
@@ -183,6 +206,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             "com.apple.security.hardened-process.enhanced-security-version-string": "2",
         },
         secure_features_support.entitlements_from_secure_features(
+            cc_toolchain_forwarder = macos_2slice,
             rule_label = ctx.label,
             secure_features = [
                 "apple.adopt_guard_objects",
@@ -199,6 +223,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             "com.apple.security.hardened-process.enhanced-security-version-string": "1",
         },
         secure_features_support.entitlements_from_secure_features(
+            cc_toolchain_forwarder = macos_2slice,
             rule_label = ctx.label,
             secure_features = [
                 "apple.checked_allocations",
@@ -216,6 +241,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             "com.apple.security.hardened-process.enhanced-security-version-string": "1",
         },
         secure_features_support.entitlements_from_secure_features(
+            cc_toolchain_forwarder = macos_2slice,
             rule_label = ctx.label,
             secure_features = [
                 "apple.checked_allocations",
@@ -237,6 +263,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             "com.apple.security.hardened-process.no-guard-objects": True,
         },
         secure_features_support.entitlements_from_secure_features(
+            cc_toolchain_forwarder = macos_2slice,
             rule_label = ctx.label,
             secure_features = [
                 "apple.checked_allocations",
@@ -259,6 +286,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             "com.apple.security.hardened-process.enhanced-security-version-string": "2",
         },
         secure_features_support.entitlements_from_secure_features(
+            cc_toolchain_forwarder = macos_2slice,
             rule_label = ctx.label,
             secure_features = [
                 "apple.adopt_guard_objects",
@@ -275,6 +303,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
         env,
         {},
         secure_features_support.entitlements_from_secure_features(
+            cc_toolchain_forwarder = macos_2slice,
             rule_label = ctx.label,
             secure_features = ["trivial_auto_var_init"],
             xcode_version_config = xcode_27,
@@ -284,6 +313,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
         env,
         {},
         secure_features_support.entitlements_from_secure_features(
+            cc_toolchain_forwarder = macos_2slice,
             rule_label = ctx.label,
             secure_features = [],
             xcode_version_config = xcode_27,
@@ -669,26 +699,6 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             ),
         )
 
-    ios_2slice = _fake_cc_toolchain_forwarder([("ios", "arm64"), ("ios", "arm64e")])
-    ios_3slice = _fake_cc_toolchain_forwarder([
-        ("ios", "arm64"),
-        ("ios", "arm64e"),
-        ("ios", "arm64e.x1"),
-    ])
-    ios_x1_only = _fake_cc_toolchain_forwarder([("ios", "arm64e.x1")])
-    watchos_3slice = _fake_cc_toolchain_forwarder([
-        ("watchos", "arm64"),
-        ("watchos", "arm64e"),
-        ("watchos", "arm64e.x1"),
-    ])
-    macos_2slice = _fake_cc_toolchain_forwarder([("macos", "arm64"), ("macos", "arm64e")])
-    macos_3slice = _fake_cc_toolchain_forwarder([
-        ("macos", "arm64"),
-        ("macos", "arm64e"),
-        ("macos", "arm64e.x1"),
-    ])
-    visionos_x1 = _fake_cc_toolchain_forwarder([("visionos", "arm64e.x1")])
-
     # Checked Pointer Arithmetic entitlement emission on iOS (3-slice and single-slice Cider
     # builds), watchOS, and macOS x1 slices when explicitly opted in via the CPA sub-feature.
     for ios_x1_toolchains in [ios_3slice, ios_x1_only]:
@@ -780,7 +790,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
 
     # Without an arm64e.x1 slice (or on an OS without CPA support), the CPA key is not emitted
     # even when the CPA sub-feature is requested (e.g. Simulator or 2-slice builds).
-    for non_cpa_toolchains in [None, ios_2slice, macos_2slice, visionos_x1]:
+    for non_cpa_toolchains in [ios_2slice, macos_2slice, visionos_x1]:
         asserts.equals(
             env,
             {
@@ -2631,15 +2641,30 @@ Apple enhanced security features were requested, but the build is missing the re
     )
 
     enhanced_security_entitlements_options_macos_arm64e_x1_action_test(
+        name = "{}_arm64e_x1_only_omits_mte_and_cpa_profile_keys_on_macos_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_arm64e_x1_only",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        expected_always_matched_keys = [],
+        expected_validation_mode = "error",
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_watchos_arm64e_x1_action_test(
+        name = "{}_arm64e_x1_only_omits_mte_and_cpa_profile_keys_on_watchos_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos:app_arm64e_x1_only",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        expected_always_matched_keys = [],
+        expected_validation_mode = "error",
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_macos_arm64e_x1_action_test(
         name = "{}_checked_pointer_arithmetic_always_matched_profile_key_on_macos_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_checked_allocations_app",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_checked_allocations_cpa",
         expect_enhanced_security_keys_in_extra_keys = False,
         expected_always_matched_keys = [
             "com.apple.security.hardened-process.checked-allocations",
-            "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
             "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
-            "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
-            "com.apple.security.hardened-process.checked-allocations.soft-mode",
         ],
         expected_validation_mode = "error",
         tags = [name],
@@ -2647,21 +2672,59 @@ Apple enhanced security features were requested, but the build is missing the re
 
     enhanced_security_entitlements_options_watchos_arm64e_x1_action_test(
         name = "{}_checked_pointer_arithmetic_always_matched_profile_key_on_watchos_action_test".format(name),
-        target_under_test = "//test/starlark_tests/targets_under_test/watchos:app_checked_allocations",
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos:app_checked_allocations_cpa",
         expect_enhanced_security_keys_in_extra_keys = False,
         expected_always_matched_keys = [
             "com.apple.security.hardened-process.checked-allocations",
             "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
-            "com.apple.security.hardened-process.checked-allocations.soft-mode",
         ],
         expected_validation_mode = "error",
         tags = [name],
     )
 
     archive_contents_test(
+        name = "{}_arm64e_x1_only_slice_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_arm64e_x1_only",
+        cpus = {
+            "macos_cpus": ["arm64", "arm64e", "arm64e.x1"],
+        },
+        binary_test_file = "$BINARY",
+        binary_test_architecture = "arm64e.x1",
+        macho_load_commands_contain = ["cmd LC_BUILD_VERSION", "platform MACOS"],
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_arm64e_x1_only_omits_mte_and_cpa_entitlements_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_arm64e_x1_only",
+        cpus = {
+            "macos_cpus": ["arm64", "arm64e", "arm64e.x1"],
+        },
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    archive_contents_test(
         name = "{}_arm64e_x1_checked_pointer_arithmetic_slice_device_test".format(name),
         build_type = "device",
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_checked_allocations_app",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_checked_allocations_cpa",
         cpus = {
             "macos_cpus": ["arm64", "arm64e", "arm64e.x1"],
         },
@@ -2674,28 +2737,27 @@ Apple enhanced security features were requested, but the build is missing the re
     apple_verification_test(
         name = "{}_arm64e_x1_checked_pointer_arithmetic_entitlements_device_test".format(name),
         build_type = "device",
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_checked_allocations_app",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_checked_allocations_cpa",
         cpus = {
             "macos_cpus": ["arm64", "arm64e", "arm64e.x1"],
         },
         verifier_script = "verifier_scripts/entitlements_verifier.sh",
         env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+            ],
             "ENTITLEMENTS_KEY": [
                 "com.apple.security.hardened-process",
                 "com.apple.security.hardened-process.checked-allocations",
-                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
                 "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
-                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
-                "com.apple.security.hardened-process.checked-allocations.soft-mode",
                 "com.apple.security.hardened-process.enhanced-security-version-string",
             ],
             "ENTITLEMENT_VALUES": [
                 "com.apple.security.hardened-process=true",
                 "com.apple.security.hardened-process.checked-allocations=true",
-                "com.apple.security.hardened-process.checked-allocations.enable-pure-data=true",
                 "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow=true",
-                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive=true",
-                "com.apple.security.hardened-process.checked-allocations.soft-mode=true",
                 "com.apple.security.hardened-process.enhanced-security-version-string=2",
             ],
         },
@@ -2705,7 +2767,7 @@ Apple enhanced security features were requested, but the build is missing the re
     apple_verification_test(
         name = "{}_arm64_and_arm64e_omits_cpa_entitlement_device_test".format(name),
         build_type = "device",
-        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_checked_allocations_app",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_checked_allocations_cpa",
         cpus = {
             "macos_cpus": ["arm64", "arm64e"],
         },
@@ -2713,6 +2775,7 @@ Apple enhanced security features were requested, but the build is missing the re
         env = {
             "ABSENT_ENTITLEMENT_KEYS": [
                 "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
             ],
             "ENTITLEMENTS_KEY": [
                 "com.apple.security.hardened-process",

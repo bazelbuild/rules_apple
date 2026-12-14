@@ -325,7 +325,7 @@ def _crosstool_features_from_secure_features(*, features, name, secure_features)
 
 def _entitlements_from_secure_features(
         *,
-        cc_toolchain_forwarder = None,
+        cc_toolchain_forwarder,
         rule_label,
         secure_features,
         xcode_version_config):
@@ -357,14 +357,13 @@ def _entitlements_from_secure_features(
     if xcode_error:
         fail(xcode_error)
 
-    if cc_toolchain_forwarder != None:
-        arm64e_x1_xcode_error = _validate_arm64e_x1_xcode_version(
-            cc_toolchain_forwarder = cc_toolchain_forwarder,
-            rule_label = rule_label,
-            xcode_version_config = xcode_version_config,
-        )
-        if arm64e_x1_xcode_error:
-            fail(arm64e_x1_xcode_error)
+    arm64e_x1_xcode_error = _validate_arm64e_x1_xcode_version(
+        cc_toolchain_forwarder = cc_toolchain_forwarder,
+        rule_label = rule_label,
+        xcode_version_config = xcode_version_config,
+    )
+    if arm64e_x1_xcode_error:
+        fail(arm64e_x1_xcode_error)
 
     has_mandatory_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN in requested_secure_features
     xcode_version = xcode_version_config.xcode_version()
@@ -527,8 +526,6 @@ def _has_arm64e_x1_slice(cc_toolchain_forwarder):
     return False
 
 def _has_checked_pointer_arithmetic_slice(cc_toolchain_forwarder):
-    if not cc_toolchain_forwarder:
-        return False
     for cc_toolchain in cc_toolchain_forwarder.values():
         apple_platform_info = cc_toolchain[ApplePlatformInfo]
         if (
@@ -621,7 +618,7 @@ def _validate_secure_features_support(
         rule_label,
         secure_features,
         supports_entitlements = False,
-        xcode_version_config = None):
+        xcode_version_config):
     requested_secure_features = set(secure_features) if secure_features else set()
     unsupported_secure_features = requested_secure_features - _SUPPORTED_SECURE_FEATURES
     if unsupported_secure_features:
@@ -656,65 +653,96 @@ Set them on the consuming application or extension target instead.
             ),
         )
 
+    has_enhanced_security_opt_in = _REQUIRED_XCODE_26_OPT_IN in requested_secure_features
+
+    # Collect OS and architecture facts across all split toolchains in a single pre-pass so each
+    # ordered validation below does not repeatedly iterate `cc_toolchain_forwarder.values()`.
+    first_unsupported_mte_os = None
+    first_unsupported_cpa_os = None
+    arm64e_x1_os = None
+    first_disallowed_arm64e_slice = None
+    for cc_toolchain in cc_toolchain_forwarder.values():
+        apple_platform_info = cc_toolchain[ApplePlatformInfo]
+        target_os = apple_platform_info.target_os
+        target_arch = apple_platform_info.target_arch
+        if (
+            first_unsupported_mte_os == None and
+            target_os not in _CHECKED_ALLOCATIONS_SUPPORTED_OSES
+        ):
+            first_unsupported_mte_os = target_os
+        if (
+            first_unsupported_cpa_os == None and
+            target_os not in _CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES
+        ):
+            first_unsupported_cpa_os = target_os
+        if arm64e_x1_os == None and target_arch == _ARM64E_X1_ARCH:
+            arm64e_x1_os = target_os
+        if (
+            first_disallowed_arm64e_slice == None and
+            require_enhanced_security_for_arm64e and
+            _is_arm64e_arch(target_arch) and
+            not has_enhanced_security_opt_in and
+            not (
+                target_arch == "arm64e" and
+                _is_allowed_arm64e_without_enhanced_security(rule_label)
+            )
+        ):
+            first_disallowed_arm64e_slice = apple_platform_info
+
     if checked_allocations_features:
         has_cpa = _CHECKED_ALLOCATIONS_ENFORCE_CPA_OVERFLOW in checked_allocations_features
         has_non_cpa_mte = len(checked_allocations_features) > (1 if has_cpa else 0)
-        for cc_toolchain in cc_toolchain_forwarder.values():
-            target_os = cc_toolchain[ApplePlatformInfo].target_os
-            if target_os not in _CHECKED_ALLOCATIONS_SUPPORTED_OSES:
-                if has_cpa and not has_non_cpa_mte:
-                    fail(
-                        """
+        if first_unsupported_mte_os != None:
+            if has_cpa and not has_non_cpa_mte:
+                fail(
+                    """
 Target `{rule_label}` requested "{cpa_feature}" for `{target_os}`, but Checked Pointer Arithmetic \
 is only supported on {cpa_supported_oses}.
 """.format(
-                            cpa_feature = _CHECKED_ALLOCATIONS_ENFORCE_CPA_OVERFLOW,
-                            cpa_supported_oses = str(sorted(list(_CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES))),
-                            rule_label = str(rule_label),
-                            target_os = target_os,
-                        ),
-                    )
-                if has_cpa:
-                    fail(
-                        """
+                        cpa_feature = _CHECKED_ALLOCATIONS_ENFORCE_CPA_OVERFLOW,
+                        cpa_supported_oses = str(sorted(list(_CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES))),
+                        rule_label = str(rule_label),
+                        target_os = first_unsupported_mte_os,
+                    ),
+                )
+            if has_cpa:
+                fail(
+                    """
 Target `{rule_label}` requested {checked_allocations_features} for `{target_os}`, but Hardware \
 Memory Tagging (ARM MTE) is only supported on {supported_oses} and Checked Pointer Arithmetic is \
 only supported on {cpa_supported_oses}.
 """.format(
-                            checked_allocations_features = str(checked_allocations_features),
-                            cpa_supported_oses = str(sorted(list(_CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES))),
-                            rule_label = str(rule_label),
-                            supported_oses = str(sorted(list(_CHECKED_ALLOCATIONS_SUPPORTED_OSES))),
-                            target_os = target_os,
-                        ),
-                    )
-                fail(
-                    """
+                        checked_allocations_features = str(checked_allocations_features),
+                        cpa_supported_oses = str(sorted(list(_CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES))),
+                        rule_label = str(rule_label),
+                        supported_oses = str(sorted(list(_CHECKED_ALLOCATIONS_SUPPORTED_OSES))),
+                        target_os = first_unsupported_mte_os,
+                    ),
+                )
+            fail(
+                """
 Target `{rule_label}` requested {checked_allocations_features} for `{target_os}`, but Hardware \
 Memory Tagging (ARM MTE) is only supported on {supported_oses}.
 """.format(
-                        checked_allocations_features = str(checked_allocations_features),
-                        rule_label = str(rule_label),
-                        supported_oses = str(sorted(list(_CHECKED_ALLOCATIONS_SUPPORTED_OSES))),
-                        target_os = target_os,
-                    ),
-                )
+                    checked_allocations_features = str(checked_allocations_features),
+                    rule_label = str(rule_label),
+                    supported_oses = str(sorted(list(_CHECKED_ALLOCATIONS_SUPPORTED_OSES))),
+                    target_os = first_unsupported_mte_os,
+                ),
+            )
 
-        if has_cpa:
-            for cc_toolchain in cc_toolchain_forwarder.values():
-                target_os = cc_toolchain[ApplePlatformInfo].target_os
-                if target_os not in _CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES:
-                    fail(
-                        """
+        if has_cpa and first_unsupported_cpa_os != None:
+            fail(
+                """
 Target `{rule_label}` requested "{cpa_feature}" for `{target_os}`, but Checked Pointer Arithmetic \
 is only supported on {supported_oses}.
 """.format(
-                            cpa_feature = _CHECKED_ALLOCATIONS_ENFORCE_CPA_OVERFLOW,
-                            rule_label = str(rule_label),
-                            supported_oses = str(sorted(list(_CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES))),
-                            target_os = target_os,
-                        ),
-                    )
+                    cpa_feature = _CHECKED_ALLOCATIONS_ENFORCE_CPA_OVERFLOW,
+                    rule_label = str(rule_label),
+                    supported_oses = str(sorted(list(_CHECKED_POINTER_ARITHMETIC_SUPPORTED_OSES))),
+                    target_os = first_unsupported_cpa_os,
+                ),
+            )
 
         _validate_checked_allocations_dependencies(
             requested_features = requested_secure_features,
@@ -726,37 +754,29 @@ is only supported on {supported_oses}.
             rule_label = rule_label,
         )
 
-        if xcode_version_config != None:
-            xcode_error = _validate_checked_allocations_xcode_version(
-                rule_label = rule_label,
-                secure_features = requested_secure_features,
-                xcode_version_config = xcode_version_config,
-            )
-            if xcode_error:
-                fail(xcode_error)
-
-    if xcode_version_config != None:
-        arm64e_x1_xcode_error = _validate_arm64e_x1_xcode_version(
-            cc_toolchain_forwarder = cc_toolchain_forwarder,
+        xcode_error = _validate_checked_allocations_xcode_version(
             rule_label = rule_label,
+            secure_features = requested_secure_features,
+            xcode_version_config = xcode_version_config,
+        )
+        if xcode_error:
+            fail(xcode_error)
+
+    has_arm64e_x1 = arm64e_x1_os != None
+    if has_arm64e_x1:
+        arm64e_x1_xcode_error = _validate_arm64e_x1_xcode_version(
+            rule_label = rule_label,
+            target_archs = [_ARM64E_X1_ARCH],
             xcode_version_config = xcode_version_config,
         )
         if arm64e_x1_xcode_error:
             fail(arm64e_x1_xcode_error)
 
-    has_enhanced_security_opt_in = _REQUIRED_XCODE_26_OPT_IN in requested_secure_features
-
-    # Validate `arm64e.x1` slices before plain `arm64e` slices so multi-slice builds (such as
-    # `arm64,arm64e,arm64e.x1`) immediately report Enhanced Security opt-in (with no legacy
-    # `arm64e_without_enhanced_security` exemption) and recommend the full 3-slice CPU list.
-    for cc_toolchain in cc_toolchain_forwarder.values():
-        apple_platform_info = cc_toolchain[ApplePlatformInfo]
-        target_arch = apple_platform_info.target_arch
-        if target_arch != _ARM64E_X1_ARCH:
-            continue
-        target_os = apple_platform_info.target_os
-        cpus_flag = _OS_TO_CPUS_FLAG.get(target_os, "--ios_multi_cpus")
+        # Validate `arm64e.x1` slices before plain `arm64e` slices so multi-slice builds (such as
+        # `arm64,arm64e,arm64e.x1`) immediately report Enhanced Security opt-in (with no legacy
+        # `arm64e_without_enhanced_security` exemption) and recommend the full 3-slice CPU list.
         if (supports_entitlements or require_enhanced_security_for_arm64e) and not has_enhanced_security_opt_in:
+            cpus_flag = _OS_TO_CPUS_FLAG.get(arm64e_x1_os, "--ios_multi_cpus")
             fail(
                 """
 Building `{rule_label}` for the `arm64e.x1` architecture requires opting into Apple Enhanced \
@@ -773,21 +793,14 @@ CPUs. Note that for App Store distribution, `arm64e.x1` should be built alongsid
                 ),
             )
 
-    for cc_toolchain in cc_toolchain_forwarder.values():
-        apple_platform_info = cc_toolchain[ApplePlatformInfo]
-        target_arch = apple_platform_info.target_arch
-        if (
-            require_enhanced_security_for_arm64e and
-            _is_arm64e_arch(target_arch) and
-            not has_enhanced_security_opt_in and
-            not (
-                target_arch == "arm64e" and
-                _is_allowed_arm64e_without_enhanced_security(rule_label)
-            )
-        ):
-            cpus_flag = _OS_TO_CPUS_FLAG.get(apple_platform_info.target_os, "--ios_multi_cpus")
-            fail(
-                """
+    if first_disallowed_arm64e_slice != None:
+        target_arch = first_disallowed_arm64e_slice.target_arch
+        cpus_flag = _OS_TO_CPUS_FLAG.get(
+            first_disallowed_arm64e_slice.target_os,
+            "--ios_multi_cpus",
+        )
+        fail(
+            """
 Building `{rule_label}` for the `{target_arch}` architecture requires opting into Apple Enhanced \
 Security by adding "{required_xcode_26_opt_in}" to the target's `secure_features` attribute.
 
@@ -796,16 +809,24 @@ Enhanced Security features) to `{rule_label}`, or remove `{target_arch}` from th
 CPUs. Note that for App Store distribution, `{target_arch}` must be built alongside `arm64` (for \
 example, `{cpus_flag}=arm64,{target_arch}`).
                 """.format(
-                    cpus_flag = cpus_flag,
-                    required_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN,
-                    rule_label = str(rule_label),
-                    target_arch = target_arch,
-                ),
-            )
+                cpus_flag = cpus_flag,
+                required_xcode_26_opt_in = _REQUIRED_XCODE_26_OPT_IN,
+                rule_label = str(rule_label),
+                target_arch = target_arch,
+            ),
+        )
 
-        if not requested_secure_features:
-            continue
+    # If the feature is an Apple crosstool feature (i.e. NOT prefixed with "apple."), check that
+    # the feature is explicitly enabled in the current configuration.
+    crosstool_secure_features = [
+        feature_name
+        for feature_name in list(requested_secure_features)
+        if not feature_name.startswith("apple.")
+    ]
+    if not crosstool_secure_features:
+        return
 
+    for cc_toolchain in cc_toolchain_forwarder.values():
         cc_toolchain_info = cc_toolchain[cc_common.CcToolchainInfo]
 
         # Calculate the effective set of Crosstool features for this toolchain, as we do want to
@@ -815,13 +836,6 @@ example, `{cpus_flag}=arm64,{target_arch}`).
             language = "objc",
         )
 
-        # If the feature is an Apple crosstool feature (i.e. NOT prefixed with "apple."), check that
-        # the feature is explicitly enabled in the current configuration.
-        crosstool_secure_features = [
-            feature_name
-            for feature_name in list(requested_secure_features)
-            if not feature_name.startswith("apple.")
-        ]
         for feature_name in crosstool_secure_features:
             if not (
                 cc_common.is_enabled(

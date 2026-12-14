@@ -197,7 +197,8 @@ The type of binary that this target should build. Option are:
             "secure_features": attr.string_list(
                 doc = """
 A list of strings representing Apple Enhanced Security crosstool features that should be enabled for
-this target. Including `"apple.enable_enhanced_security"` is required when building for `arm64e`.
+this target. Including `"apple.enable_enhanced_security"` is required when building for `arm64e` or
+`arm64e.x1`.
 """,
             ),
             "sdk_dylibs": attr.string_list(
