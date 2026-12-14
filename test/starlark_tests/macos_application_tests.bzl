@@ -289,12 +289,12 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             xcode_version_config = xcode_27,
         ),
     )
+
+    # Entitlement-only "apple.*" secure features must be omitted from
+    # //command_line_option:features so they do not split configurations.
     asserts.equals(
         env,
-        [
-            "apple.adopt_guard_objects",
-            "apple.enable_enhanced_security",
-        ],
+        [],
         secure_features_support.crosstool_features_from_secure_features(
             features = [],
             name = ctx.label.name,
@@ -306,14 +306,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
     )
     asserts.equals(
         env,
-        [
-            "apple.checked_allocations",
-            "apple.checked_allocations_enable_pure_data",
-            "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
-            "apple.checked_allocations_no_tagged_receive",
-            "apple.checked_allocations_soft_mode",
-            "apple.enable_enhanced_security",
-        ],
+        [],
         secure_features_support.crosstool_features_from_secure_features(
             features = [],
             name = ctx.label.name,
@@ -329,7 +322,7 @@ def _secure_features_entitlements_unit_test_impl(ctx):
     )
     asserts.equals(
         env,
-        ["apple.enable_enhanced_security"],
+        [],
         secure_features_support.crosstool_features_from_secure_features(
             features = [
                 "apple.checked_allocations",
@@ -337,6 +330,267 @@ def _secure_features_entitlements_unit_test_impl(ctx):
             ],
             name = ctx.label.name,
             secure_features = ["apple.enable_enhanced_security"],
+        ),
+    )
+
+    # Mixed "apple.*" + Crosstool secure features emit only the requested Crosstool
+    # features, strip unrequested inherited secure features, and preserve unrelated
+    # features (including non-secure "apple.*" features).
+    asserts.equals(
+        env,
+        [
+            "apple.validate_duplicate_linked_objects",
+            "asan",
+            "cpp_bounds_safe_buffers",
+            "typed_allocator_support",
+        ],
+        secure_features_support.crosstool_features_from_secure_features(
+            features = [
+                "apple.validate_duplicate_linked_objects",
+                "asan",
+                "trivial_auto_var_init",
+            ],
+            name = ctx.label.name,
+            secure_features = [
+                "apple.enable_enhanced_security",
+                "apple.read_only_platform_memory",
+                "cpp_bounds_safe_buffers",
+                "typed_allocator_support",
+            ],
+        ),
+    )
+
+    # All 9 Crosstool secure features are emitted when combined with all 9 entitlement-only
+    # "apple.*" secure features, while every "apple.*" secure feature is omitted.
+    asserts.equals(
+        env,
+        [
+            "c_bounds_safety",
+            "c_typed_allocator_support",
+            "cpp_bounds_safe_buffers",
+            "cpp_typed_allocator_support",
+            "libcxx_hardened_mode",
+            "security_compiler_warnings",
+            "trivial_auto_var_init",
+            "typed_allocator_support",
+            "warn_unsafe_buffer_usage",
+        ],
+        secure_features_support.crosstool_features_from_secure_features(
+            features = [],
+            name = ctx.label.name,
+            secure_features = [
+                "apple.additional_runtime_platform_restrictions",
+                "apple.adopt_guard_objects",
+                "apple.checked_allocations",
+                "apple.checked_allocations_enable_pure_data",
+                "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+                "apple.checked_allocations_no_tagged_receive",
+                "apple.checked_allocations_soft_mode",
+                "apple.enable_enhanced_security",
+                "apple.read_only_platform_memory",
+                "c_bounds_safety",
+                "c_typed_allocator_support",
+                "cpp_bounds_safe_buffers",
+                "cpp_typed_allocator_support",
+                "libcxx_hardened_mode",
+                "security_compiler_warnings",
+                "trivial_auto_var_init",
+                "typed_allocator_support",
+                "warn_unsafe_buffer_usage",
+            ],
+        ),
+    )
+
+    # Stray CLI --features=apple.* secure features are stripped while preserving
+    # unrelated features (including unsorted input ordering when no mutation occurs).
+    asserts.equals(
+        env,
+        ["asan"],
+        secure_features_support.crosstool_features_from_secure_features(
+            features = [
+                "apple.enable_enhanced_security",
+                "apple.read_only_platform_memory",
+                "asan",
+            ],
+            name = ctx.label.name,
+            secure_features = ["apple.enable_enhanced_security"],
+        ),
+    )
+    asserts.equals(
+        env,
+        ["asan"],
+        secure_features_support.crosstool_features_from_secure_features(
+            features = [
+                "apple.enable_enhanced_security",
+                "asan",
+            ],
+            name = ctx.label.name,
+            secure_features = [],
+        ),
+    )
+    asserts.equals(
+        env,
+        ["z_feature", "a_feature"],
+        secure_features_support.crosstool_features_from_secure_features(
+            features = ["z_feature", "a_feature"],
+            name = "unsorted_entitled_app",
+            secure_features = ["apple.enable_enhanced_security"],
+        ),
+    )
+    asserts.equals(
+        env,
+        ["a_feature", "z_feature"],
+        secure_features_support.crosstool_features_from_secure_features(
+            features = ["z_feature", "apple.enable_enhanced_security", "a_feature"],
+            name = "unsorted_stray_cli_app",
+            secure_features = ["apple.enable_enhanced_security"],
+        ),
+    )
+
+    # Combined positive + negative CLI flags (`--features=apple.*` + `--features=-apple.*`):
+    # strips the positive flag while preserving `-apple.*` when unrequested, and still fails
+    # when requested on the target.
+    asserts.equals(
+        env,
+        ["-apple.enable_enhanced_security", "asan"],
+        secure_features_support.crosstool_features_from_secure_features(
+            features = [
+                "apple.enable_enhanced_security",
+                "-apple.enable_enhanced_security",
+                "asan",
+            ],
+            name = "unrequested_both_cli_app",
+            secure_features = [],
+        ),
+    )
+    both_features, both_err = secure_features_support.resolve_crosstool_features_from_secure_features(
+        features = [
+            "apple.enable_enhanced_security",
+            "-apple.enable_enhanced_security",
+        ],
+        name = "requested_both_cli_app",
+        secure_features = ["apple.enable_enhanced_security"],
+    )
+    asserts.equals(env, None, both_features)
+    asserts.true(
+        env,
+        both_err != None and
+        "Attempted to disable the secure feature `apple.enable_enhanced_security`" in both_err and
+        "`requested_both_cli_app`" in both_err,
+    )
+
+    # Targets differing only in entitlement-only "apple.*" features produce identical
+    # output features (both with no Crosstool features and with shared Crosstool features).
+    asserts.equals(
+        env,
+        secure_features_support.crosstool_features_from_secure_features(
+            features = ["asan"],
+            name = "baseline_app",
+            secure_features = [],
+        ),
+        secure_features_support.crosstool_features_from_secure_features(
+            features = ["asan"],
+            name = "entitled_app",
+            secure_features = [
+                "apple.additional_runtime_platform_restrictions",
+                "apple.adopt_guard_objects",
+                "apple.checked_allocations",
+                "apple.checked_allocations_enable_pure_data",
+                "apple.checked_allocations_enforce_checked_pointer_arithmetic_overflow",
+                "apple.checked_allocations_no_tagged_receive",
+                "apple.checked_allocations_soft_mode",
+                "apple.enable_enhanced_security",
+                "apple.read_only_platform_memory",
+            ],
+        ),
+    )
+    asserts.equals(
+        env,
+        secure_features_support.crosstool_features_from_secure_features(
+            features = ["asan"],
+            name = "crosstool_only_app",
+            secure_features = ["cpp_bounds_safe_buffers"],
+        ),
+        secure_features_support.crosstool_features_from_secure_features(
+            features = ["asan"],
+            name = "crosstool_and_entitled_app",
+            secure_features = [
+                "apple.adopt_guard_objects",
+                "apple.enable_enhanced_security",
+                "cpp_bounds_safe_buffers",
+            ],
+        ),
+    )
+
+    # Non-conflicting disabled "-apple.*" CLI features are preserved so they propagate to
+    # embedded targets (e.g. extensions) that may request them, and conflicting
+    # `--features=-apple.*` / `--features=-<crosstool_feature>` fail before filtering.
+    propagated_features = secure_features_support.crosstool_features_from_secure_features(
+        features = ["-apple.enable_enhanced_security", "asan"],
+        name = "host_app",
+        secure_features = [],
+    )
+    asserts.equals(
+        env,
+        ["-apple.enable_enhanced_security", "asan"],
+        propagated_features,
+    )
+    ext_features, ext_err = secure_features_support.resolve_crosstool_features_from_secure_features(
+        features = propagated_features,
+        name = "embedded_ext",
+        secure_features = ["apple.enable_enhanced_security"],
+    )
+    asserts.equals(env, None, ext_features)
+    asserts.true(
+        env,
+        ext_err != None and
+        "Attempted to disable the secure feature `apple.enable_enhanced_security`" in ext_err and
+        "`embedded_ext`" in ext_err,
+    )
+    mte_features, mte_err = secure_features_support.resolve_crosstool_features_from_secure_features(
+        features = ["-apple.checked_allocations"],
+        name = "mte_app",
+        secure_features = ["apple.checked_allocations", "apple.enable_enhanced_security"],
+    )
+    asserts.equals(env, None, mte_features)
+    asserts.true(
+        env,
+        mte_err != None and
+        "Attempted to disable the secure feature `apple.checked_allocations`" in mte_err and
+        "`mte_app`" in mte_err,
+    )
+    crosstool_features, crosstool_err = secure_features_support.resolve_crosstool_features_from_secure_features(
+        features = ["-cpp_bounds_safe_buffers"],
+        name = "crosstool_app",
+        secure_features = ["apple.enable_enhanced_security", "cpp_bounds_safe_buffers"],
+    )
+    asserts.equals(env, None, crosstool_features)
+    asserts.true(
+        env,
+        crosstool_err != None and
+        "Attempted to disable the secure feature `cpp_bounds_safe_buffers`" in crosstool_err and
+        "`crosstool_app`" in crosstool_err,
+    )
+    unsupported_features, unsupported_err = secure_features_support.resolve_crosstool_features_from_secure_features(
+        features = [],
+        name = "bad_app",
+        secure_features = ["apple.not_a_real_secure_feature"],
+    )
+    asserts.equals(env, None, unsupported_features)
+    asserts.true(
+        env,
+        unsupported_err != None and
+        "Unsupported secure_features requested" in unsupported_err,
+    )
+
+    # Rules without a secure_features attribute (None) pass features through unchanged.
+    asserts.equals(
+        env,
+        ["asan", "cpp_bounds_safe_buffers"],
+        secure_features_support.crosstool_features_from_secure_features(
+            features = ["asan", "cpp_bounds_safe_buffers"],
+            name = ctx.label.name,
+            secure_features = None,
         ),
     )
 
@@ -687,6 +941,142 @@ analysis_failure_message_with_intel_test = make_analysis_failure_message_test(
 analysis_failure_message_with_macos_arm64e_x1_test = make_analysis_failure_message_test(
     config_settings = {
         "//command_line_option:macos_cpus": ["arm64", "arm64e", "arm64e.x1"],
+    },
+)
+
+def _output_root_for_target(target):
+    files = target[DefaultInfo].files.to_list()
+    if not files:
+        return None
+    return files[0].root.path
+
+def _find_objc_link_inputs_containing(target, substring):
+    matched_paths = []
+    for action in target.actions:
+        if action.mnemonic != "ObjcLink":
+            continue
+        for f in action.inputs.to_list():
+            if substring in f.path:
+                matched_paths.append(f.path)
+    return sorted(set(matched_paths))
+
+def _find_input_roots_with_suffix(target, suffix):
+    matched_roots = []
+    for action in target.actions:
+        for f in action.inputs.to_list():
+            if f.path.endswith(suffix):
+                matched_roots.append(f.root.path)
+    return sorted(set(matched_roots))
+
+def _secure_features_config_sharing_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target_under_test = analysistest.target_under_test(env)
+    expected_root = _output_root_for_target(target_under_test)
+    asserts.true(env, expected_root != None, "Expected output files on target_under_test.")
+
+    for shared_target in ctx.attr.same_config_targets:
+        asserts.equals(
+            env,
+            expected_root,
+            _output_root_for_target(shared_target),
+            "Targets differing only in entitlement-only apple.* secure_features must share the " +
+            "same configuration output root.",
+        )
+
+    for diff_target in ctx.attr.different_config_targets:
+        diff_root = _output_root_for_target(diff_target)
+        asserts.true(
+            env,
+            diff_root != None,
+            "Expected output files on different_config_targets entry.",
+        )
+        asserts.true(
+            env,
+            expected_root != diff_root,
+            "Targets differing in Crosstool secure_features must produce distinct configuration " +
+            "output roots.",
+        )
+
+    shared_link_substring = ctx.attr.expected_shared_objc_link_input_substring
+    if shared_link_substring:
+        expected_input_paths = _find_objc_link_inputs_containing(
+            target_under_test,
+            shared_link_substring,
+        )
+        asserts.true(
+            env,
+            bool(expected_input_paths),
+            "Expected ObjcLink input containing '{}' on target_under_test.".format(
+                shared_link_substring,
+            ),
+        )
+        for shared_target in ctx.attr.same_config_targets:
+            asserts.equals(
+                env,
+                expected_input_paths,
+                _find_objc_link_inputs_containing(shared_target, shared_link_substring),
+                "Shared dependency '{}' should not be reconfigured across targets differing only " +
+                "in apple.* secure_features.".format(shared_link_substring),
+            )
+
+    for embedded_suffix in ctx.attr.expected_same_root_input_suffixes:
+        embedded_roots = _find_input_roots_with_suffix(target_under_test, embedded_suffix)
+        asserts.equals(
+            env,
+            [expected_root],
+            embedded_roots,
+            "Embedded input ending with '{}' should share the host configuration output root.".format(
+                embedded_suffix,
+            ),
+        )
+
+    return analysistest.end(env)
+
+def _make_secure_features_config_sharing_test(
+        config_settings = {},
+        target_under_test_config_settings = None):
+    peer_attr_kwargs = {}
+    if config_settings:
+        peer_attr_kwargs["cfg"] = analysis_test_transition(settings = config_settings)
+    return analysistest.make(
+        _secure_features_config_sharing_test_impl,
+        attrs = {
+            "different_config_targets": attr.label_list(default = [], **peer_attr_kwargs),
+            "expected_same_root_input_suffixes": attr.string_list(default = []),
+            "expected_shared_objc_link_input_substring": attr.string(default = ""),
+            "same_config_targets": attr.label_list(default = [], **peer_attr_kwargs),
+        },
+        config_settings = (
+            target_under_test_config_settings if target_under_test_config_settings != None else config_settings
+        ),
+    )
+
+macos_secure_features_config_sharing_test = _make_secure_features_config_sharing_test(
+    config_settings = {
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+macos_stray_cli_apple_feature_config_sharing_test = _make_secure_features_config_sharing_test(
+    config_settings = {
+        "//command_line_option:features": [],
+        "//command_line_option:macos_cpus": "arm64",
+    },
+    target_under_test_config_settings = {
+        "//command_line_option:features": ["apple.enable_enhanced_security"],
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+ios_device_secure_features_config_sharing_test = _make_secure_features_config_sharing_test(
+    config_settings = {
+        "//command_line_option:ios_multi_cpus": ["arm64"],
+    },
+)
+
+ios_simulator_secure_features_config_sharing_test = _make_secure_features_config_sharing_test(
+    config_settings = {
+        "//command_line_option:ios_multi_cpus": ["sim_arm64"],
     },
 )
 
@@ -2362,6 +2752,60 @@ Building `//test/starlark_tests/targets_under_test/macos:cmd_app_basic` \
 for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by adding \
 "apple.enable_enhanced_security" to the target's `secure_features` attribute.
 """,
+        tags = [name],
+    )
+
+    macos_secure_features_config_sharing_test(
+        name = "{}_entitlement_only_secure_features_share_config_macos_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
+        same_config_targets = [
+            "//test/starlark_tests/targets_under_test/macos:app",
+            "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_adopt_guard_objects_app",
+        ],
+        tags = [name],
+    )
+
+    macos_stray_cli_apple_feature_config_sharing_test(
+        name = "{}_stray_cli_apple_secure_feature_stripped_macos_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
+        same_config_targets = [
+            "//test/starlark_tests/targets_under_test/macos:app",
+        ],
+        tags = [name],
+    )
+
+    macos_secure_features_config_sharing_test(
+        name = "{}_crosstool_secure_features_split_config_macos_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:pointer_authentication_dylib",
+        different_config_targets = [
+            "//test/starlark_tests/targets_under_test/macos:simple_trivial_auto_var_init_dylib",
+        ],
+        tags = [name],
+    )
+
+    ios_device_secure_features_config_sharing_test(
+        name = "{}_entitlement_only_secure_features_share_config_host_and_extension_ios_device_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_with_fmwk_and_standard_extension",
+        same_config_targets = [
+            "//test/starlark_tests/targets_under_test/ios:ext",
+        ],
+        expected_shared_objc_link_input_substring = "objc_main_lib",
+        expected_same_root_input_suffixes = [
+            "/ext-intermediates/Info.plist",
+        ],
+        tags = [name],
+    )
+
+    ios_simulator_secure_features_config_sharing_test(
+        name = "{}_entitlement_only_secure_features_share_config_host_and_extension_ios_simulator_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_pointer_authentication_app_with_fmwk_and_standard_extension",
+        same_config_targets = [
+            "//test/starlark_tests/targets_under_test/ios:ext",
+        ],
+        expected_shared_objc_link_input_substring = "objc_main_lib",
+        expected_same_root_input_suffixes = [
+            "/ext-intermediates/Info.plist",
+        ],
         tags = [name],
     )
 

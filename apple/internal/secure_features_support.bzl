@@ -190,8 +190,18 @@ _ENTITLEMENTS_FROM_SECURE_FEATURES = {
     },
 }
 
-# All of the possible values for `--features` reserved for Apple Enhanced Security.
+# All of the possible values for `secure_features` reserved for Apple Enhanced Security.
 _SUPPORTED_SECURE_FEATURES = set(list(_ENTITLEMENTS_FROM_SECURE_FEATURES.keys()))
+
+# Subset of `_SUPPORTED_SECURE_FEATURES` backed by Crosstool compiler/linker features (i.e. not
+# entitlement-only `"apple.*"` features). Only these are emitted into
+# `//command_line_option:features` by rule/split transitions so entitlement-only changes do not
+# split Bazel configurations or invalidate transitive C++/ObjC/Swift action caches.
+_CROSSTOOL_SECURE_FEATURES = set([
+    feature_name
+    for feature_name in list(_SUPPORTED_SECURE_FEATURES)
+    if not feature_name.startswith("apple.")
+])
 
 # Features that don't require compile time or link time support, and therefore do not require a
 # framework or SDK to be precompiled with those features enabled. That said, the vendor of the
@@ -225,19 +235,33 @@ _POSSIBLE_DISABLED_SECURE_FEATURES = set([
 
 _NONE_TYPE = type(None)
 
-def _crosstool_features_from_secure_features(*, features, name, secure_features):
+def _resolve_crosstool_features_from_secure_features(*, features, name, secure_features):
+    """Resolves Crosstool-relevant `//command_line_option:features` for a target's `secure_features`.
+
+    Args:
+      features: The incoming `//command_line_option:features` list from the transition settings.
+      name: The short name (`attr.name`) of the target being transitioned.
+      secure_features: The target's `secure_features` attribute value, or `None` if the rule does
+        not declare a `secure_features` attribute.
+
+    Returns:
+      A `(resolved_features, error)` tuple where `resolved_features` is the updated feature list
+      (with entitlement-only `"apple.*"` secure features omitted) and `error` is `None` on success,
+      or `(None, error_message)` if validation failed.
+    """
+
     # If this rule does not allow for enhanced security features to be specified as an attribute,
     # which is interpreted as "secure_features" being exactly "None", return the features as-is,
     # allowing any secure features that might be in "features" to remain as-is.
     if type(secure_features) == _NONE_TYPE:
-        return features
+        return features, None
 
     requested_secure_features = set(secure_features)
 
     # Check that all of the requested secure features are supported.
     unsupported_secure_features = requested_secure_features - _SUPPORTED_SECURE_FEATURES
     if unsupported_secure_features:
-        fail("""
+        return None, """
 Unsupported secure_features requested:
 {unsupported_features}
 
@@ -248,47 +272,56 @@ The full list of supported secure_features is:
         """.format(
             unsupported_features = str(list(unsupported_secure_features)),
             all_supported_features = str(list(_SUPPORTED_SECURE_FEATURES)),
-        ))
+        )
 
     # Start building the set of features to build with, starting from the set of features already
     # requested by the user.
     requested_features = set(features)
 
-    # Remove any secure features from "features" that were not explicitly requested at the top level
-    # from "secure_features". This is what prevents a command line --features or raw features on the
-    # rule or package from applying to top level targets that can have "secure_features" specified.
-    secure_features_not_requested = _SUPPORTED_SECURE_FEATURES - requested_secure_features
-    requested_features -= secure_features_not_requested
-
-    # Amend the list of requested features to include the secure_features within the list of
-    # features to build with, if they're not already present. Since we deal with sets, this is a
-    # no-op if they're already present.
-    requested_features |= requested_secure_features
-
-    # Check that no disabled secure features are present in the list of requested features, since
-    # that would confilict with the top level target's declaration of "secure_features".
+    # Check that no disabled secure features are present in the list of requested features before
+    # filtering out entitlement-only "apple.*" secure features, since that would conflict with the
+    # top level target's declaration of "secure_features". Disabled "-apple.*" entries that do not
+    # conflict on this target are left intact in `requested_features` so they still propagate to
+    # embedded targets (such as extensions) that may request them.
     for disabled_secure_feature in _POSSIBLE_DISABLED_SECURE_FEATURES:
         if (disabled_secure_feature in requested_features and
             disabled_secure_feature.removeprefix("-") in requested_secure_features):
-            fail(
-                """
+            return None, """
 Attempted to disable the secure feature `{disabled_secure_feature}` but it is explicitly enabled \
 in the target's "secure_features" attribute at `{name}`.
 
 Either remove the secure feature from the "secure_features" attribute to disable it, or remove the \
 `--features=-{disabled_secure_feature}` from the command line to keep it enabled.
 """.format(
-                    disabled_secure_feature = disabled_secure_feature.removeprefix("-"),
-                    name = name,
-                ),
+                disabled_secure_feature = disabled_secure_feature.removeprefix("-"),
+                name = name,
             )
+
+    # Remove all supported secure features from "features" (including any inherited from a parent
+    # target or stray command line `--features=apple.*`) before re-adding only the Crosstool
+    # secure features explicitly requested on this target. Entitlement-only "apple.*" features are
+    # consumed directly from `attr.secure_features` during rule analysis and never read by
+    # Crosstool, so omitting them from `//command_line_option:features` avoids unnecessary
+    # configuration splits and action cache invalidation.
+    requested_features -= _SUPPORTED_SECURE_FEATURES
+    requested_features |= requested_secure_features & _CROSSTOOL_SECURE_FEATURES
 
     # If we don't need to make any changes, return the features as-is.
     if requested_features == set(features):
-        return features
+        return features, None
 
     # Return the full, sorted list of requested crosstool-relevant features.
-    return sorted(list(requested_features))
+    return sorted(list(requested_features)), None
+
+def _crosstool_features_from_secure_features(*, features, name, secure_features):
+    resolved_features, error = _resolve_crosstool_features_from_secure_features(
+        features = features,
+        name = name,
+        secure_features = secure_features,
+    )
+    if error:
+        fail(error)
+    return resolved_features
 
 def _entitlements_from_secure_features(
         *,
@@ -761,6 +794,7 @@ secure_features_support = struct(
     CHECKED_POINTER_ARITHMETIC_ENTITLEMENT_KEY = _CHECKED_POINTER_ARITHMETIC_ENTITLEMENT_KEY,
     crosstool_features_from_secure_features = _crosstool_features_from_secure_features,
     entitlements_from_secure_features = _entitlements_from_secure_features,
+    resolve_crosstool_features_from_secure_features = _resolve_crosstool_features_from_secure_features,
     validate_arm64e_x1_xcode_version = _validate_arm64e_x1_xcode_version,
     validate_checked_allocations_xcode_version = _validate_checked_allocations_xcode_version,
     validate_expected_secure_features = _validate_expected_secure_features,
