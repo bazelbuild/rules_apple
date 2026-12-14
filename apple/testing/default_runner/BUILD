@@ -1,5 +1,7 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load(
     "//apple/testing/default_runner:ios_test_runner.bzl",
@@ -12,6 +14,10 @@ load(
 load(
     "//apple/testing/default_runner:macos_test_runner.bzl",
     "macos_test_runner",
+)
+load(
+    "//apple/testing/default_runner:slim_simulator_creator.bzl",
+    "slim_simulator_creator",
 )
 load(
     "//apple/testing/default_runner:tvos_test_runner.bzl",
@@ -57,6 +63,15 @@ bzl_library(
     deps = [
         "//apple:providers",
         "@apple_support//lib:xcode_support",
+    ],
+)
+
+bzl_library(
+    name = "slim_simulator_creator",
+    srcs = ["slim_simulator_creator.bzl"],
+    visibility = ["//apple:__pkg__"],
+    deps = [
+        "@bazel_skylib//lib:shell",
     ],
 )
 
@@ -107,6 +122,37 @@ py_binary(
     visibility = ["//visibility:public"],
 )
 
+py_library(
+    name = "simulator_creator_lib",
+    srcs = ["simulator_creator.py"],
+    srcs_version = "PY3",
+)
+
+py_test(
+    name = "simulator_creator_test",
+    size = "small",
+    srcs = ["simulator_creator_test.py"],
+    python_version = "PY3",
+    deps = [":simulator_creator_lib"],
+)
+
+# Lists and deletes the simulators created by the test runners:
+#   bazel run //apple/testing/default_runner:simulator_pruner -- --help
+py_binary(
+    name = "simulator_pruner",
+    srcs = ["simulator_pruner.py"],
+    python_version = "PY3",
+    srcs_version = "PY3",
+    visibility = ["//visibility:public"],
+)
+
+# Requires simslim to be installed in the machine running the tests, see
+# slim_simulator_creator for how to provide it or configure what's disabled.
+slim_simulator_creator(
+    name = "ios_slim_simulator_creator",
+    visibility = ["//visibility:public"],
+)
+
 sh_binary(
     name = "simulator_cleanup",
     srcs = ["simulator_cleanup.sh"],
@@ -135,6 +181,12 @@ ios_xctestrun_runner(
 ios_xctestrun_runner(
     name = "ios_xctestrun_ordered_runner",
     random = False,
+    visibility = ["//visibility:public"],
+)
+
+ios_xctestrun_runner(
+    name = "ios_xctestrun_slim_runner",
+    create_simulator_action = ":ios_slim_simulator_creator",
     visibility = ["//visibility:public"],
 )
 
