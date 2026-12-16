@@ -5365,6 +5365,40 @@ ios_application(
 )
 
 ios_application(
+    name = "app_extracted_entitlements_without_enhanced_security",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+ios_application(
+    name = "app_adopt_guard_objects_with_extracted_entitlements",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
+    secure_features = [
+        "apple.adopt_guard_objects",
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+ios_application(
     name = "simple_enhanced_security_app_without_required_opt_in",
     bundle_id = "com.google.example",
     families = ["iphone"],
@@ -5713,6 +5747,24 @@ ios_application(
     name = "app_arm64e_x1_only",
     bundle_id = "com.google.example",
     entitlements = "//test/starlark_tests/resources:entitlements.plist",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios_enhanced_security.mobileprovision",
+    secure_features = [
+        "apple.enable_enhanced_security",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+ios_application(
+    name = "app_arm64e_x1_only_with_extracted_entitlements",
+    bundle_id = "com.google.example",
     families = ["iphone"],
     infoplists = [
         "//test/starlark_tests/resources:Info.plist",

@@ -21,8 +21,16 @@ load(
     "unittest",
 )
 load(
+    "@build_bazel_apple_support//lib:apple_support.bzl",
+    "apple_support",
+)
+load(
     "@build_bazel_apple_support//lib:providers.bzl",
     "ApplePlatformInfo",
+)
+load(
+    "@build_bazel_apple_support//xcode:providers.bzl",
+    "XcodeVersionInfo",
 )
 load(
     "//apple/build_settings:build_settings.bzl",
@@ -1187,6 +1195,8 @@ def _enhanced_security_entitlements_options_action_test_impl(ctx):
         json_str = json_str[1:-1].replace("'\\''", "'")
 
     entitlements_options = json.decode(json_str).get("entitlements_options", {})
+    asserts.true(env, "all_secure_features_keys" in entitlements_options)
+    asserts.true(env, "allowed_secure_features_keys" in entitlements_options)
     all_secure_keys = entitlements_options.get("all_secure_features_keys", [])
     allowed_secure_keys = entitlements_options.get("allowed_secure_features_keys", [])
     extra_keys = entitlements_options.get("extra_keys_to_match_profile", [])
@@ -1230,6 +1240,44 @@ def _enhanced_security_entitlements_options_action_test_impl(ctx):
                 asserts.true(env, key in extra_keys)
             else:
                 asserts.false(env, key in extra_keys)
+    if (
+        ctx.attr.expect_empty_allowed_secure_features_keys and
+        (ctx.attr.expected_allowed_secure_features_keys or ctx.attr.expected_xcode_27_allowed_secure_features_keys)
+    ):
+        analysistest.fail(
+            env,
+            "expect_empty_allowed_secure_features_keys cannot be combined with " +
+            "expected_allowed_secure_features_keys or expected_xcode_27_allowed_secure_features_keys.",
+        )
+    if (
+        ctx.attr.expected_allowed_secure_features_keys or
+        ctx.attr.expected_xcode_27_allowed_secure_features_keys or
+        ctx.attr.expect_empty_allowed_secure_features_keys
+    ):
+        expected_allowed_keys = list(ctx.attr.expected_allowed_secure_features_keys)
+        xcode_version = ctx.attr._xcode_config[XcodeVersionInfo].xcode_version()
+        if xcode_version != None and xcode_version >= apple_common.dotted_version("27.0"):
+            expected_allowed_keys.extend(ctx.attr.expected_xcode_27_allowed_secure_features_keys)
+        asserts.equals(
+            env,
+            sorted(expected_allowed_keys),
+            sorted(allowed_secure_keys),
+        )
+    if ctx.attr.expected_strip_disallowed_secure_features_keys == "true":
+        asserts.true(
+            env,
+            "strip_disallowed_secure_features_keys" in entitlements_options,
+        )
+        asserts.equals(
+            env,
+            True,
+            entitlements_options.get("strip_disallowed_secure_features_keys"),
+        )
+    elif ctx.attr.expected_strip_disallowed_secure_features_keys == "omitted":
+        asserts.false(
+            env,
+            "strip_disallowed_secure_features_keys" in entitlements_options,
+        )
     if ctx.attr.expected_validation_mode:
         asserts.equals(
             env,
@@ -1241,10 +1289,17 @@ def _enhanced_security_entitlements_options_action_test_impl(ctx):
 def _make_enhanced_security_entitlements_options_action_test(config_settings = {}):
     return analysistest.make(
         _enhanced_security_entitlements_options_action_test_impl,
-        attrs = {
+        attrs = apple_support.action_required_attrs() | {
+            "expect_empty_allowed_secure_features_keys": attr.bool(default = False),
             "expect_enhanced_security_keys_in_extra_keys": attr.bool(mandatory = True),
+            "expected_allowed_secure_features_keys": attr.string_list(default = []),
             "expected_always_matched_keys": attr.string_list(default = []),
+            "expected_strip_disallowed_secure_features_keys": attr.string(
+                default = "",
+                values = ["", "true", "omitted"],
+            ),
             "expected_validation_mode": attr.string(default = ""),
+            "expected_xcode_27_allowed_secure_features_keys": attr.string_list(default = []),
         },
         config_settings = config_settings,
     )
@@ -2423,6 +2478,7 @@ Apple enhanced security features were requested, but the build is missing the re
         name = "{}_validate_enhanced_security_entitlements_default_disabled_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
         expect_enhanced_security_keys_in_extra_keys = False,
+        expected_strip_disallowed_secure_features_keys = "omitted",
         tags = [name],
     )
 
@@ -2430,6 +2486,7 @@ Apple enhanced security features were requested, but the build is missing the re
         name = "{}_validate_enhanced_security_entitlements_disabled_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
         expect_enhanced_security_keys_in_extra_keys = False,
+        expected_strip_disallowed_secure_features_keys = "omitted",
         tags = [name],
     )
 
@@ -2437,6 +2494,14 @@ Apple enhanced security features were requested, but the build is missing the re
         name = "{}_validate_enhanced_security_entitlements_enabled_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
         expect_enhanced_security_keys_in_extra_keys = True,
+        expected_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process",
+            "com.apple.security.hardened-process.enhanced-security-version-string",
+        ],
+        expected_strip_disallowed_secure_features_keys = "omitted",
+        expected_xcode_27_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process.no-guard-objects",
+        ],
         tags = [name],
     )
 
@@ -2444,6 +2509,15 @@ Apple enhanced security features were requested, but the build is missing the re
         name = "{}_validate_enhanced_security_entitlements_default_disabled_on_ios_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
         expect_enhanced_security_keys_in_extra_keys = False,
+        expected_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process",
+            "com.apple.security.hardened-process.enhanced-security-version-string",
+            "com.apple.security.hardened-process.hardened-heap",
+        ],
+        expected_strip_disallowed_secure_features_keys = "omitted",
+        expected_xcode_27_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process.no-guard-objects",
+        ],
         tags = [name],
     )
 
@@ -2451,6 +2525,7 @@ Apple enhanced security features were requested, but the build is missing the re
         name = "{}_validate_enhanced_security_entitlements_disabled_on_ios_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
         expect_enhanced_security_keys_in_extra_keys = False,
+        expected_strip_disallowed_secure_features_keys = "omitted",
         tags = [name],
     )
 
@@ -2458,6 +2533,59 @@ Apple enhanced security features were requested, but the build is missing the re
         name = "{}_validate_enhanced_security_entitlements_enabled_on_ios_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
         expect_enhanced_security_keys_in_extra_keys = True,
+        expected_strip_disallowed_secure_features_keys = "omitted",
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_enabled_action_test(
+        name = "{}_extracted_entitlements_strips_disallowed_secure_features_keys_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app_with_extracted_entitlements",
+        expect_enhanced_security_keys_in_extra_keys = True,
+        expected_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process",
+            "com.apple.security.hardened-process.enhanced-security-version-string",
+        ],
+        expected_strip_disallowed_secure_features_keys = "true",
+        expected_xcode_27_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process.no-guard-objects",
+        ],
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_enabled_action_test(
+        name = "{}_extracted_entitlements_without_secure_feature_entitlements_strips_all_keys_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_extracted_entitlements_without_enhanced_security",
+        expect_empty_allowed_secure_features_keys = True,
+        expect_enhanced_security_keys_in_extra_keys = True,
+        expected_strip_disallowed_secure_features_keys = "true",
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_enabled_action_test(
+        name = "{}_adopt_guard_objects_extracted_entitlements_strips_no_guard_objects_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_adopt_guard_objects_with_extracted_entitlements",
+        expect_enhanced_security_keys_in_extra_keys = True,
+        expected_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process",
+            "com.apple.security.hardened-process.enhanced-security-version-string",
+        ],
+        expected_strip_disallowed_secure_features_keys = "true",
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_enabled_action_test(
+        name = "{}_without_entitlements_or_profile_omits_strip_disallowed_secure_features_keys_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app_without_entitlements_or_profile",
+        expect_enhanced_security_keys_in_extra_keys = True,
+        expected_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process",
+            "com.apple.security.hardened-process.dyld-ro",
+            "com.apple.security.hardened-process.enhanced-security-version-string",
+        ],
+        expected_strip_disallowed_secure_features_keys = "omitted",
+        expected_xcode_27_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process.no-guard-objects",
+        ],
         tags = [name],
     )
 
@@ -2614,6 +2742,22 @@ Apple enhanced security features were requested, but the build is missing the re
             "com.apple.security.hardened-process.checked-allocations",
         ],
         expected_validation_mode = "error",
+        tags = [name],
+    )
+
+    enhanced_security_entitlements_options_ios_arm64e_x1_action_test(
+        name = "{}_arm64e_x1_only_extracted_entitlements_strips_disallowed_secure_features_keys_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_arm64e_x1_only_with_extracted_entitlements",
+        expect_enhanced_security_keys_in_extra_keys = False,
+        expected_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process",
+            "com.apple.security.hardened-process.enhanced-security-version-string",
+        ],
+        expected_strip_disallowed_secure_features_keys = "true",
+        expected_validation_mode = "error",
+        expected_xcode_27_allowed_secure_features_keys = [
+            "com.apple.security.hardened-process.no-guard-objects",
+        ],
         tags = [name],
     )
 

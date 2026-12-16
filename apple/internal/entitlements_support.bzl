@@ -507,6 +507,7 @@ def _process_entitlements(
 
     entitlements_options = {
         "all_secure_features_keys": _SECURE_FEATURES_KEYS,
+        "allowed_secure_features_keys": entitlements_from_secure_features,
         "bundle_id": bundle_id,
         "extra_keys_to_match_profile": extra_keys_to_match_profile,
     }
@@ -527,12 +528,10 @@ def _process_entitlements(
         )
 
     if signing_info.have_extracted_entitlements:
-        # Don't validate the entitlements keys for secure features if they're just the ones from the
-        # provisioning profile, otherwise we will flag features that have not been opted in. e.g.
-        # the "enhanced-security-version-string" will be a wildcard, which will not enable anything.
-        entitlements_options["allowed_secure_features_keys"] = _SECURE_FEATURES_KEYS
-    else:
-        entitlements_options["allowed_secure_features_keys"] = entitlements_from_secure_features
+        # Strip any secure-features entitlement keys extracted from the provisioning profile that
+        # were not requested via `secure_features`, preventing unrequested capabilities or profile
+        # wildcards from leaking into the signed entitlements.
+        entitlements_options["strip_disallowed_secure_features_keys"] = True
 
     control = struct(
         plists = [f.path for f in plists],

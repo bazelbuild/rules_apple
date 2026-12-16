@@ -3628,10 +3628,90 @@ directories.
         target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app_with_extracted_entitlements",
         verifier_script = "verifier_scripts/entitlements_verifier.sh",
         env = {
-            # TODO: b/579455328 - Assert via ABSENT_ENTITLEMENT_KEYS that unrequested Enhanced
-            # Security keys from the profile (such as platform-restrictions-string, dyld-ro,
-            # hardened-heap, and checked-allocations*) are stripped once plisttool's
-            # strip_disallowed_secure_features_keys option is wired for extracted entitlements.
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.dyld-ro",
+                "com.apple.security.hardened-process.enhanced-security-version",
+                "com.apple.security.hardened-process.hardened-heap",
+                "com.apple.security.hardened-process.platform-restrictions",
+                "com.apple.security.hardened-process.platform-restrictions-string",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+                "com.apple.security.hardened-process.no-guard-objects",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+                "com.apple.security.hardened-process.no-guard-objects=true",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_extracted_entitlements_without_enhanced_security_strips_all_secure_feature_keys_device_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.validate_enhanced_security_entitlements: "True",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_extracted_entitlements_without_enhanced_security",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.dyld-ro",
+                "com.apple.security.hardened-process.enhanced-security-version",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+                "com.apple.security.hardened-process.hardened-heap",
+                "com.apple.security.hardened-process.no-guard-objects",
+                "com.apple.security.hardened-process.platform-restrictions",
+                "com.apple.security.hardened-process.platform-restrictions-string",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "application-identifier",
+                "get-task-allow",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "application-identifier=FOOBARBAZ1.com.google.example",
+                "get-task-allow=true",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_adopt_guard_objects_extracted_entitlements_strips_no_guard_objects_device_test".format(name),
+        build_type = "device",
+        build_settings = {
+            build_settings_labels.validate_enhanced_security_entitlements: "True",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_adopt_guard_objects_with_extracted_entitlements",
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.dyld-ro",
+                "com.apple.security.hardened-process.enhanced-security-version",
+                "com.apple.security.hardened-process.hardened-heap",
+                "com.apple.security.hardened-process.no-guard-objects",
+                "com.apple.security.hardened-process.platform-restrictions",
+                "com.apple.security.hardened-process.platform-restrictions-string",
+            ],
             "ENTITLEMENTS_KEY": [
                 "com.apple.security.hardened-process",
                 "com.apple.security.hardened-process.enhanced-security-version-string",
@@ -3958,6 +4038,42 @@ for the `arm64e.x1` architecture requires opting into Apple Enhanced Security by
             "ENTITLEMENT_VALUES": [
                 "com.apple.security.hardened-process=true",
                 "com.apple.security.hardened-process.enhanced-security-version-string=2",
+            ],
+        },
+        tags = [name],
+    )
+
+    apple_verification_test(
+        name = "{}_arm64e_x1_only_extracted_entitlements_strips_unrequested_keys_device_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_arm64e_x1_only_with_extracted_entitlements",
+        cpus = {
+            "ios_multi_cpus": ["arm64", "arm64e", "arm64e.x1"],
+            "watchos_cpus": [],
+        },
+        verifier_script = "verifier_scripts/entitlements_verifier.sh",
+        env = {
+            "ABSENT_ENTITLEMENT_KEYS": [
+                "com.apple.security.hardened-process.checked-allocations",
+                "com.apple.security.hardened-process.checked-allocations.enable-pure-data",
+                "com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow",
+                "com.apple.security.hardened-process.checked-allocations.no-tagged-receive",
+                "com.apple.security.hardened-process.checked-allocations.soft-mode",
+                "com.apple.security.hardened-process.dyld-ro",
+                "com.apple.security.hardened-process.enhanced-security-version",
+                "com.apple.security.hardened-process.hardened-heap",
+                "com.apple.security.hardened-process.platform-restrictions",
+                "com.apple.security.hardened-process.platform-restrictions-string",
+            ],
+            "ENTITLEMENTS_KEY": [
+                "com.apple.security.hardened-process",
+                "com.apple.security.hardened-process.enhanced-security-version-string",
+                "com.apple.security.hardened-process.no-guard-objects",
+            ],
+            "ENTITLEMENT_VALUES": [
+                "com.apple.security.hardened-process=true",
+                "com.apple.security.hardened-process.enhanced-security-version-string=2",
+                "com.apple.security.hardened-process.no-guard-objects=true",
             ],
         },
         tags = [name],
