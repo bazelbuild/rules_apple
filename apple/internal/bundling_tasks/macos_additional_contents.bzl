@@ -28,6 +28,10 @@ load(
     "location_enum",
 )
 load(
+    "@build_bazel_rules_apple//apple/internal/providers:embeddable_info.bzl",
+    "AppleEmbeddableInfo",
+)
+load(
     "@build_bazel_rules_apple//apple/internal/utils:bundle_paths.bzl",
     "bundle_paths",
 )
@@ -42,6 +46,8 @@ def _macos_additional_contents_bundling_task_impl(*, additional_contents):
 
     bundle_files = []
     bundle_zips = []
+    embedded_bundle_symlinks = []
+    seen_embedded_symlinks = {}
     for target, subdirectory in additional_contents.items():
         if AppleBundleInfo in target:
             target_archive = target[AppleBundleInfo].archive
@@ -67,6 +73,42 @@ def _macos_additional_contents_bundling_task_impl(*, additional_contents):
                         depset([target_archive]),
                     ),
                 )
+                if AppleEmbeddableInfo in target:
+                    embeddable = target[AppleEmbeddableInfo]
+                    framework_symlinks = getattr(
+                        embeddable,
+                        "framework_bundle_symlinks",
+                        depset(),
+                    ).to_list()
+                    if framework_symlinks:
+                        norm_subdir = paths.normalize(subdirectory)
+                        if (norm_subdir.startswith("/") or
+                            norm_subdir == ".." or
+                            norm_subdir.startswith("../")):
+                            fail(
+                                ("Error: `additional_contents` subdirectory %r must be a " +
+                                 "relative path inside Contents/.") % subdirectory,
+                            )
+                        subdir_prefix = "" if norm_subdir == "." else norm_subdir
+                        for entry in framework_symlinks:
+                            if entry.bundle_basename != target_archive.basename:
+                                continue
+                            link_source = paths.normalize(
+                                paths.join(subdir_prefix, entry.bundle_basename, entry.link_source),
+                            )
+                            key = (
+                                link_source,
+                                entry.link_destination,
+                                entry.overwrite_file_at_destination,
+                            )
+                            if key not in seen_embedded_symlinks:
+                                seen_embedded_symlinks[key] = True
+                                embedded_bundle_symlinks.append((
+                                    location_enum.content,
+                                    link_source,
+                                    entry.link_destination,
+                                    entry.overwrite_file_at_destination,
+                                ))
         elif AppleBinaryInfo in target:
             bundle_files.append(
                 (
@@ -87,10 +129,13 @@ def _macos_additional_contents_bundling_task_impl(*, additional_contents):
                     ),
                 )
 
-    return struct(
-        bundle_files = bundle_files,
-        bundle_zips = bundle_zips,
-    )
+    result_fields = {
+        "bundle_files": bundle_files,
+        "bundle_zips": bundle_zips,
+    }
+    if embedded_bundle_symlinks:
+        result_fields["embedded_bundle_symlinks"] = embedded_bundle_symlinks
+    return struct(**result_fields)
 
 def macos_additional_contents_bundling_task(*, additional_contents):
     """Constructor for the macOS additional contents processing bundling task.

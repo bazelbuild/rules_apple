@@ -47,10 +47,6 @@ load(
     "shared_environment",
 )
 load(
-    "@build_bazel_rules_apple//apple/internal:symlink_support.bzl",
-    "symlink_support",
-)
-load(
     "@build_bazel_rules_apple//apple/internal/utils:defines.bzl",
     "defines",
 )
@@ -559,7 +555,8 @@ def _codesigning_command(
     """
     commands = []
 
-    # Generate macOS framework symlinks if needed, supporting legacy code signing.
+    # Validate macOS versioned framework signing requirements. Versioned framework symlinks
+    # themselves are generated declaratively by bundletool via schema v3 `bundle_merge_symlinks`.
     if (platform_prerequisites.platform_type == "macos" and
         rule_descriptor.product_type == apple_product_type.framework):
         features_support.validate_framework_legacy_signing(
@@ -568,28 +565,6 @@ def _codesigning_command(
             target_os = platform_prerequisites.platform_type,
             tree_artifact_enabled = build_settings.use_tree_artifacts_outputs,
         )
-
-        # features_support.validate_framework_legacy_signing will fail if tree artifacts are
-        # enabled and disable_legacy_signing is not included in the enabled features.
-        #
-        # We still check for it again so that we don't create extra macOS code signing actions for
-        # unsigned frameworks in an archive. These would be better handled via xplat actions.
-        #
-        # TODO(b/520059769): Create a dedicated bundling API for symlink generation and management
-        # to avoid the need to tie this functionality into the macOS codesigning commands.
-        if "disable_legacy_signing" not in cc_configured_features.enabled_features:
-            target_dir = "$WORK_DIR"
-            if bundle_path:
-                target_dir = paths.join("$WORK_DIR", bundle_path)
-
-            # Following the exact parameters required by
-            # https://developer.apple.com/documentation/bundleresources/placing-content-in-a-bundle#Support-a-single-framework-version-on-macOS
-            commands.extend(
-                symlink_support.macos_framework_symlink_commands(
-                    target_dir,
-                    is_macos = codesigning_config.sign_on_mac,
-                ),
-            )
 
     should_sign_bundles = _should_sign_bundles(
         cc_configured_features = cc_configured_features,
@@ -657,6 +632,7 @@ def _generate_dossier_file(
         rule_label,
         mac_exec_group,
         provisioning_profile,
+        symlinks_json = None,
         target_signs_with_entitlements,
         xcode_config,
         xplat_exec_group):
@@ -676,6 +652,8 @@ def _generate_dossier_file(
       mac_exec_group: The exec_group associated with apple_mac_toolchain.
       provisioning_profile: The provisioning profile file. May be `None`.
       rule_label: The label of the rule being built.
+      symlinks_json: Optional JSON `File` listing bundle-relative `BundleMergeSymlink` entries
+          to embed into the dossier manifest.
       target_signs_with_entitlements: Whether the target platform needs signing with entitlements,
           which is true for non-simulator builds.
       xcode_config: The `XcodeVersionInfo` provider from the context.
@@ -725,6 +703,10 @@ def _generate_dossier_file(
         input_files.append(embedded_dossier.dossier_file)
         args.add("--relative-path-to-embed", embedded_dossier.relative_bundle_path)
         args.add("--dossier-file-to-embed", embedded_dossier.dossier_file)
+
+    if symlinks_json:
+        input_files.append(symlinks_json)
+        args.add("--symlinks-json", symlinks_json)
 
     run_on_darwin = build_settings.force_dossier_codesigningtool_on_mac
     if run_on_darwin:

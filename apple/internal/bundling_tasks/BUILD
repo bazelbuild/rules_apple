@@ -138,6 +138,7 @@ bzl_library(
         "//apple/internal:location_enum",
         "//apple/internal/providers:embeddable_info",
         "//apple/internal/providers:embedded_framework_bundle_info",
+        "@bazel_skylib//lib:paths",
     ],
 )
 
@@ -201,6 +202,7 @@ bzl_library(
     deps = [
         "//apple:providers",
         "//apple/internal:location_enum",
+        "//apple/internal/providers:embeddable_info",
         "//apple/internal/utils:bundle_paths",
         "@bazel_skylib//lib:paths",
     ],

@@ -1049,6 +1049,7 @@ def _macos_framework_impl(ctx):
                 resource_deps,
                 AppleEmbeddedFrameworkBundleInfo,
             ),
+            framework_bundle_name = bundle_name + bundle_extension,
             frameworks = [archive_for_embedding],
             signed_frameworks = depset(signed_frameworks),
         ),

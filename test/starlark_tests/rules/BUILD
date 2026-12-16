@@ -17,6 +17,7 @@ bzl_library(
         "//apple/internal/providers:app_intents_info",
         "//apple/internal/providers:embedded_framework_bundle_info",
         "@bazel_skylib//lib:paths",
+        "@bazel_skylib//lib:shell",
         "@bazel_skylib//lib:unittest",
         "@build_bazel_apple_support//lib:apple_support",
         "@build_bazel_apple_support//xcode:providers",

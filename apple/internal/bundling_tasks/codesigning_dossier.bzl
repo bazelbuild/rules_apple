@@ -189,6 +189,7 @@ def _codesigning_dossier_bundling_task_impl(
         provisioning_profile = None,
         rule_descriptor,
         rule_label,
+        symlinks_json = None,
         xplat_exec_group):
     """Implementation of codesigning_dossier_bundling task"""
 
@@ -237,6 +238,7 @@ def _codesigning_dossier_bundling_task_impl(
         mac_exec_group = mac_exec_group,
         provisioning_profile = provisioning_profile,
         rule_label = rule_label,
+        symlinks_json = symlinks_json,
         target_signs_with_entitlements = platform_prerequisites.platform.is_device,
         xcode_config = platform_prerequisites.xcode_version_config,
         xplat_exec_group = xplat_exec_group,
@@ -350,25 +352,28 @@ def codesigning_dossier_bundling_task(
       A bundling task that returns the codesigning dossier, if one was requested.
     """
 
-    return lambda *args, **kwargs: _codesigning_dossier_bundling_task_impl(
-        actions = actions,
-        additional_contents_dossier_providers = additional_contents_dossier_providers,
-        allow_combined_zip_output = allow_combined_zip_output,
-        apple_mac_toolchain_info = apple_mac_toolchain_info,
-        apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-        bundle_extension = bundle_extension,
-        bundle_location = bundle_location,
-        bundle_name = bundle_name,
-        embedded_dossier_providers = embedded_dossier_providers,
-        entitlements = entitlements,
-        mac_exec_group = mac_exec_group,
-        output_discriminator = output_discriminator,
-        platform_prerequisites = platform_prerequisites,
-        predeclared_outputs = predeclared_outputs,
-        provisioning_profile = provisioning_profile,
-        rule_descriptor = rule_descriptor,
-        rule_label = rule_label,
-        xplat_exec_group = xplat_exec_group,
-        *args,
-        **kwargs
+    return lambda *args, **kwargs: struct(
+        deferred_codesigning_dossier = lambda *, symlinks_json = None: _codesigning_dossier_bundling_task_impl(
+            actions = actions,
+            additional_contents_dossier_providers = additional_contents_dossier_providers,
+            allow_combined_zip_output = allow_combined_zip_output,
+            apple_mac_toolchain_info = apple_mac_toolchain_info,
+            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+            bundle_extension = bundle_extension,
+            bundle_location = bundle_location,
+            bundle_name = bundle_name,
+            embedded_dossier_providers = embedded_dossier_providers,
+            entitlements = entitlements,
+            mac_exec_group = mac_exec_group,
+            output_discriminator = output_discriminator,
+            platform_prerequisites = platform_prerequisites,
+            predeclared_outputs = predeclared_outputs,
+            provisioning_profile = provisioning_profile,
+            rule_descriptor = rule_descriptor,
+            rule_label = rule_label,
+            symlinks_json = symlinks_json,
+            xplat_exec_group = xplat_exec_group,
+            *args,
+            **kwargs
+        ),
     )

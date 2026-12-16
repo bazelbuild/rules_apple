@@ -181,7 +181,6 @@ bzl_library(
         ":intermediates",
         ":rule_support",
         ":shared_environment",
-        ":symlink_support",
         "//apple/internal/utils:defines",
         "@bazel_skylib//lib:paths",
         "@bazel_skylib//lib:shell",
@@ -523,12 +522,14 @@ bzl_library(
         "//apple:__subpackages__",
     ],
     deps = [
+        ":apple_product_type",
         ":bundling_support",
         ":codesigning_support",
         ":intermediates",
         ":location_enum",
         ":outputs",
         ":providers",
+        ":symlink_support",
         "@bazel_skylib//lib:paths",
     ],
 )
@@ -897,7 +898,6 @@ bzl_library(
         ":rule_support",
         ":secure_features_support",
         ":swift_support",
-        ":symlink_support",
         ":xcframework_transition_support",
         "//apple/internal/aspects:resource_aspect",
         "//apple/internal/aspects:swift_generated_header_aspect",
@@ -983,5 +983,8 @@ bzl_library(
     srcs = ["symlink_support.bzl"],
     visibility = [
         "//apple:__subpackages__",
+    ],
+    deps = [
+        "@bazel_skylib//lib:paths",
     ],
 )

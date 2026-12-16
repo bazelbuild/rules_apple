@@ -112,10 +112,6 @@ load(
     "swift_support",
 )
 load(
-    "@build_bazel_rules_apple//apple/internal:symlink_support.bzl",
-    "symlink_support",
-)
-load(
     "@build_bazel_rules_apple//apple/internal:xcframework_transition_support.bzl",
     "xcframework_transition_support",
 )
@@ -783,6 +779,7 @@ bundle_id on the target.
     framework_archive_files = []
     framework_archive_merge_files = []
     framework_archive_merge_zips = []
+    framework_bundle_symlinks = []
     framework_output_files = []
     framework_output_groups = []
     framework_deps = []
@@ -1021,83 +1018,25 @@ ignored. Use the "hdrs" attribute on the swift_library defining the module inste
             if getattr(provider, "archive", None):
                 archive_to_merge = provider.archive
 
-                if (not tree_artifact_is_enabled and
-                    link_output.platform == "macos"):
-                    # TODO(b/520059769): Create a dedicated bundling API for symlink generation
-                    # and management to avoid the need to tie this functionality into the macOS
-                    # codesigning commands. This is a stopgap to ensure that zip archives of macOS
-                    # frameworks contain the appropriate symlinks expected of macOS frameworks.
-                    patched_archive = actions.declare_file("{library}/patched_{basename}".format(
-                        library = library_identifier,
-                        basename = archive_to_merge.basename,
-                    ))
-
-                    target_dir = "$tmp_dir/{bundle_name}{bundle_extension}".format(
-                        bundle_name = bundle_name,
-                        bundle_extension = nested_bundle_extension,
-                    )
-
-                    unzip_cmds = [
-                        "set -e",
-                        "tmp_dir=$(mktemp -d)",
-                        "unzip -q \"$PWD/{input_zip}\" -d \"$tmp_dir\"".format(
-                            input_zip = archive_to_merge.path,
-                        ),
-                        "out_zip=\"$PWD/{output_zip}\"".format(
-                            output_zip = patched_archive.path,
-                        ),
-                    ]
-
-                    move_cmds = [
-                        "mkdir -p \"{target_dir}/Versions/A\"".format(target_dir = target_dir),
-                        "for item in \"{target_dir}\"/*; do".format(target_dir = target_dir),
-                        "  item_name=$(basename \"$item\")",
-                        "  if [ \"$item_name\" != \"Versions\" ]; then",
-                        "    mv \"$item\" \"{target_dir}/Versions/A/\"".format(target_dir = target_dir),
-                        "  fi",
-                        "done",
-                    ]
-
-                    symlink_cmds = symlink_support.macos_framework_symlink_commands(
-                        target_dir = target_dir,
-                        is_macos = False,
-                    )
-
-                    zip_cmds = [
-                        "pushd \"$tmp_dir\" > /dev/null",
-                        "TZ=UTC find . -depth -exec touch -h -t 198001010000 {} \\+",
-                        "TZ=UTC find . | LC_ALL=C sort | zip -q -y -X \"$out_zip\" -@",
-                        "popd > /dev/null",
-                        "rm -rf \"$tmp_dir\"",
-                    ]
-
-                    commands = unzip_cmds + move_cmds + symlink_cmds + zip_cmds
-                    repair_cmd = "\n".join(commands)
-
-                    actions.run_shell(
-                        inputs = [archive_to_merge],
-                        outputs = [patched_archive],
-                        command = repair_cmd,
-                        mnemonic = "PatchMacOSFrameworkSymlinks",
-                        progress_message = "Patching macOS symlinks for %s in XCFramework %s" % (
-                            link_output.platform,
-                            rule_label.name,
-                        ),
-                    )
-                    archive_to_merge = patched_archive
-
                 # Repackage every archive found for bundle_merge_files or bundle_merge_zips in the
                 # final bundler action, depending on whether tree artifacts are enabled.
                 if tree_artifact_is_enabled:
+                    slice_bundle_root = paths.join(
+                        library_identifier,
+                        bundle_name + nested_bundle_extension,
+                    )
                     framework_archive_merge_files.append(
                         struct(
                             src = archive_to_merge.path,
-                            dest = paths.join(
-                                library_identifier,
-                                bundle_name + nested_bundle_extension,
-                            ),
+                            dest = slice_bundle_root,
                         ),
                     )
+                    for symlink in getattr(bundler_result, "bundle_symlinks", []):
+                        framework_bundle_symlinks.append(struct(
+                            link_source = paths.join(slice_bundle_root, symlink.link_source),
+                            link_destination = symlink.link_destination,
+                            overwrite_file_at_destination = symlink.overwrite_file_at_destination,
+                        ))
                 else:
                     framework_archive_merge_zips.append(
                         struct(
@@ -1176,6 +1115,10 @@ ignored. Use the "hdrs" attribute on the swift_library defining the module inste
         framework_archive_files = framework_archive_files,
         framework_archive_merge_files = framework_archive_merge_files,
         framework_archive_merge_zips = framework_archive_merge_zips,
+        framework_bundle_symlinks = sorted(
+            framework_bundle_symlinks,
+            key = lambda s: (s.link_source, s.link_destination, s.overwrite_file_at_destination),
+        ),
         framework_output_files = framework_output_files,
         framework_output_groups = framework_output_groups,
         framework_deps = framework_deps,
@@ -1249,9 +1192,11 @@ def _create_xcframework_bundle(
         framework_archive_files,
         framework_archive_merge_files,
         framework_archive_merge_zips = [],
+        framework_bundle_symlinks = [],
         label_name,
         mac_exec_group,
         output_archive,
+        resolved_symlinks_output = None,
         root_info_plist,
         tree_artifact_is_enabled,
         xcode_config,
@@ -1259,8 +1204,9 @@ def _create_xcframework_bundle(
     """Generates the bundle archive for an XCFramework.
 
      Args:
-        actions: The actions providerx from `ctx.actions`.
+        actions: The actions provider from `ctx.actions`.
         apple_mac_toolchain_info: A AppleMacToolsToolchainInfo provider.
+        apple_platform_info: An `ApplePlatformInfo` provider.
         apple_xplat_toolchain_info: An AppleXPlatToolsToolchainInfo provider.
         bundle_name: The name of the XCFramework bundle.
         framework_archive_files: A list of depsets referencing files to be used as inputs to the
@@ -1275,9 +1221,14 @@ def _create_xcframework_bundle(
             the archive whose contents should be merged into the bundle; and "dest", the path inside
             the bundle where the ZIPs contents should be placed. The destination path is relative to
             `bundle_path`.
+        framework_bundle_symlinks: Optional list of bundletool schema v3 symlink structs
+            (`link_source`, `link_destination`, `overwrite_file_at_destination`) for macOS
+            versioned framework slices inside the XCFramework.
         label_name: Name of the target being built.
         mac_exec_group: A string. The exec_group for actions using mac toolchain.
         output_archive: The file representing the final bundled archive.
+        resolved_symlinks_output: Optional output `File` where bundletool writes the deterministic
+            JSON list of expanded symlinks for downstream dossier creation.
         root_info_plist: A `File` representing a fully formed root Info.plist for this XCFramework.
         tree_artifact_is_enabled: Whether tree artifacts are enabled for the target.
         xcode_config: The `XcodeVersionInfo` provider from the context.
@@ -1290,6 +1241,7 @@ def _create_xcframework_bundle(
         final_bundle_merge_files = [root_info_plist_merge_file] + framework_archive_merge_files
         bundling_support.generate_tree_artifact_bundle_action(
             actions = actions,
+            allow_macos_framework_symlinks = True,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
             apple_platform_info = apple_platform_info,
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
@@ -1299,6 +1251,7 @@ def _create_xcframework_bundle(
             ),
             control_file_name = control_file_name,
             control_merge_files = final_bundle_merge_files,
+            control_merge_symlinks = framework_bundle_symlinks,
             control_merge_zips = framework_archive_merge_zips,
             label_name = label_name,
             mac_exec_group = mac_exec_group,
@@ -1306,6 +1259,7 @@ def _create_xcframework_bundle(
             output_archive = output_archive,
             output_discriminator = None,
             progress_message = "Bundling %s" % label_name,
+            resolved_symlinks_output = resolved_symlinks_output,
             xcode_config = xcode_config,
             xplat_exec_group = xplat_exec_group,
         )
@@ -1352,6 +1306,7 @@ def _create_xcframework_codesigning_dossier(
         apple_xplat_toolchain_info,
         mac_exec_group,
         rule_label,
+        symlinks_json = None,
         xcode_config,
         xplat_exec_group):
     """Generates the codesigning dossier for an XCFramework."""
@@ -1373,6 +1328,7 @@ def _create_xcframework_codesigning_dossier(
         mac_exec_group = mac_exec_group,
         provisioning_profile = None,
         rule_label = rule_label,
+        symlinks_json = symlinks_json,
         target_signs_with_entitlements = False,  # Frameworks are never signed with entitlements.
         xcode_config = xcode_config,
         xplat_exec_group = xplat_exec_group,
@@ -1574,6 +1530,15 @@ def _apple_xcframework_impl(ctx):
         xplat_exec_group = xplat_exec_group,
     )
 
+    resolved_symlinks_json = None
+    if tree_artifact_is_enabled and bundled_artifacts.framework_bundle_symlinks:
+        resolved_symlinks_json = intermediates.file(
+            actions = actions,
+            target_name = rule_label.name,
+            output_discriminator = None,
+            file_name = "resolved_symlinks.json",
+        )
+
     _create_xcframework_bundle(
         actions = actions,
         apple_mac_toolchain_info = apple_mac_toolchain_info,
@@ -1583,9 +1548,11 @@ def _apple_xcframework_impl(ctx):
         framework_archive_files = bundled_artifacts.framework_archive_files,
         framework_archive_merge_files = bundled_artifacts.framework_archive_merge_files,
         framework_archive_merge_zips = bundled_artifacts.framework_archive_merge_zips,
+        framework_bundle_symlinks = bundled_artifacts.framework_bundle_symlinks,
         label_name = rule_label.name,
         mac_exec_group = mac_exec_group,
         output_archive = outputs_archive,
+        resolved_symlinks_output = resolved_symlinks_json,
         root_info_plist = root_info_plist,
         tree_artifact_is_enabled = tree_artifact_is_enabled,
         xcode_config = xcode_version_config,
@@ -1599,6 +1566,7 @@ def _apple_xcframework_impl(ctx):
         apple_xplat_toolchain_info = apple_xplat_toolchain_info,
         mac_exec_group = mac_exec_group,
         rule_label = rule_label,
+        symlinks_json = resolved_symlinks_json,
         xcode_config = xcode_version_config,
         xplat_exec_group = xplat_exec_group,
     )
@@ -1868,6 +1836,7 @@ ignored. Use the "hdrs" attribute on the swift_library defining the module inste
         framework_archive_files = framework_archive_files,
         framework_archive_merge_files = framework_archive_merge_files,
         framework_archive_merge_zips = [],
+        framework_bundle_symlinks = [],
         framework_output_files = [],
         framework_output_groups = framework_output_groups,
     )
@@ -2014,6 +1983,15 @@ def _apple_static_xcframework_impl(ctx):
         xplat_exec_group = xplat_exec_group,
     )
 
+    resolved_symlinks_json = None
+    if tree_artifact_is_enabled and bundled_artifacts.framework_bundle_symlinks:
+        resolved_symlinks_json = intermediates.file(
+            actions = actions,
+            target_name = rule_label.name,
+            output_discriminator = None,
+            file_name = "resolved_symlinks.json",
+        )
+
     _create_xcframework_bundle(
         actions = actions,
         apple_mac_toolchain_info = apple_mac_toolchain_info,
@@ -2023,9 +2001,11 @@ def _apple_static_xcframework_impl(ctx):
         framework_archive_files = bundled_artifacts.framework_archive_files,
         framework_archive_merge_files = bundled_artifacts.framework_archive_merge_files,
         framework_archive_merge_zips = bundled_artifacts.framework_archive_merge_zips,
+        framework_bundle_symlinks = bundled_artifacts.framework_bundle_symlinks,
         label_name = rule_label.name,
         mac_exec_group = mac_exec_group,
         output_archive = outputs_archive,
+        resolved_symlinks_output = resolved_symlinks_json,
         root_info_plist = root_info_plist,
         tree_artifact_is_enabled = tree_artifact_is_enabled,
         xcode_config = xcode_version_config,
@@ -2039,6 +2019,7 @@ def _apple_static_xcframework_impl(ctx):
         apple_xplat_toolchain_info = apple_xplat_toolchain_info,
         mac_exec_group = mac_exec_group,
         rule_label = rule_label,
+        symlinks_json = resolved_symlinks_json,
         xcode_config = xcode_version_config,
         xplat_exec_group = xplat_exec_group,
     )

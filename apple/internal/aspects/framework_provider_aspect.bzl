@@ -38,6 +38,10 @@ load(
     "AppleResourceValidationInfo",
 )
 load(
+    "@build_bazel_rules_apple//apple/internal/providers:embeddable_info.bzl",
+    "AppleEmbeddableInfo",
+)
+load(
     "@build_bazel_rules_apple//apple/internal/providers:embedded_framework_bundle_info.bzl",
     "AppleEmbeddedFrameworkBundleInfo",
 )
@@ -173,6 +177,13 @@ def _framework_provider_aspect_impl(target, ctx):
                 rule_kind = ctx.rule.kind,
                 rule_label = ctx.label,
             )
+            framework_bundle_symlinks = depset()
+            if AppleEmbeddableInfo in target:
+                framework_bundle_symlinks = getattr(
+                    target[AppleEmbeddableInfo],
+                    "framework_bundle_symlinks",
+                    depset(),
+                )
             apple_embedded_framework_infos.append(
                 AppleEmbeddedFrameworkBundleInfo(
                     frameworks = depset([
@@ -183,6 +194,7 @@ def _framework_provider_aspect_impl(target, ctx):
                         # belong in the shipping framework bundle itself.
                         if not f.basename.endswith(".dSYM") and f.extension != "linkmap"
                     ]),
+                    framework_bundle_symlinks = framework_bundle_symlinks,
                     signed_frameworks = depset(),
                 ),
             )
@@ -212,15 +224,21 @@ def _framework_provider_aspect_impl(target, ctx):
             for x in apple_embedded_framework_infos
             if hasattr(x, "frameworks") and x.frameworks
         ]
+        framework_symlink_depsets = [
+            x.framework_bundle_symlinks
+            for x in apple_embedded_framework_infos
+            if hasattr(x, "framework_bundle_symlinks") and x.framework_bundle_symlinks
+        ]
         signed_framework_depsets = [
             x.signed_frameworks
             for x in apple_embedded_framework_infos
             if hasattr(x, "signed_frameworks") and x.signed_frameworks
         ]
-        if framework_depsets or signed_framework_depsets:
+        if framework_depsets or framework_symlink_depsets or signed_framework_depsets:
             providers.append(
                 AppleEmbeddedFrameworkBundleInfo(
                     frameworks = depset(transitive = framework_depsets),
+                    framework_bundle_symlinks = depset(transitive = framework_symlink_depsets),
                     signed_frameworks = depset(transitive = signed_framework_depsets),
                 ),
             )

@@ -15,6 +15,10 @@
 """Bundling Task implementation for processing embeddadable bundles."""
 
 load(
+    "@bazel_skylib//lib:paths.bzl",
+    "paths",
+)
+load(
     "@build_bazel_rules_apple//apple/internal:location_enum.bzl",
     "location_enum",
 )
@@ -35,6 +39,7 @@ def _embedded_bundles_bundling_task_impl(
         bundle_embedded_bundles,
         embeddable_providers,
         embedded_framework_providers,
+        framework_bundle_name,
         signed_frameworks,
         **input_bundles_by_type):
     """Implementation for the embedded bundles processing bundling task."""
@@ -140,11 +145,84 @@ def _embedded_bundles_bundling_task_impl(
         # If no transitive signed frameworks were found, pass signed_frameworks.
         embeddedable_info_fields["signed_frameworks"] = signed_frameworks
 
+    # Collect transitive framework bundle symlinks (such as macOS versioned framework symlinks)
+    # so tree-artifact top-level bundles can include embedded framework symlinks in their dossiers.
+    transitive_framework_symlink_depsets = []
+    for provider in embeddable_providers:
+        if hasattr(provider, "framework_bundle_symlinks") and provider.framework_bundle_symlinks:
+            transitive_framework_symlink_depsets.append(provider.framework_bundle_symlinks)
+    for provider in embedded_framework_providers:
+        if hasattr(provider, "framework_bundle_symlinks") and provider.framework_bundle_symlinks:
+            transitive_framework_symlink_depsets.append(provider.framework_bundle_symlinks)
+
+    if bundle_embedded_bundles:
+        if tree_artifact_enabled and transitive_framework_symlink_depsets:
+            embedded_bundle_symlinks = []
+            seen_embedded_symlinks = {}
+            for entry in depset(transitive = transitive_framework_symlink_depsets).to_list():
+                link_source = paths.normalize(paths.join(entry.bundle_basename, entry.link_source))
+                key = (
+                    link_source,
+                    entry.link_destination,
+                    entry.overwrite_file_at_destination,
+                )
+                if key not in seen_embedded_symlinks:
+                    seen_embedded_symlinks[key] = True
+                    embedded_bundle_symlinks.append((
+                        location_enum.framework,
+                        link_source,
+                        entry.link_destination,
+                        entry.overwrite_file_at_destination,
+                    ))
+            if embedded_bundle_symlinks:
+                task_output_fields["embedded_bundle_symlinks"] = embedded_bundle_symlinks
+        transitive_framework_symlink_depsets = []
+
+    if not bundle_embedded_bundles and framework_bundle_name:
+        def _build_deferred_providers(*, bundle_symlinks = []):
+            direct_symlinks = [
+                struct(
+                    bundle_basename = framework_bundle_name,
+                    link_source = s.link_source,
+                    link_destination = s.link_destination,
+                    overwrite_file_at_destination = s.overwrite_file_at_destination,
+                )
+                for s in bundle_symlinks
+            ]
+            all_framework_symlinks = depset(
+                direct_symlinks,
+                transitive = transitive_framework_symlink_depsets,
+            )
+            fields = dict(embeddedable_info_fields)
+            fields["framework_bundle_symlinks"] = all_framework_symlinks
+            return [
+                AppleEmbeddableInfo(**fields),
+                AppleEmbeddedFrameworkBundleInfo(
+                    frameworks = fields.get("frameworks", depset()),
+                    framework_bundle_symlinks = all_framework_symlinks,
+                    signed_frameworks = fields.get("signed_frameworks", depset()),
+                ),
+            ]
+
+        return struct(
+            deferred_providers = _build_deferred_providers,
+            **task_output_fields
+        )
+
+    if transitive_framework_symlink_depsets:
+        embeddedable_info_fields["framework_bundle_symlinks"] = depset(
+            transitive = transitive_framework_symlink_depsets,
+        )
+
     output_providers = [AppleEmbeddableInfo(**embeddedable_info_fields)]
     if not bundle_embedded_bundles:
         output_providers.append(
             AppleEmbeddedFrameworkBundleInfo(
                 frameworks = embeddedable_info_fields.get("frameworks", depset()),
+                framework_bundle_symlinks = embeddedable_info_fields.get(
+                    "framework_bundle_symlinks",
+                    depset(),
+                ),
                 signed_frameworks = embeddedable_info_fields.get("signed_frameworks", depset()),
             ),
         )
@@ -162,6 +240,7 @@ def embedded_bundles_bundling_task(
         embeddable_providers = [],
         embedded_framework_providers = [],
         extensions = [],
+        framework_bundle_name = None,
         frameworks = [],
         plugins = [],
         signed_frameworks = depset(),
@@ -188,6 +267,9 @@ def embedded_bundles_bundling_task(
             propagate embedded frameworks to bundle or propagate.
         extensions: List of ExtensionKit extension bundles that should be propagated downstream for
             a top level target to bundle inside `Extensions`.
+        framework_bundle_name: Optional basename of this framework bundle (for example,
+            `"Foo.framework"`) used to tag propagated `framework_bundle_symlinks` on
+            `AppleEmbeddableInfo` and `AppleEmbeddedFrameworkBundleInfo`.
         frameworks: List of framework bundles that should be propagated downstream for a top level
             target to bundle inside `Frameworks`.
         plugins: List of plugin bundles that should be propagated downstream for a top level
@@ -209,6 +291,7 @@ def embedded_bundles_bundling_task(
         embeddable_providers = embeddable_providers,
         embedded_framework_providers = embedded_framework_providers,
         extensions = extensions,
+        framework_bundle_name = framework_bundle_name,
         frameworks = frameworks,
         plugins = plugins,
         signed_frameworks = signed_frameworks,

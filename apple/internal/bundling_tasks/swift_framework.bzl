@@ -60,6 +60,10 @@ issue with a reproducible error case.
     avoid_modules = swift_info_support.modules_from_avoid_deps(
         avoid_swift_infos = avoid_swift_infos,
     )
+
+    # Place Headers/ and Modules/ in `location_enum.content`, which resolves to `Versions/A/` for
+    # macOS frameworks (so bundletool can create top-level `Headers`/`Modules -> Versions/Current/*`
+    # symlinks) and to the bundle root for non-macOS frameworks.
     bundle_files = []
     package_swiftinterfaces = []
     expected_module_name = bundle_name
@@ -97,7 +101,7 @@ issue with a reproducible error case.
             output_discriminator = output_discriminator,
             swiftinterface = swift_module.swift.swiftinterface,
         )
-        bundle_files.append((location_enum.bundle, modules_parent, depset([bundle_interface])))
+        bundle_files.append((location_enum.content, modules_parent, depset([bundle_interface])))
 
         if getattr(swift_module.swift, "package_swiftinterface", None):
             package_interface = swift_info_support.declare_package_swiftinterface(
@@ -118,7 +122,7 @@ issue with a reproducible error case.
             output_discriminator = output_discriminator,
             swiftdoc = swift_module.swift.swiftdoc,
         )
-        bundle_files.append((location_enum.bundle, modules_parent, depset([bundle_doc])))
+        bundle_files.append((location_enum.content, modules_parent, depset([bundle_doc])))
 
     # Deduplicate the headers found via a depset that we create and then throw away.
     public_hdrs = depset(public_hdrs_found).to_list()
@@ -155,11 +159,11 @@ issue with a reproducible error case.
         )
         if header_files:
             bundle_files.append(
-                (location_enum.bundle, "Headers", depset(header_files)),
+                (location_enum.content, "Headers", depset(header_files)),
             )
     elif swift_generated_header:
         bundle_files.append(
-            (location_enum.bundle, "Headers", depset([swift_generated_header])),
+            (location_enum.content, "Headers", depset([swift_generated_header])),
         )
 
     if public_hdrs or swift_generated_header:
@@ -204,7 +208,7 @@ issue with a reproducible error case.
             content = modulemap_content,
         )
 
-        bundle_files.append((location_enum.bundle, "Modules", depset([modulemap_file])))
+        bundle_files.append((location_enum.content, "Modules", depset([modulemap_file])))
 
     output_groups = {}
     if package_swiftinterfaces:

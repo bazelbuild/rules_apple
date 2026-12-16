@@ -42,6 +42,10 @@ def _framework_header_modulemap_bundling_task_impl(
         sdk_dylibs,
         sdk_frameworks):
     """Implementation for the sdk framework headers and modulemaps bundling task."""
+
+    # Place Headers/ and Modules/ in `location_enum.content`, which resolves to `Versions/A/` for
+    # macOS frameworks (so bundletool can create top-level `Headers`/`Modules -> Versions/Current/*`
+    # symlinks) and to the bundle root for non-macOS frameworks.
     bundle_files = []
 
     header_files, umbrella_header_filename = clang_modulemap_support.process_headers(
@@ -54,7 +58,7 @@ def _framework_header_modulemap_bundling_task_impl(
     )
     if header_files:
         bundle_files.append(
-            (location_enum.bundle, "Headers", depset(header_files)),
+            (location_enum.content, "Headers", depset(header_files)),
         )
 
     # Create a module map if there is a need for one (that is, if there are headers or if there are
@@ -79,7 +83,7 @@ def _framework_header_modulemap_bundling_task_impl(
             content = modulemap_content,
         )
 
-        bundle_files.append((location_enum.bundle, "Modules", depset([modulemap_file])))
+        bundle_files.append((location_enum.content, "Modules", depset([modulemap_file])))
 
     return struct(
         bundle_files = bundle_files,

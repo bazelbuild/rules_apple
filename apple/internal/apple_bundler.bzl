@@ -26,10 +26,24 @@ All bundling tasks handled by this Apple bundler must follow this API:
       (location_type, parent_dir, files) where location_type is a field of the
       location enum. The files are then placed at the given location in the
       output bundle.
+    * bundle_symlinks: Contains tuples of the format
+      `(location_type, link_source_rel, link_destination, overwrite)` declaring relative symbolic
+      links to place inside the bundle via bundletool schema v3.
+    * bundle_symlink_trees: Contains tuples of the format
+      `(src_file, source_location, source_prefix_rel, target_location, target_prefix_rel, overwrite)`
+      declaring execution-time symlink expansions over directory artifacts (`src_file`).
     * bundle_zips: Contains tuples of the format
       (location_type, parent_dir, files) where location_type is a field of the
       location enum and each file is a ZIP file. The files extracted from the
       ZIPs are then placed at the given location in the output bundle.
+    * deferred_codesigning_dossier: Optional callback `fn(symlinks_json = ...)`
+      invoked after bundling so dossier generation can consume bundletool's
+      `resolved_symlinks.json` output.
+    * deferred_providers: Optional callback `fn(bundle_symlinks = ...)` invoked
+      after bundling so tasks can expose resolved bundle-relative symlinks on
+      exported providers.
+    * embedded_bundle_symlinks: Optional list of symlink tuples propagated from
+      embedded frameworks/bundles (same tuple shape as `bundle_symlinks`).
     * output_files: Depset of `File`s that should be returned as outputs of the
       target.
     * output_groups: Dictionary of output group names to depset of Files that should be returned in
@@ -43,7 +57,9 @@ Location types can be:
   - app_clip: Files are to be placed in the AppClips section of the bundle.
   - binary: Files are to be placed in the binary section of the bundle.
   - bundle: Files are to be placed at the root of the bundle.
-  - content: Files are to be placed in the contents section of the bundle.
+  - content: Files are to be placed in the contents section of the bundle (`Contents/` for macOS
+    app/extension/bundle targets, `Versions/A/` for macOS frameworks, and the bundle root for
+    non-macOS bundles).
   - extension: Files are to be placed in the Extensions section of the bundle.
   - framework: Files are to be placed in the Frameworks section of the bundle.
   - plugin: Files are to be placed in the PlugIns section of the bundle.
@@ -66,6 +82,10 @@ rule.
 load(
     "@bazel_skylib//lib:paths.bzl",
     "paths",
+)
+load(
+    "@build_bazel_rules_apple//apple/internal:apple_product_type.bzl",
+    "apple_product_type",
 )
 load(
     "@build_bazel_rules_apple//apple/internal:bundling_support.bzl",
@@ -91,6 +111,10 @@ load(
     "@build_bazel_rules_apple//apple/internal:providers.bzl",
     "new_applebundlearchivesupportinfo",
 )
+load(
+    "@build_bazel_rules_apple//apple/internal:symlink_support.bzl",
+    "symlink_support",
+)
 
 visibility([
     "@build_bazel_rules_apple//apple/...",
@@ -110,6 +134,22 @@ def _invalid_top_level_directories_for_platform(*, platform_type):
     # Resources folder going to be created in the bundle, with a message that
     # better explains which files are incorrectly placed.
     return ["resources"]
+
+def _normalize_bundle_symlink_path(*, path, allow_empty = False):
+    """Normalizes a relative symlink source or prefix path and rejects traversal."""
+    if path.startswith("/"):
+        fail("Internal Error: Bundle symlink path must be relative, got \"%s\"." % path)
+    normalized = paths.normalize(path) if path else ""
+    if normalized == ".":
+        normalized = ""
+    if normalized == ".." or normalized.startswith("../") or normalized.startswith("/"):
+        fail(
+            "Internal Error: Bundle symlink path must not traverse outside the bundle, got \"%s\"." %
+            path,
+        )
+    if not allow_empty and not normalized:
+        fail("Internal Error: Bundle symlink path must not be empty.")
+    return normalized
 
 def _is_parent_dir_valid(*, invalid_top_level_dirs, parent_dir):
     """Validates that the files to bundle are not placed in invalid locations.
@@ -210,6 +250,7 @@ def _bundle_task_output_files(
         codesigning_config = None,
         compression_level = 0,
         control_schema_version = 1,
+        declare_resolved_symlinks = False,
         embedding = False,
         extra_input_files = [],
         ipa_post_processor = None,
@@ -236,7 +277,9 @@ def _bundle_task_output_files(
       compression_level: An integer specifying the zlib compression level (0 for STORED, 1-9 for
           DEFLATE). Defaults to 0.
       control_schema_version: Version of the control file schema required by this invocation
-          (1 or 2). Defaults to 1.
+          (1, 2, or 3). Defaults to 1.
+      declare_resolved_symlinks: Whether to declare and emit `resolved_symlinks.json` when any
+          bundle symlinks or symlink trees are present.
       embedding: Whether outputs are being bundled to be embedded.
       extra_input_files: Extra files to include in the bundling action.
       ipa_post_processor: A file that acts as a bundle post processing tool. May be `None`.
@@ -250,12 +293,21 @@ def _bundle_task_output_files(
       task_outputs: List of bundling task outputs from which to collect the files
         that will be bundled inside the final archive.
       xplat_exec_group: A String. The exec_group for actions using the xplat toolchain.
+
+    Returns:
+      A `struct` with:
+        - `bundle_symlinks`: List of static bundle-relative `BundleMergeSymlink` structs.
+        - `resolved_symlinks_json`: Optional `File` written by bundletool when
+          `declare_resolved_symlinks` is `True` and symlinks are present, else `None`.
     """
 
     label_name = rule_label.name
 
     control_files = []
     control_zips = []
+    control_symlinks = []
+    control_symlink_trees = []
+    bundle_relative_symlinks = []
     input_files = []
 
     tree_artifact_is_enabled = apple_xplat_toolchain_info.build_settings.use_tree_artifacts_outputs
@@ -267,6 +319,7 @@ def _bundle_task_output_files(
         rule_descriptor = rule_descriptor,
         tree_artifact_is_enabled = tree_artifact_is_enabled,
     )
+    bundle_root_path = location_to_paths[location_enum.bundle]
 
     platform_type = platform_prerequisites.platform_type
     invalid_top_level_dirs = _invalid_top_level_directories_for_platform(
@@ -274,6 +327,7 @@ def _bundle_task_output_files(
     )
 
     processed_file_target_paths = {}
+    seen_symlink_sources = {}
     for task_output in task_outputs:
         for location, parent_dir, files in getattr(task_output, "bundle_files", []):
             if tree_artifact_is_enabled and location == location_enum.archive:
@@ -339,6 +393,140 @@ Please file a bug against the Apple BUILD rules with repro steps.
                 target_path = paths.join(location_to_paths[location], parent_dir or "")
                 control_zips.append(struct(src = source_path, dest = target_path))
 
+        task_symlinks = list(getattr(task_output, "bundle_symlinks", []))
+        task_symlinks.extend(getattr(task_output, "embedded_bundle_symlinks", []))
+
+        for location, link_source_rel, link_destination, overwrite in task_symlinks:
+            if location == location_enum.archive:
+                fail("Internal Error: Bundle symlinks cannot target location_enum.archive.")
+
+            normalized_link_source_rel = _normalize_bundle_symlink_path(path = link_source_rel)
+            archive_link_source = _normalize_bundle_symlink_path(
+                path = paths.join(location_to_paths[location], normalized_link_source_rel),
+            )
+            if archive_link_source in seen_symlink_sources:
+                fail(
+                    ("Multiple bundle symlinks would be placed at \"%s\" in the bundle, which " +
+                     "is not allowed.") % archive_link_source,
+                )
+            seen_symlink_sources[archive_link_source] = True
+
+            normalized_bundle_root = _normalize_bundle_symlink_path(
+                path = bundle_root_path,
+                allow_empty = True,
+            )
+            if normalized_bundle_root and archive_link_source.startswith(normalized_bundle_root + "/"):
+                bundle_rel_source = archive_link_source[len(normalized_bundle_root) + 1:]
+            else:
+                bundle_rel_source = archive_link_source
+
+            control_symlinks.append(struct(
+                link_source = archive_link_source,
+                link_destination = link_destination,
+                overwrite_file_at_destination = overwrite,
+            ))
+            bundle_relative_symlinks.append(struct(
+                link_source = bundle_rel_source,
+                link_destination = link_destination,
+                overwrite_file_at_destination = overwrite,
+            ))
+
+        for (
+            src_file,
+            source_location,
+            source_prefix_rel,
+            target_location,
+            target_prefix_rel,
+            overwrite,
+        ) in getattr(task_output, "bundle_symlink_trees", []):
+            if source_location == location_enum.archive or target_location == location_enum.archive:
+                fail("Internal Error: Bundle symlink trees cannot target location_enum.archive.")
+
+            normalized_source_prefix_rel = _normalize_bundle_symlink_path(
+                path = source_prefix_rel or "",
+                allow_empty = True,
+            )
+            normalized_target_prefix_rel = _normalize_bundle_symlink_path(
+                path = target_prefix_rel or "",
+                allow_empty = True,
+            )
+            input_files.append(src_file)
+            control_symlink_trees.append(struct(
+                src = src_file.path,
+                link_source_prefix = _normalize_bundle_symlink_path(
+                    path = paths.join(
+                        location_to_paths[source_location],
+                        normalized_source_prefix_rel,
+                    ),
+                    allow_empty = True,
+                ),
+                link_target_prefix = _normalize_bundle_symlink_path(
+                    path = paths.join(
+                        location_to_paths[target_location],
+                        normalized_target_prefix_rel,
+                    ),
+                    allow_empty = True,
+                ),
+                overwrite_file_at_destination = overwrite,
+            ))
+
+    if (platform_type == "macos" and
+        rule_descriptor.product_type == apple_product_type.framework):
+        macos_symlinks = symlink_support.macos_framework_versioned_symlinks(
+            bundle_path = bundle_root_path,
+            control_files = control_files,
+            control_zips = control_zips,
+        )
+        seen_bundle_relative_sources = {
+            s.link_source: True
+            for s in bundle_relative_symlinks
+        }
+        for idx, control_symlink in enumerate(macos_symlinks.control_symlinks):
+            rel_symlink = macos_symlinks.bundle_relative_symlinks[idx]
+            if rel_symlink.link_source not in seen_bundle_relative_sources:
+                seen_bundle_relative_sources[rel_symlink.link_source] = True
+                bundle_relative_symlinks.append(rel_symlink)
+            if control_symlink.link_source not in seen_symlink_sources:
+                seen_symlink_sources[control_symlink.link_source] = True
+                control_symlinks.append(control_symlink)
+
+    control_symlinks = sorted(
+        control_symlinks,
+        key = lambda s: (s.link_source, s.link_destination, s.overwrite_file_at_destination),
+    )
+    bundle_relative_symlinks = sorted(
+        bundle_relative_symlinks,
+        key = lambda s: (s.link_source, s.link_destination, s.overwrite_file_at_destination),
+    )
+    control_symlink_trees = sorted(
+        control_symlink_trees,
+        key = lambda t: (
+            t.link_source_prefix,
+            t.link_target_prefix,
+            t.src,
+            t.overwrite_file_at_destination,
+        ),
+    )
+
+    has_symlinks = bool(control_symlinks or control_symlink_trees)
+    if tree_artifact_is_enabled and ipa_post_processor and has_symlinks:
+        fail("""
+Error: Target {label} cannot combine `ipa_post_processor` with bundle symlinks in tree-artifact mode.
+""".format(label = str(rule_label)))
+    if tree_artifact_is_enabled and codesigning_command and has_symlinks:
+        fail("""
+Error: Target {label} cannot combine bundle symlinks with legacy code signing in tree-artifact mode; enable `--features=disable_legacy_signing`.
+""".format(label = str(rule_label)))
+    bundle_root_prefix = (bundle_root_path or None) if has_symlinks else None
+    resolved_symlinks_output = None
+    if has_symlinks and declare_resolved_symlinks:
+        resolved_symlinks_output = intermediates.file(
+            actions = actions,
+            target_name = label_name,
+            output_discriminator = output_discriminator,
+            file_name = "resolved_symlinks.json",
+        )
+
     if embedding:
         control_file_name = "embedding_bundletool_control.json"
     else:
@@ -349,15 +537,20 @@ Please file a bug against the Apple BUILD rules with repro steps.
     if tree_artifact_is_enabled:
         bundling_support.generate_tree_artifact_bundle_action(
             actions = actions,
+            allow_macos_framework_symlinks = (platform_type == "macos"),
             apple_mac_toolchain_info = apple_mac_toolchain_info,
             apple_platform_info = platform_prerequisites.apple_platform_info,
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+            bundle_root_prefix = bundle_root_prefix,
             bundletool_inputs = depset(bundletool_inputs),
             code_signing_commands = codesigning_command or "",
             codesigning_config = codesigning_config,
             control_file_name = control_file_name,
             control_merge_files = control_files,
+            control_merge_symlink_trees = control_symlink_trees,
+            control_merge_symlinks = control_symlinks,
             control_merge_zips = control_zips,
+            control_schema_version = control_schema_version,
             label_name = label_name,
             mac_exec_group = mac_exec_group,
             mnemonic = "BundleTreeApp",
@@ -365,6 +558,7 @@ Please file a bug against the Apple BUILD rules with repro steps.
             output_discriminator = output_discriminator,
             post_processor = ipa_post_processor,
             progress_message = "Bundling, processing and signing %s" % label_name,
+            resolved_symlinks_output = resolved_symlinks_output,
             xcode_config = platform_prerequisites.xcode_version_config,
             xplat_exec_group = xplat_exec_group,
         )
@@ -372,11 +566,15 @@ Please file a bug against the Apple BUILD rules with repro steps.
         enable_zip64_support = False
         bundling_support.generate_bundle_archive_action(
             actions = actions,
+            allow_macos_framework_symlinks = (platform_type == "macos"),
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+            bundle_root_prefix = bundle_root_prefix,
             bundletool_inputs = depset(bundletool_inputs),
             compression_level = compression_level,
             control_file_name = control_file_name,
             control_merge_files = control_files,
+            control_merge_symlink_trees = control_symlink_trees,
+            control_merge_symlinks = control_symlinks,
             control_merge_zips = control_zips,
             control_schema_version = control_schema_version,
             enable_zip64_support = enable_zip64_support,
@@ -385,8 +583,14 @@ Please file a bug against the Apple BUILD rules with repro steps.
             output_archive = output_file,
             output_discriminator = output_discriminator,
             progress_message = "Bundling %s" % label_name,
+            resolved_symlinks_output = resolved_symlinks_output,
             xplat_exec_group = xplat_exec_group,
         )
+
+    return struct(
+        bundle_symlinks = bundle_relative_symlinks,
+        resolved_symlinks_json = resolved_symlinks_output,
+    )
 
 def _bundle_and_sign_archive(
         *,
@@ -397,6 +601,7 @@ def _bundle_and_sign_archive(
         bundle_extension,
         bundle_name,
         cc_configured_features,
+        declare_resolved_symlinks = False,
         embedding = False,
         entitlements,
         frameworks_path,
@@ -424,6 +629,8 @@ def _bundle_and_sign_archive(
         bundle_name: The name of the output bundle.
         cc_configured_features: A struct returned by `features_support.cc_configured_features(...)`
             from the rule implementation function.
+        declare_resolved_symlinks: Whether bundletool should declare and emit a
+            `resolved_symlinks.json` artifact when symlinks are present.
         embedding: Whether this archive is being created for embedding into another bundle.
         entitlements: The entitlements file to sign with. Can be `None` if one was not provided.
         frameworks_path: The path to the Frameworks directory inside the archive.
@@ -476,7 +683,7 @@ def _bundle_and_sign_archive(
             build_settings = apple_xplat_toolchain_info.build_settings,
             platform_prerequisites = platform_prerequisites,
         )
-        _bundle_task_output_files(
+        return _bundle_task_output_files(
             actions = actions,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
@@ -484,6 +691,7 @@ def _bundle_and_sign_archive(
             bundle_name = bundle_name,
             compression_level = 6 if should_compress else 0,
             control_schema_version = 2,
+            declare_resolved_symlinks = declare_resolved_symlinks,
             embedding = embedding,
             ipa_post_processor = ipa_post_processor,
             mac_exec_group = mac_exec_group,
@@ -504,12 +712,13 @@ def _bundle_and_sign_archive(
             output_discriminator = output_discriminator,
             file_name = unprocessed_archive_file_name,
         )
-        _bundle_task_output_files(
+        bundle_result = _bundle_task_output_files(
             actions = actions,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             bundle_extension = bundle_extension,
             bundle_name = bundle_name,
+            declare_resolved_symlinks = declare_resolved_symlinks,
             embedding = embedding,
             ipa_post_processor = ipa_post_processor,
             mac_exec_group = mac_exec_group,
@@ -547,6 +756,7 @@ def _bundle_and_sign_archive(
             signing_command_lines = codesigning_command,
             xplat_exec_group = xplat_exec_group,
         )
+        return bundle_result
 
 def _bundle_post_process_and_sign(
         *,
@@ -556,6 +766,7 @@ def _bundle_post_process_and_sign(
         bundle_extension,
         bundle_name,
         cc_configured_features,
+        declare_resolved_symlinks = False,
         entitlements,
         ipa_post_processor,
         mac_exec_group,
@@ -579,6 +790,8 @@ def _bundle_post_process_and_sign(
         bundle_name: The name of the output bundle.
         cc_configured_features: A struct returned by `features_support.cc_configured_features(...)`
             from the rule implementation function.
+        declare_resolved_symlinks: Whether bundletool should declare and emit a
+            `resolved_symlinks.json` artifact when symlinks are present.
         entitlements: The entitlements file to sign with. Can be `None` if one was not provided.
         ipa_post_processor: A file that acts as a bundle post processing tool. May be `None`.
         mac_exec_group: A String. The exec_group for actions using the mac toolchain.
@@ -595,7 +808,9 @@ def _bundle_post_process_and_sign(
         xplat_exec_group: A String. The exec_group for actions using the xplat toolchain.
 
     Returns:
-        A List of providers if any were created during bundling. Can be an empty List.
+        A `struct` with `bundle_symlinks` (sorted bundle-relative symlink entries),
+        `providers` (list of providers created during bundling, which may be empty), and
+        `resolved_symlinks_json` (the emitted `resolved_symlinks.json` `File`, or `None`).
     """
     tree_artifact_is_enabled = apple_xplat_toolchain_info.build_settings.use_tree_artifacts_outputs
     archive_paths = _archive_paths(
@@ -659,7 +874,7 @@ def _bundle_post_process_and_sign(
             if codesigning_config.use_mobileprovision:
                 extra_input_files.append(provisioning_profile)
 
-        _bundle_task_output_files(
+        primary_bundle_result = _bundle_task_output_files(
             actions = actions,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
@@ -667,6 +882,7 @@ def _bundle_post_process_and_sign(
             bundle_name = bundle_name,
             codesigning_command = codesigning_command,
             codesigning_config = codesigning_config,
+            declare_resolved_symlinks = declare_resolved_symlinks,
             extra_input_files = extra_input_files,
             ipa_post_processor = ipa_post_processor,
             mac_exec_group = mac_exec_group,
@@ -684,7 +900,7 @@ def _bundle_post_process_and_sign(
             content = "This is dummy file because tree artifacts are enabled",
         )
     else:
-        _bundle_and_sign_archive(
+        primary_bundle_result = _bundle_and_sign_archive(
             actions = actions,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
@@ -692,6 +908,7 @@ def _bundle_post_process_and_sign(
             bundle_extension = bundle_extension,
             bundle_name = bundle_name,
             cc_configured_features = cc_configured_features,
+            declare_resolved_symlinks = declare_resolved_symlinks,
             entitlements = entitlements,
             frameworks_path = archive_paths[location_enum.framework],
             ipa_post_processor = ipa_post_processor,
@@ -738,6 +955,7 @@ def _bundle_post_process_and_sign(
                 bundle_extension = bundle_extension,
                 bundle_name = bundle_name,
                 cc_configured_features = cc_configured_features,
+                declare_resolved_symlinks = False,
                 embedding = True,
                 entitlements = entitlements,
                 frameworks_path = embedding_archive_paths[location_enum.framework],
@@ -756,7 +974,11 @@ def _bundle_post_process_and_sign(
                 xplat_exec_group = xplat_exec_group,
             )
 
-    return bundling_providers
+    return struct(
+        bundle_symlinks = primary_bundle_result.bundle_symlinks,
+        providers = bundling_providers,
+        resolved_symlinks_json = primary_bundle_result.resolved_symlinks_json,
+    )
 
 def _process(
         *,
@@ -809,13 +1031,20 @@ def _process(
       A `struct` with the results of the processing. The files to make outputs of
       the rule are contained under the `output_files` field, the providers to
       return are contained under the `providers` field, a dictionary containing
-      any additional output groups is in the `output_groups` field, and
-      `bundle_signed` indicates whether build-time signing signed the top-level
-      bundle.
+      any additional output groups is in the `output_groups` field,
+      `bundle_symlinks` holds the bundle-relative symlinks created for the
+      target, and `bundle_signed` indicates whether build-time signing signed
+      the top-level bundle.
     """
 
-    task_outputs = [p() for p in bundling_tasks]
+    raw_task_outputs = [p() for p in bundling_tasks]
+    has_deferred_dossier = any([
+        hasattr(task_output, "deferred_codesigning_dossier")
+        for task_output in raw_task_outputs
+    ])
     providers = []
+    bundle_symlinks = []
+    resolved_symlinks_json = None
 
     if bundle_post_process_and_sign:
         output_archive = outputs.archive(
@@ -826,13 +1055,14 @@ def _process(
             output_discriminator = output_discriminator,
             predeclared_outputs = predeclared_outputs,
         )
-        bundling_providers = _bundle_post_process_and_sign(
+        bundling_result = _bundle_post_process_and_sign(
             actions = actions,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             bundle_extension = bundle_extension,
             bundle_name = bundle_name,
             cc_configured_features = cc_configured_features,
+            declare_resolved_symlinks = has_deferred_dossier,
             entitlements = entitlements,
             ipa_post_processor = ipa_post_processor,
             mac_exec_group = mac_exec_group,
@@ -844,13 +1074,33 @@ def _process(
             provisioning_profile = provisioning_profile,
             rule_descriptor = rule_descriptor,
             rule_label = rule_label,
-            task_outputs = task_outputs,
+            task_outputs = raw_task_outputs,
             xplat_exec_group = xplat_exec_group,
         )
-        providers.extend(bundling_providers)
+        providers.extend(bundling_result.providers)
+        bundle_symlinks = bundling_result.bundle_symlinks
+        resolved_symlinks_json = bundling_result.resolved_symlinks_json
         transitive_output_files = [depset([output_archive])]
     else:
         transitive_output_files = []
+
+    task_outputs = []
+    for raw_task_output in raw_task_outputs:
+        if hasattr(raw_task_output, "deferred_codesigning_dossier"):
+            task_outputs.append(
+                raw_task_output.deferred_codesigning_dossier(
+                    symlinks_json = resolved_symlinks_json,
+                ),
+            )
+        elif hasattr(raw_task_output, "deferred_providers"):
+            providers.extend(
+                raw_task_output.deferred_providers(
+                    bundle_symlinks = bundle_symlinks,
+                ),
+            )
+            task_outputs.append(raw_task_output)
+        else:
+            task_outputs.append(raw_task_output)
 
     output_group_dicts = []
     for task_output in task_outputs:
@@ -874,6 +1124,7 @@ def _process(
 
     return struct(
         bundle_signed = bundle_signed,
+        bundle_symlinks = bundle_symlinks,
         output_files = depset(transitive = transitive_output_files),
         output_groups = outputs.merge_output_groups(*output_group_dicts),
         providers = providers,

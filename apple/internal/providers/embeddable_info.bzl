@@ -34,6 +34,11 @@ Extensions section of the packaging bundle.""",
         "frameworks": """
 A depset with the zipped archives of bundles that need to be expanded into the
 Frameworks section of the packaging bundle.""",
+        "framework_bundle_symlinks": """
+A depset of structs (`bundle_basename`, `link_source`, `link_destination`,
+`overwrite_file_at_destination`) describing bundle-relative symlinks inside embedded framework
+bundles (such as macOS versioned framework symlinks) that must be propagated to tree-artifact
+parent dossiers.""",
         "plugins": """
 A depset with the zipped archives of bundles that need to be expanded into the
 PlugIns section of the packaging bundle.""",

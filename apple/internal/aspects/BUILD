@@ -39,6 +39,7 @@ bzl_library(
         "//apple/internal:providers",
         "//apple/internal/providers:app_intents_info",
         "//apple/internal/providers:apple_resource_validation_info",
+        "//apple/internal/providers:embeddable_info",
         "//apple/internal/providers:embedded_framework_bundle_info",
     ],
 )

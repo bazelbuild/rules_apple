@@ -14,6 +14,10 @@
 
 """Starlark test rule to validate the zip file referenced from an output group."""
 
+load(
+    "@bazel_skylib//lib:shell.bzl",
+    "shell",
+)
 load("@build_bazel_apple_support//lib:apple_support.bzl", "apple_support")
 load(
     "@build_bazel_apple_support//xcode:providers.bzl",
@@ -83,6 +87,40 @@ def _output_group_zip_contents_test_impl(ctx):
             "fi",
         ])
 
+    for member_path, expected_substrings in ctx.attr.file_contents_contain.items():
+        quoted_zip = shell.quote(output_group_file_path)
+        quoted_member = shell.quote(member_path)
+        escaped_member = (
+            member_path
+                .replace("\\", "\\\\")
+                .replace("[", "\\[")
+                .replace("*", "\\*")
+                .replace("?", "\\?")
+        )
+        quoted_unzip_member = shell.quote(escaped_member)
+        test_lines.append(
+            "MEMBER_CONTENTS=$(unzip -p {zip} {member})".format(
+                zip = quoted_zip,
+                member = quoted_unzip_member,
+            ),
+        )
+        for substring in expected_substrings:
+            quoted_substring = shell.quote(substring)
+            test_lines.extend([
+                "if ! printf '%s\\n' \"$MEMBER_CONTENTS\" | grep -F -q -- {needle}; then".format(
+                    needle = quoted_substring,
+                ),
+                "  printf 'Expected substring %s was not found in %s of %s.\\n' {needle} {member} {zip}".format(
+                    needle = quoted_substring,
+                    member = quoted_member,
+                    zip = quoted_zip,
+                ),
+                "  echo \"Actual contents:\"",
+                "  printf '%s\\n' \"$MEMBER_CONTENTS\"",
+                "  exit 1",
+                "fi",
+            ])
+
     test_script = ctx.actions.declare_file("{}_output_group_zip_test_script".format(ctx.label.name))
     ctx.actions.write(test_script, "\n".join(test_lines), is_executable = True)
 
@@ -133,6 +171,13 @@ https://docs.bazel.build/versions/master/user-manual.html#flag--compilation_mode
             doc = "A list of paths expected to be found in the referenced archive.",
             mandatory = False,
         ),
+        "file_contents_contain": attr.string_list_dict(
+            default = {},
+            doc = """
+A dictionary mapping archive member paths to lists of literal substrings expected to appear in that
+member's contents.
+""",
+        ),
         "not_contains": attr.string_list(
             doc = "A list of paths not expected to be found in the referenced archive.",
             mandatory = False,
@@ -144,6 +189,10 @@ https://docs.bazel.build/versions/master/user-manual.html#flag--compilation_mode
         "output_group_file_shortpath": attr.string(
             doc = "A short path to the output group file that represents the archive to validate.",
             mandatory = True,
+        ),
+        "target_features": attr.string_list(
+            default = [],
+            doc = "A list of features to apply to the target under test via the verification transition.",
         ),
     },
     test = True,

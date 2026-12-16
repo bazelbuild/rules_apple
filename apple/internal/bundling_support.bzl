@@ -310,11 +310,15 @@ def _ensure_single_xcassets_type(
 def _generate_bundle_archive_action(
         *,
         actions,
+        allow_macos_framework_symlinks = None,
         apple_xplat_toolchain_info,
+        bundle_root_prefix = None,
         bundletool_inputs,
         compression_level = 0,
         control_file_name,
         control_merge_files = [],
+        control_merge_symlink_trees = [],
+        control_merge_symlinks = [],
         control_merge_zips = [],
         control_schema_version = 1,
         enable_zip64_support = False,
@@ -323,13 +327,20 @@ def _generate_bundle_archive_action(
         output_archive,
         output_discriminator,
         progress_message,
+        resolved_symlinks_output = None,
         stored_extensions = [],
         xplat_exec_group):
     """Generates an action that creates a archive for a bundle rule output.
 
     Args:
       actions: The actions provider from `ctx.actions`.
+      allow_macos_framework_symlinks: Optional bool passed through to bundletool schema v3
+          (`allow_macos_framework_symlinks`) permitting macOS versioned framework symlinks
+          (`Versions/Current -> A`, `<entry> -> Versions/Current/<entry>`).
       apple_xplat_toolchain_info: An AppleXPlatToolsToolchainInfo provider.
+      bundle_root_prefix: Optional archive-relative path to the containing bundle root (such as
+          `Payload/App.app`) used to confine bundle symlinks and strip prefixes when writing
+          `resolved_symlinks_output`. Requires control schema version 3.
       bundletool_inputs: A depset of files to pass to the bundletool.
       compression_level: An integer specifying the zlib compression level (0 for STORED, 1-9 for
           DEFLATE). Defaults to 0.
@@ -338,14 +349,21 @@ def _generate_bundle_archive_action(
           bundle. Each struct contains two fields: "src", the path of the file that should be merged
           into the bundle; and "dest", the path inside the bundle where the file should be placed.
           The destination path is relative to the bundle root.
+      control_merge_symlink_trees: A list of structs representing declarative directory symlink
+          expansions (`src`, `link_source_prefix`, `link_target_prefix`,
+          `overwrite_file_at_destination`). Requires control schema version 3.
+      control_merge_symlinks: A list of structs representing explicit relative symlinks
+          (`link_source`, `link_destination`, `overwrite_file_at_destination`). Requires control
+          schema version 3.
       control_merge_zips: A list of structs representing ZIP archives whose contents should be
           merged into the bundle. Each struct contains two fields: "src", the path of the archive
           whose contents should be merged into the bundle; and "dest", the path inside the bundle
           where the ZIPs contents should be placed. The destination path is relative to the bundle
           root.
       control_schema_version: Version of the control file schema required by this invocation
-          (1 or 2). Defaults to 1, and is automatically upgraded to 2 when `compression_level != 0`
-          or `stored_extensions` is non-empty.
+          (1, 2, or 3). Defaults to 1, and is automatically upgraded to 2 when
+          `compression_level != 0` or `stored_extensions` is non-empty, or to 3 when any v3
+          symlink option is provided.
       enable_zip64_support: Whether to enable ZIP64 support in the bundletool. If not set, then
           ZIP64 support will be disabled.
       label_name: Name of the target being built.
@@ -354,6 +372,8 @@ def _generate_bundle_archive_action(
       output_discriminator: A string to differentiate between different target intermediate files
           or `None`.
       progress_message: A String. The progress message to use for the action.
+      resolved_symlinks_output: Optional output `File` where bundletool writes the deterministic
+          bundle-relative JSON list of expanded symlinks. Requires control schema version 3.
       stored_extensions: A list of file extensions (without leading dot) that should remain STORED
           even when `compression_level` is non-zero. Defaults to `[]` pending b/521344061 archive
           size and CPU tradeoff measurements.
@@ -371,8 +391,16 @@ def _generate_bundle_archive_action(
     )
     args.add(control_file.path)
 
+    has_v3_options = bool(
+        control_merge_symlinks or
+        control_merge_symlink_trees or
+        bundle_root_prefix or
+        resolved_symlinks_output,
+    )
     effective_schema_version = control_schema_version
-    if (compression_level != 0 or stored_extensions) and effective_schema_version < 2:
+    if has_v3_options and effective_schema_version < 3:
+        effective_schema_version = 3
+    elif (compression_level != 0 or stored_extensions) and effective_schema_version < 2:
         effective_schema_version = 2
     if effective_schema_version > 1:
         args.add("--control_schema_version=%d" % effective_schema_version)
@@ -384,6 +412,18 @@ def _generate_bundle_archive_action(
         additional_control_options["compression_level"] = compression_level
     if stored_extensions:
         additional_control_options["stored_extensions"] = stored_extensions
+    if control_merge_symlinks:
+        additional_control_options["bundle_merge_symlinks"] = control_merge_symlinks
+    if control_merge_symlink_trees:
+        additional_control_options["bundle_merge_symlink_trees"] = control_merge_symlink_trees
+    if bundle_root_prefix:
+        additional_control_options["bundle_root_prefix"] = bundle_root_prefix
+    if resolved_symlinks_output:
+        additional_control_options["resolved_symlinks_output"] = resolved_symlinks_output.path
+    if has_v3_options and allow_macos_framework_symlinks != None:
+        additional_control_options["allow_macos_framework_symlinks"] = (
+            allow_macos_framework_symlinks
+        )
 
     control = struct(
         bundle_merge_files = control_merge_files,
@@ -396,6 +436,10 @@ def _generate_bundle_archive_action(
         content = json.encode(control),
     )
 
+    outputs = [output_archive]
+    if resolved_symlinks_output:
+        outputs.append(resolved_symlinks_output)
+
     bundletool_final_inputs = depset([control_file], transitive = [bundletool_inputs])
     actions.run(
         arguments = [args],
@@ -404,22 +448,27 @@ def _generate_bundle_archive_action(
         exec_group = xplat_exec_group,
         inputs = bundletool_final_inputs,
         mnemonic = mnemonic,
-        outputs = [output_archive],
+        outputs = outputs,
         progress_message = progress_message,
     )
 
 def _generate_tree_artifact_bundle_action(
         *,
         actions,
+        allow_macos_framework_symlinks = None,
         apple_mac_toolchain_info,
         apple_platform_info,
         apple_xplat_toolchain_info,
+        bundle_root_prefix = None,
         bundletool_inputs,
         code_signing_commands = "",
         codesigning_config = None,
         control_file_name,
         control_merge_files,
+        control_merge_symlink_trees = [],
+        control_merge_symlinks = [],
         control_merge_zips,
+        control_schema_version = 1,
         label_name,
         mac_exec_group,
         mnemonic,
@@ -427,15 +476,21 @@ def _generate_tree_artifact_bundle_action(
         output_discriminator,
         post_processor = None,
         progress_message,
+        resolved_symlinks_output = None,
         xcode_config,
         xplat_exec_group):
     """Generates an action that creates a tree artifact for a bundle rule output.
 
     Args:
       actions: The actions provider from `ctx.actions`.
+      allow_macos_framework_symlinks: Optional bool passed through to bundletool schema v3
+          (`allow_macos_framework_symlinks`) permitting macOS versioned framework symlinks
+          (`Versions/Current -> A`, `<entry> -> Versions/Current/<entry>`).
       apple_mac_toolchain_info: A AppleMacToolsToolchainInfo provider.
       apple_platform_info: The ApplePlatformInfo provider.
       apple_xplat_toolchain_info: An AppleXPlatToolsToolchainInfo provider.
+      bundle_root_prefix: Optional bundle-relative prefix used to confine bundle symlinks. Requires
+          control schema version 3.
       bundletool_inputs: A depset of files to pass to the bundletool.
       code_signing_commands: String. The sequence of code signing commands to execute, or an empty
           string if codesigning should not be performed.
@@ -446,11 +501,20 @@ def _generate_tree_artifact_bundle_action(
           bundle. Each struct contains two fields: "src", the path of the file that should be merged
           into the bundle; and "dest", the path inside the bundle where the file should be placed.
           The destination path is relative to the bundle root.
+      control_merge_symlink_trees: A list of structs representing declarative directory symlink
+          expansions (`src`, `link_source_prefix`, `link_target_prefix`,
+          `overwrite_file_at_destination`). Requires control schema version 3.
+      control_merge_symlinks: A list of structs representing explicit relative symlinks
+          (`link_source`, `link_destination`, `overwrite_file_at_destination`). Requires control
+          schema version 3.
       control_merge_zips: A list of structs representing ZIP archives whose contents should be
           merged into the bundle. Each struct contains two fields: "src", the path of the archive
           whose contents should be merged into the bundle; and "dest", the path inside the bundle
           where the ZIPs contents should be placed. The destination path is relative to the bundle
           root.
+      control_schema_version: Version of the control file schema required by this invocation
+          (1, 2, or 3). Defaults to 1, and is automatically upgraded to 3 when any v3 symlink
+          option is provided.
       label_name: The name of the target being built.
       mac_exec_group: A String. The exec_group for actions using the mac toolchain.
       mnemonic: A String. The mnemonic to use for the action.
@@ -460,6 +524,8 @@ def _generate_tree_artifact_bundle_action(
       post_processor: A File referencing the post processor tool to use, or None if no post
           processor should be used.
       progress_message: A String. The progress message to use for the action.
+      resolved_symlinks_output: Optional output `File` where bundletool writes the deterministic
+          bundle-relative JSON list of expanded symlinks. Requires control schema version 3.
       xcode_config: The `XcodeVersionInfo` provider from the context.
       xplat_exec_group: A String. The exec_group for actions using the xplat toolchain.
     """
@@ -472,6 +538,16 @@ def _generate_tree_artifact_bundle_action(
 
     run_on_darwin = any([code_signing_commands and sign_on_mac, post_processor])
 
+    has_v3_options = bool(
+        control_merge_symlinks or
+        control_merge_symlink_trees or
+        bundle_root_prefix or
+        resolved_symlinks_output,
+    )
+    effective_schema_version = control_schema_version
+    if has_v3_options and effective_schema_version < 3:
+        effective_schema_version = 3
+
     additional_bundling_tools = []
     additional_control_options = {}
     if code_signing_commands:
@@ -480,6 +556,18 @@ def _generate_tree_artifact_bundle_action(
     if post_processor:
         additional_bundling_tools.append(post_processor)
         additional_control_options["post_processor"] = post_processor.path
+    if control_merge_symlinks:
+        additional_control_options["bundle_merge_symlinks"] = control_merge_symlinks
+    if control_merge_symlink_trees:
+        additional_control_options["bundle_merge_symlink_trees"] = control_merge_symlink_trees
+    if bundle_root_prefix:
+        additional_control_options["bundle_root_prefix"] = bundle_root_prefix
+    if resolved_symlinks_output:
+        additional_control_options["resolved_symlinks_output"] = resolved_symlinks_output.path
+    if has_v3_options and allow_macos_framework_symlinks != None:
+        additional_control_options["allow_macos_framework_symlinks"] = (
+            allow_macos_framework_symlinks
+        )
 
     bundletool_control_file = intermediates.file(
         actions = actions,
@@ -499,6 +587,14 @@ def _generate_tree_artifact_bundle_action(
     )
     bundletool_final_inputs = depset([bundletool_control_file], transitive = [bundletool_inputs])
 
+    arguments = [bundletool_control_file.path]
+    if effective_schema_version > 1:
+        arguments.append("--control_schema_version=%d" % effective_schema_version)
+
+    outputs = [output_archive]
+    if resolved_symlinks_output:
+        outputs.append(resolved_symlinks_output)
+
     if run_on_darwin:
         execution_requirements = {}
         if code_signing_commands and not codesigning_config.use_adhoc_sign:
@@ -513,31 +609,27 @@ def _generate_tree_artifact_bundle_action(
         apple_support.run(
             actions = actions,
             apple_platform_info = apple_platform_info,
-            arguments = [
-                bundletool_control_file.path,
-            ],
+            arguments = arguments,
             env = shared_environment.default_env,
             exec_group = mac_exec_group,
             executable = apple_mac_toolchain_info.bundletool_mac,
             execution_requirements = execution_requirements,
             inputs = bundletool_final_inputs,
             mnemonic = mnemonic,
-            outputs = [output_archive],
+            outputs = outputs,
             progress_message = progress_message,
             tools = additional_bundling_tools,
             xcode_config = xcode_config,
         )
     else:
         actions.run(
-            arguments = [
-                bundletool_control_file.path,
-            ],
+            arguments = arguments,
             env = shared_environment.default_env,
             exec_group = xplat_exec_group,
             executable = apple_xplat_toolchain_info.bundletool_swift.files_to_run,
             inputs = bundletool_final_inputs,
             mnemonic = mnemonic,
-            outputs = [output_archive],
+            outputs = outputs,
             progress_message = progress_message,
             tools = additional_bundling_tools,
         )

@@ -1794,6 +1794,22 @@ macos_application(
 )
 
 macos_application(
+    name = "app_with_additional_contents_fmwk",
+    additional_contents = {
+        ":fmwk": "SharedFrameworks",
+    },
+    bundle_id = "com.google.example",
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_macos.min_deployment_target,
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+macos_application(
     name = "app_with_fmwk_and_resources",
     bundle_id = "com.google.example",
     frameworks = [":fmwk"],

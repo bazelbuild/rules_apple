@@ -25,6 +25,7 @@ load(
 )
 load(
     "//test/starlark_tests/rules:analysis_target_actions_test.bzl",
+    "analysis_target_actions_test",
     "make_analysis_target_actions_test",
 )
 load(
@@ -38,6 +39,14 @@ load(
 load(
     "//test/starlark_tests/rules:infoplist_contents_test.bzl",
     "infoplist_contents_test",
+)
+load(
+    "//test/starlark_tests/rules:output_group_zip_contents_test.bzl",
+    "output_group_zip_contents_test",
+)
+load(
+    "//test/starlark_tests/rules:symlink_contents_test.bzl",
+    "symlink_contents_test",
 )
 load(
     "//test/starlark_tests/rules:validation_action_artifact_test.bzl",
@@ -62,6 +71,14 @@ analysis_target_actions_xplat_codesigning_test = make_analysis_target_actions_te
     config_settings = {
         build_settings_labels.force_codesigningtool_on_mac: False,
         build_settings_labels.signing_certificate_name: "",
+        "//command_line_option:macos_cpus": "arm64",
+    },
+)
+
+analysis_target_actions_tree_artifact_dossier_test = make_analysis_target_actions_test(
+    config_settings = {
+        build_settings_labels.use_tree_artifacts_outputs: True,
+        "//command_line_option:features": ["disable_legacy_signing"],
         "//command_line_option:macos_cpus": "arm64",
     },
 )
@@ -435,13 +452,46 @@ Please address the minimum_os_version on framework //test/starlark_tests/targets
         tags = [name],
     )
 
+    analysis_target_actions_test(
+        name = "{}_bundle_app_declares_versioned_symlinks_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:fmwk",
+        target_mnemonic = "BundleApp",
+        expected_argv = [
+            "--control_schema_version=3",
+        ],
+        expected_content = [
+            "\"bundle_merge_symlinks\"",
+            "\"bundle_root_prefix\":\"fmwk.framework\"",
+            "\"link_source\":\"fmwk.framework/Versions/Current\"",
+            "\"link_destination\":\"A\"",
+            "\"link_source\":\"fmwk.framework/Resources\"",
+            "\"link_destination\":\"Versions/Current/Resources\"",
+            "\"link_source\":\"fmwk.framework/fmwk\"",
+            "\"link_destination\":\"Versions/Current/fmwk\"",
+        ],
+        tags = [name],
+    )
+
+    symlink_contents_test(
+        name = "{}_symlinks_contents_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:fmwk",
+        output_file = "fmwk.zip",
+        expected_symlinks = {
+            "fmwk.framework/Resources": "Versions/Current/Resources",
+            "fmwk.framework/Versions/Current": "A",
+            "fmwk.framework/fmwk": "Versions/Current/fmwk",
+        },
+        tags = [name],
+    )
+
     analysis_target_actions_macos_adhoc_signing_test(
         name = "{}_process_and_sign_legacy_signing_uses_codesign_on_darwin_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:fmwk",
         target_mnemonic = "ProcessAndSign",
         expected_argv = ["should_sign"],
         expected_content = ["/usr/bin/codesign"],
-        not_expected_content = ["adhoc_sign"],
+        not_expected_content = ["adhoc_sign", "ln -sfh", "ln -sfn"],
         expected_execution_requirements = {
             "no-sandbox": "1",
             "requires-darwin": "",
@@ -455,7 +505,7 @@ Please address the minimum_os_version on framework //test/starlark_tests/targets
         target_mnemonic = "ProcessAndSign",
         expected_argv = ["should_sign"],
         expected_content = ["adhoc_sign"],
-        not_expected_content = ["/usr/bin/codesign"],
+        not_expected_content = ["/usr/bin/codesign", "ln -sfh", "ln -sfn"],
         not_expected_execution_requirements = [
             "no-cache",
             "no-sandbox",
@@ -484,6 +534,79 @@ Please address the minimum_os_version on framework //test/starlark_tests/targets
         tags = [name],
     )
 
+    # Verify tree-artifact macos_application with disable_legacy_signing propagates embedded
+    # macos_framework versioned symlinks into its BundleTreeApp control file and dossier.
+    analysis_target_actions_tree_artifact_dossier_test(
+        name = "{}_app_tree_artifact_propagates_framework_symlinks_to_dossier_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_fmwk",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_argv = ["--symlinks-json"],
+        tags = [name],
+    )
+
+    # Verify tree-artifact macos_application with additional_contents forwards framework
+    # versioned symlinks into its BundleTreeApp control file and dossier.
+    analysis_target_actions_tree_artifact_dossier_test(
+        name = "{}_app_additional_contents_propagates_framework_symlinks_to_bundle_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_additional_contents_fmwk",
+        target_mnemonic = "BundleTreeApp",
+        expected_content = ["Contents/SharedFrameworks/fmwk.framework/Versions/Current"],
+        tags = [name],
+    )
+
+    analysis_target_actions_tree_artifact_dossier_test(
+        name = "{}_app_additional_contents_propagates_framework_symlinks_to_dossier_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_additional_contents_fmwk",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_argv = ["--symlinks-json"],
+        tags = [name],
+    )
+
+    output_group_zip_contents_test(
+        name = "{}_app_tree_artifact_dossier_manifest_symlinks_test".format(name),
+        build_settings = {
+            build_settings_labels.use_tree_artifacts_outputs: "True",
+        },
+        build_type = "device",
+        target_features = ["disable_legacy_signing"],
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_fmwk",
+        output_group_name = "dossier",
+        output_group_file_shortpath = "third_party/bazel_rules/rules_apple/test/starlark_tests/targets_under_test/macos/app_with_fmwk_dossier.zip",
+        contains = [
+            "manifest.json",
+        ],
+        file_contents_contain = {
+            "manifest.json": [
+                "\"bundle_merge_symlinks\"",
+                "Contents\\/Frameworks\\/fmwk.framework\\/Versions\\/Current",
+                "Contents\\/Frameworks\\/fmwk.framework\\/fmwk",
+            ],
+        },
+        tags = [name],
+    )
+
+    output_group_zip_contents_test(
+        name = "{}_app_additional_contents_dossier_manifest_symlinks_test".format(name),
+        build_settings = {
+            build_settings_labels.use_tree_artifacts_outputs: "True",
+        },
+        build_type = "device",
+        target_features = ["disable_legacy_signing"],
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_additional_contents_fmwk",
+        output_group_name = "dossier",
+        output_group_file_shortpath = "third_party/bazel_rules/rules_apple/test/starlark_tests/targets_under_test/macos/app_with_additional_contents_fmwk_dossier.zip",
+        contains = [
+            "manifest.json",
+        ],
+        file_contents_contain = {
+            "manifest.json": [
+                "\"bundle_merge_symlinks\"",
+                "Contents\\/SharedFrameworks\\/fmwk.framework\\/Versions\\/Current",
+                "Contents\\/SharedFrameworks\\/fmwk.framework\\/fmwk",
+            ],
+        },
+        tags = [name],
+    )
     native.test_suite(
         name = name,
         tags = [name],

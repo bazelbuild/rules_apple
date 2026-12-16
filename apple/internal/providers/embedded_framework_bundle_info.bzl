@@ -32,6 +32,12 @@ that a top-level bundling rule will need to package into its `Frameworks` direct
 A depset with the zipped archives or files of framework bundles that need to be packaged into the
 Frameworks section of the packaging bundle.
 """,
+        "framework_bundle_symlinks": """
+A depset of structs (`bundle_basename`, `link_source`, `link_destination`,
+`overwrite_file_at_destination`) describing bundle-relative symlinks inside embedded framework
+bundles (such as macOS versioned framework symlinks) that must be propagated to tree-artifact
+parent dossiers.
+""",
         "signed_frameworks": """
 A depset of strings referencing frameworks that have already been codesigned.
 """,

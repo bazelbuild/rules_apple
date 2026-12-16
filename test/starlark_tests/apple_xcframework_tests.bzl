@@ -30,6 +30,7 @@ load(
 load(
     "//test/starlark_tests/rules:analysis_target_actions_test.bzl",
     "analysis_target_actions_test",
+    "analysis_target_actions_tree_artifacts_outputs_test",
     "make_analysis_target_actions_test",
 )
 load(
@@ -51,6 +52,10 @@ load(
 load(
     "//test/starlark_tests/rules:linkmap_test.bzl",
     "linkmap_test",
+)
+load(
+    "//test/starlark_tests/rules:output_group_zip_contents_test.bzl",
+    "output_group_zip_contents_test",
 )
 load(
     "//test/starlark_tests/rules:symlink_contents_test.bzl",
@@ -412,15 +417,133 @@ def apple_xcframework_test_suite(name):
         tags = [name],
     )
     analysis_target_actions_test(
-        name = "{}_macos_patch_symlinks_deterministic_zip_action_test".format(name),
+        name = "{}_macos_bundle_symlinks_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/apple:macos_dynamic_xcframework",
-        target_mnemonic = "PatchMacOSFrameworkSymlinks",
+        target_mnemonic = "BundleApp",
         expected_argv = [
-            "TZ=UTC find . -depth -exec touch -h -t 198001010000 {}",
-            "TZ=UTC find . | LC_ALL=C sort | zip -q -y -X \"$out_zip\"",
+            "--control_schema_version=3",
         ],
-        not_expected_argv = [
-            "zip -q -y -X -r",
+        expected_content = [
+            "\"bundle_merge_symlinks\"",
+            "\"bundle_root_prefix\":\"macos_dynamic_xcframework.framework\"",
+            "\"link_source\":\"macos_dynamic_xcframework.framework/Versions/Current\"",
+            "\"link_destination\":\"A\"",
+            "\"link_source\":\"macos_dynamic_xcframework.framework/Headers\"",
+            "\"link_destination\":\"Versions/Current/Headers\"",
+            "\"link_source\":\"macos_dynamic_xcframework.framework/Modules\"",
+            "\"link_destination\":\"Versions/Current/Modules\"",
+            "\"link_source\":\"macos_dynamic_xcframework.framework/Resources\"",
+            "\"link_destination\":\"Versions/Current/Resources\"",
+            "\"link_source\":\"macos_dynamic_xcframework.framework/macos_dynamic_xcframework\"",
+            "\"link_destination\":\"Versions/Current/macos_dynamic_xcframework\"",
+        ],
+        not_expected_mnemonic = [
+            "PatchMacOSFrameworkSymlinks",
+        ],
+        tags = [name],
+    )
+    analysis_target_actions_tree_artifacts_outputs_test(
+        name = "{}_macos_tree_artifact_bundle_symlinks_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/apple:macos_dynamic_xcframework",
+        target_mnemonic = "CreateXCFrameworkBundle",
+        expected_argv = [
+            "--control_schema_version=3",
+        ],
+        expected_content = [
+            "\"bundle_merge_symlinks\"",
+            "\"resolved_symlinks_output\"",
+            "\"link_source\":\"macos-arm64_x86_64/macos_dynamic_xcframework.framework/Versions/Current\"",
+            "\"link_destination\":\"A\"",
+            "\"link_source\":\"macos-arm64_x86_64/macos_dynamic_xcframework.framework/Headers\"",
+            "\"link_destination\":\"Versions/Current/Headers\"",
+            "\"link_source\":\"macos-arm64_x86_64/macos_dynamic_xcframework.framework/Modules\"",
+            "\"link_destination\":\"Versions/Current/Modules\"",
+            "\"link_source\":\"macos-arm64_x86_64/macos_dynamic_xcframework.framework/Resources\"",
+            "\"link_destination\":\"Versions/Current/Resources\"",
+            "\"link_source\":\"macos-arm64_x86_64/macos_dynamic_xcframework.framework/macos_dynamic_xcframework\"",
+            "\"link_destination\":\"Versions/Current/macos_dynamic_xcframework\"",
+        ],
+        tags = [name],
+    )
+    analysis_target_actions_tree_artifacts_outputs_test(
+        name = "{}_macos_tree_artifact_dossier_receives_symlinks_json_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/apple:macos_dynamic_xcframework",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_argv = [
+            "--symlinks-json",
+        ],
+        expected_inputs = [
+            "resolved_symlinks.json",
+        ],
+        tags = [name],
+    )
+    output_group_zip_contents_test(
+        name = "{}_macos_tree_artifact_dossier_manifest_symlinks_test".format(name),
+        build_settings = {
+            build_settings_labels.use_tree_artifacts_outputs: "True",
+        },
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/apple:macos_dynamic_xcframework",
+        output_group_name = "dossier",
+        output_group_file_shortpath = "third_party/bazel_rules/rules_apple/test/starlark_tests/targets_under_test/apple/macos_dynamic_xcframework_dossier.zip",
+        contains = [
+            "manifest.json",
+        ],
+        file_contents_contain = {
+            "manifest.json": [
+                "\"bundle_merge_symlinks\"",
+                "macos-arm64_x86_64\\/macos_dynamic_xcframework.framework\\/Versions\\/Current",
+                "macos-arm64_x86_64\\/macos_dynamic_xcframework.framework\\/macos_dynamic_xcframework",
+            ],
+        },
+        tags = [name],
+    )
+    macos_static_fmwk_dir = (
+        "macos_static_xcframework.xcframework/macos-arm64_x86_64/" +
+        "macos_static_xcframework.framework"
+    )
+    symlink_contents_test(
+        name = "{}_macos_static_symlinks_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/apple:macos_static_xcframework",
+        output_file = "macos_static_xcframework.xcframework.zip",
+        expected_symlinks = {
+            macos_static_fmwk_dir + "/Resources": "Versions/Current/Resources",
+            macos_static_fmwk_dir + "/Versions/Current": "A",
+            macos_static_fmwk_dir + "/macos_static_xcframework": (
+                "Versions/Current/macos_static_xcframework"
+            ),
+        },
+        tags = [name],
+    )
+    analysis_target_actions_tree_artifacts_outputs_test(
+        name = "{}_macos_static_tree_artifact_bundle_symlinks_action_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/apple:macos_static_xcframework",
+        target_mnemonic = "CreateXCFrameworkBundle",
+        expected_argv = [
+            "--control_schema_version=3",
+        ],
+        expected_content = [
+            "\"bundle_merge_symlinks\"",
+            "\"resolved_symlinks_output\"",
+            "\"link_source\":\"macos-arm64_x86_64/macos_static_xcframework.framework/Versions/Current\"",
+            "\"link_destination\":\"A\"",
+            "\"link_source\":\"macos-arm64_x86_64/macos_static_xcframework.framework/Resources\"",
+            "\"link_destination\":\"Versions/Current/Resources\"",
+            "\"link_source\":\"macos-arm64_x86_64/macos_static_xcframework.framework/macos_static_xcframework\"",
+            "\"link_destination\":\"Versions/Current/macos_static_xcframework\"",
+        ],
+        tags = [name],
+    )
+    analysis_target_actions_tree_artifacts_outputs_test(
+        name = "{}_macos_static_tree_artifact_dossier_receives_symlinks_json_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/apple:macos_static_xcframework",
+        target_mnemonic = "GenerateCodesigningDossier",
+        expected_argv = [
+            "--symlinks-json",
+        ],
+        expected_inputs = [
+            "resolved_symlinks.json",
         ],
         tags = [name],
     )
