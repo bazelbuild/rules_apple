@@ -150,7 +150,11 @@ below.
       </tr>
     </tr>
     <tr>
-      <th align="left" valign="top" rowspan="1">Resources</th>
+      <th align="left" valign="top" rowspan="2">Resources</th>
+      <td valign="top"><code>@rules_apple//apple:apple_skills_bundle.bzl</code></td>
+      <td valign="top"><code><a href="rules-apple_skills_bundle.md#apple_skills_bundle">apple_skills_bundle</a></code></td>
+    </tr>
+    <tr>
       <td valign="top"><code>@rules_apple//apple:resources.bzl</code></td>
       <td valign="top">
         <code><a href="rules-resources.md#apple_bundle_import">apple_bundle_import</a></code><br/>

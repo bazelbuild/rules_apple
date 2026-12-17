@@ -19,15 +19,15 @@ load(
     "partial",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 
 def _framework_headers_partial_impl(*, hdrs):
     """Implementation for the framework headers partial."""
     return struct(
         bundle_files = [
-            (processor.location.bundle, "Headers", depset(hdrs)),
+            (location_enum.bundle, "Headers", depset(hdrs)),
         ],
     )
 

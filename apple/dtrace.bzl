@@ -40,6 +40,7 @@ def _dtrace_compile_impl(ctx):
 
     output_hdrs = []
     include_dir = None
+    quote_include_dir = None
 
     dtrace = "/usr/sbin/dtrace"
     if ctx.executable.dtrace:
@@ -68,6 +69,12 @@ def _dtrace_compile_impl(ctx):
             hdr_suffix = paths.replace_extension("/" + owner_relative_path.lstrip("/"), ".h")
             include_dir = hdr.path.removesuffix(hdr_suffix)
 
+            # All headers share the same root, so this directory makes each of them includable by
+            # its repository-relative path, e.g. "<package>/<name>/<owner relative path>.h".
+            quote_include_dir = hdr.root.path
+            if hdr.owner.workspace_root:
+                quote_include_dir = paths.join(quote_include_dir, hdr.owner.workspace_root)
+
     return [
         apple_common.new_objc_provider(
             strict_include = depset([include_dir]),
@@ -75,6 +82,7 @@ def _dtrace_compile_impl(ctx):
         CcInfo(
             compilation_context = cc_common.create_compilation_context(
                 headers = depset(output_hdrs),
+                quote_includes = depset([quote_include_dir]),
             ),
         ),
         DefaultInfo(files = depset(output_hdrs)),

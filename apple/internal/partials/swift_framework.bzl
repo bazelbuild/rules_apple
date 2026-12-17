@@ -23,8 +23,8 @@ load(
     "paths",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
     "//apple/internal:swift_info_support.bzl",
@@ -79,7 +79,7 @@ issue with a reproducible error case.
                 output_discriminator = output_discriminator,
                 swiftinterface = swift_module.swift.swiftinterface,
             )
-            bundle_files.append((processor.location.bundle, modules_parent, depset([bundle_interface])))
+            bundle_files.append((location_enum.bundle, modules_parent, depset([bundle_interface])))
         else:
             bundle_swiftmodule = swift_info_support.declare_swiftmodule(
                 actions = actions,
@@ -88,7 +88,7 @@ issue with a reproducible error case.
                 output_discriminator = output_discriminator,
                 swiftmodule = swift_module.swift.swiftmodule,
             )
-            bundle_files.append((processor.location.bundle, modules_parent, depset([bundle_swiftmodule])))
+            bundle_files.append((location_enum.bundle, modules_parent, depset([bundle_swiftmodule])))
 
         bundle_doc = swift_info_support.declare_swiftdoc(
             actions = actions,
@@ -97,7 +97,7 @@ issue with a reproducible error case.
             output_discriminator = output_discriminator,
             swiftdoc = swift_module.swift.swiftdoc,
         )
-        bundle_files.append((processor.location.bundle, modules_parent, depset([bundle_doc])))
+        bundle_files.append((location_enum.bundle, modules_parent, depset([bundle_doc])))
 
     swift_info_support.verify_found_module_name(
         bundle_name = expected_module_name,
@@ -112,7 +112,7 @@ issue with a reproducible error case.
             output_discriminator = output_discriminator,
             module_name = expected_module_name,
         )
-        bundle_files.append((processor.location.bundle, "Headers", depset([bundle_header])))
+        bundle_files.append((location_enum.bundle, "Headers", depset([bundle_header])))
 
         modulemap = swift_info_support.declare_modulemap(
             actions = actions,
@@ -121,7 +121,7 @@ issue with a reproducible error case.
             output_discriminator = output_discriminator,
             module_name = expected_module_name,
         )
-        bundle_files.append((processor.location.bundle, "Modules", depset([modulemap])))
+        bundle_files.append((location_enum.bundle, "Modules", depset([modulemap])))
 
     return struct(bundle_files = bundle_files)
 

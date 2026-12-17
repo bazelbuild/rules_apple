@@ -28,8 +28,8 @@ load(
     "AppleBundleInfo",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
     "//apple/internal/utils:bundle_paths.bzl",
@@ -48,7 +48,7 @@ def _macos_additional_contents_partial_impl(*, additional_contents):
         if AppleBundleInfo in target:
             bundle_zips.append(
                 (
-                    processor.location.content,
+                    location_enum.content,
                     subdirectory,
                     depset([target[AppleBundleInfo].archive]),
                 ),
@@ -56,7 +56,7 @@ def _macos_additional_contents_partial_impl(*, additional_contents):
         elif AppleBinaryInfo in target:
             bundle_files.append(
                 (
-                    processor.location.content,
+                    location_enum.content,
                     subdirectory,
                     depset([target[AppleBinaryInfo].binary]),
                 ),
@@ -67,7 +67,7 @@ def _macos_additional_contents_partial_impl(*, additional_contents):
                 nested_path = paths.dirname(package_relative).rstrip("/")
                 bundle_files.append(
                     (
-                        processor.location.content,
+                        location_enum.content,
                         paths.join(subdirectory, nested_path),
                         depset([file]),
                     ),

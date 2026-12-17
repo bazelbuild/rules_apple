@@ -27,8 +27,8 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
     "//apple/internal/utils:main_thread_checker_dylibs.bzl",
@@ -91,7 +91,7 @@ def _main_thread_checker_dylibs_partial_impl(
     _run_main_thread_checker(actions, binary_artifact, dylibs, main_thread_checker_dylib, main_thread_checker_tool, platform_prerequisites, mac_exec_group = mac_exec_group)
 
     bundle_files.append(
-        (processor.location.framework, None, depset([main_thread_checker_dylib])),
+        (location_enum.framework, None, depset([main_thread_checker_dylib])),
     )
 
     return struct(bundle_files = bundle_files)

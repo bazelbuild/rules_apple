@@ -1,4 +1,5 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//test:test_rules.bzl", "apple_shell_test")
 load("//test/starlark_tests:common.bzl", "common")
 
@@ -58,6 +59,16 @@ apple_shell_test(
         "--ios_multi_cpus=sim_arm64,x86_64",
     ],
     tags = common.skip_ci_tags,
+)
+
+sh_test(
+    name = "ios_xctestrun_runner_cleanup_test",
+    size = "small",
+    srcs = ["ios_xctestrun_runner_cleanup_test.sh"],
+    data = [
+        "unittest.bash",
+        "//apple/testing/default_runner:ios_xctestrun_runner.template.sh",
+    ],
 )
 
 apple_shell_test(

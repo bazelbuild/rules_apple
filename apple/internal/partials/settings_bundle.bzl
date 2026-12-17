@@ -23,8 +23,8 @@ load(
     "AppleResourceInfo",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
     "//apple/internal:resources.bzl",
@@ -50,7 +50,7 @@ def _settings_bundle_partial_impl(
         for parent_dir, _, files in getattr(provider, field):
             bundle_name = bundle_paths.farthest_parent(parent_dir, "bundle")
             parent_dir = parent_dir.replace(bundle_name, "Settings.bundle")
-            bundle_files.append((processor.location.resource, parent_dir, files))
+            bundle_files.append((location_enum.resource, parent_dir, files))
 
     return struct(bundle_files = bundle_files)
 

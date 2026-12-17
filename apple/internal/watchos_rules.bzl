@@ -75,6 +75,10 @@ load(
     "linking_support",
 )
 load(
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
+)
+load(
     "//apple/internal:outputs.bzl",
     "outputs",
 )
@@ -129,6 +133,10 @@ load(
     "transition_support",
 )
 load(
+    "//apple/internal/aspects:app_intents_aspect.bzl",
+    "app_intents_aspect",
+)
+load(
     "//apple/internal/aspects:framework_provider_aspect.bzl",
     "framework_provider_aspect",
 )
@@ -160,7 +168,6 @@ def _watchos_framework_impl(ctx):
     actions = ctx.actions
     apple_mac_toolchain_info = apple_toolchain_utils.get_mac_toolchain(ctx)
     apple_xplat_toolchain_info = apple_toolchain_utils.get_xplat_toolchain(ctx)
-    bin_root_path = ctx.bin_dir.path
     bundle_id = ctx.attr.bundle_id
     bundle_name, bundle_extension = bundling_support.bundle_full_name(
         custom_bundle_name = ctx.attr.bundle_name,
@@ -251,6 +258,18 @@ def _watchos_framework_impl(ctx):
     )
 
     processor_partials = [
+        partials.app_intents_metadata_bundle_partial(
+            actions = actions,
+            deps = ctx.split_attr.deps,
+            bundle_id = bundle_id,
+            cc_toolchains = cc_toolchain_forwarder,
+            embedded_bundles = ctx.attr.frameworks,
+            frameworks = ctx.attr.frameworks,
+            label = label,
+            mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
+            platform_prerequisites = platform_prerequisites,
+            json_tool = ctx.attr._json_tool.files_to_run,
+        ),
         partials.apple_bundle_info_partial(
             actions = actions,
             bundle_extension = bundle_extension,
@@ -277,7 +296,7 @@ def _watchos_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -338,7 +357,6 @@ def _watchos_framework_impl(ctx):
         partials.framework_headers_partial(hdrs = ctx.files.hdrs),
         partials.framework_provider_partial(
             actions = actions,
-            bin_root_path = bin_root_path,
             binary_artifact = binary_artifact,
             bundle_name = bundle_name,
             bundle_only = ctx.attr.bundle_only,
@@ -417,7 +435,7 @@ def _watchos_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -444,7 +462,6 @@ def _watchos_dynamic_framework_impl(ctx):
     actions = ctx.actions
     apple_mac_toolchain_info = apple_toolchain_utils.get_mac_toolchain(ctx)
     apple_xplat_toolchain_info = apple_toolchain_utils.get_xplat_toolchain(ctx)
-    bin_root_path = ctx.bin_dir.path
     bundle_id = ctx.attr.bundle_id
     bundle_name, bundle_extension = bundling_support.bundle_full_name(
         custom_bundle_name = ctx.attr.bundle_name,
@@ -567,7 +584,7 @@ def _watchos_dynamic_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -627,7 +644,6 @@ def _watchos_dynamic_framework_impl(ctx):
         ),
         partials.framework_provider_partial(
             actions = actions,
-            bin_root_path = bin_root_path,
             binary_artifact = binary_artifact,
             bundle_name = bundle_name,
             bundle_only = ctx.attr.bundle_only,
@@ -730,7 +746,7 @@ def _watchos_dynamic_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
     ] + providers
 
@@ -914,8 +930,11 @@ reproducible error case.".format(
         ),
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
+            embedded_bundles = [watch_extension],
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
@@ -934,7 +953,7 @@ reproducible error case.".format(
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.watch,
+            bundle_location = location_enum.watch,
             bundle_name = bundle_name,
             embed_target_dossiers = True,
             embedded_targets = [watch_extension],
@@ -1238,8 +1257,12 @@ def _watchos_extension_impl(ctx):
         ),
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
+            embedded_bundles = embeddable_targets,
+            frameworks = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
@@ -1278,7 +1301,7 @@ def _watchos_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = True,
             embedded_targets = embeddable_targets,
@@ -1413,7 +1436,7 @@ def _watchos_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_watchosextensionbundleinfo(),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
@@ -1721,8 +1744,12 @@ delegate is referenced in the single-target `watchos_application`'s `deps`.
         ),
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
+            embedded_bundles = embeddable_targets,
+            frameworks = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
@@ -1761,7 +1788,7 @@ delegate is referenced in the single-target `watchos_application`'s `deps`.
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.watch,
+            bundle_location = location_enum.watch,
             bundle_name = bundle_name,
             embed_target_dossiers = True,
             embedded_targets = embeddable_targets,
@@ -1929,7 +1956,7 @@ delegate is referenced in the single-target `watchos_application`'s `deps`.
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_watchosapplicationbundleinfo(),
     ] + processor_result.providers
@@ -1948,6 +1975,7 @@ watchos_application = rule_factory.create_apple_rule(
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],
@@ -2033,6 +2061,7 @@ watchos_extension = rule_factory.create_apple_rule(
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],
@@ -2095,9 +2124,11 @@ those `watchos_extension` rules.""",
     predeclared_outputs = {"archive": "%{name}.zip"},
     attrs = [
         apple_support.platform_constraint_attrs(),
+        rule_attrs.app_intents_tool_attrs(),
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
                 swift_dynamic_framework_aspect,

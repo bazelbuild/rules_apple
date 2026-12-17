@@ -57,10 +57,29 @@ basename_without_extension() {
   echo "${filename%.*}"
 }
 
+simulator_to_clean_up=""
+
+clean_up_simulator() {
+  if [[ -z "$simulator_to_clean_up" ]]; then
+    return 0
+  fi
+  local simulator_udid="$simulator_to_clean_up"
+  simulator_to_clean_up=""
+  SIMULATOR_UDID="$simulator_udid" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(clean_up_simulator_action_binary)s"
+}
+
+on_exit() {
+  if ! clean_up_simulator; then
+    echo "warning: the clean up simulator action failed" >&2
+  fi
+  if [[ -z "${NO_CLEAN:-}" ]]; then
+    rm -rf "${test_tmp_dir}"
+  fi
+}
+
 test_tmp_dir="$(mktemp -d "${TEST_TMPDIR:-${TMPDIR:-/tmp}}/test_tmp_dir.XXXXXX")"
-if [[ -z "${NO_CLEAN:-}" ]]; then
-  trap 'rm -rf "${test_tmp_dir}"' EXIT
-else
+trap on_exit EXIT
+if [[ -n "${NO_CLEAN:-}" ]]; then
   test_tmp_dir="${TMPDIR:-/tmp}/test_tmp_dir"
   rm -rf "$test_tmp_dir"
   mkdir -p "$test_tmp_dir"
@@ -118,16 +137,24 @@ function escape() {
   echo "$escaped"
 }
 
+xctest_launch_args=()
+if [[ "%(disable_aggressive_symbolication)s" == true ]]; then
+  xctest_launch_args+=(-XCTDisableAggressiveSymbolication YES)
+fi
+
 # Gather command line arguments for `CommandLineArguments` in the xctestrun file
 xctestrun_cmd_line_args_section=""
-if [[ -n "${command_line_args:-}" ]]; then
+if [[ -n "${command_line_args:-}" || ${#xctest_launch_args[@]} -gt 0 ]]; then
   xctestrun_cmd_line_args_section="\n"
   saved_IFS=$IFS
   IFS=","
-  for cmd_line_arg in ${command_line_args[@]}; do
+  for cmd_line_arg in ${command_line_args[@]+${command_line_args[@]}}; do
     xctestrun_cmd_line_args_section+="      <string>$cmd_line_arg</string>\n"
   done
   IFS=$saved_IFS
+  for launch_arg in ${xctest_launch_args[@]+"${xctest_launch_args[@]}"}; do
+    xctestrun_cmd_line_args_section+="      <string>$launch_arg</string>\n"
+  done
   xctestrun_cmd_line_args_section="    <key>CommandLineArguments</key>\n    <array>$xctestrun_cmd_line_args_section    </array>"
 fi
 
@@ -508,6 +535,7 @@ if [[ "$build_for_device" == false ]]; then
 
   simulator_id="$(SIMULATOR_DEVICE_TYPE="%(device_type)s" SIMULATOR_OS_VERSION="%(os_version)s" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" SIMULATOR_SDK_VERSION="%(sdk_version)s" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(create_simulator_action_binary)s")"
 fi
+simulator_to_clean_up="$simulator_id"
 
 test_exit_code=0
 readonly testlog=$test_tmp_dir/test.log
@@ -538,7 +566,7 @@ if [[ "$create_xcresult_bundle" == true ]]; then
   echo "note: Using 'xcodebuild' because XCResult bundle was requested"
   should_use_xcodebuild=true
 fi
-if [[ -n "$xctestrun_cmd_line_args_section" ]]; then
+if [[ -n "${command_line_args:-}" ]]; then
   echo "note: Using 'xcodebuild' because '--command_line_args' was provided"
   should_use_xcodebuild=true
 fi
@@ -676,6 +704,7 @@ else
     spawn \
     "$simulator_id" \
     "$xctest_binary" \
+    ${xctest_launch_args[@]+"${xctest_launch_args[@]}"} \
     -XCTest All \
     "$test_tmp_dir/$test_bundle_name.xctest" \
     2>&1 | tee -i "$testlog" || test_exit_code=$?
@@ -793,7 +822,7 @@ if [[
   rm -r "$result_bundle_path"
 fi
 
-SIMULATOR_UDID="$simulator_id" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(clean_up_simulator_action_binary)s"
+clean_up_simulator
 
 if [[ "$post_action_determines_exit_code" == true ]]; then
   if [[ "$post_action_exit_code" -ne 0 ]]; then

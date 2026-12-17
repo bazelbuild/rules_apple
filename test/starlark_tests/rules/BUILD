@@ -18,6 +18,7 @@ bzl_library(
         "//apple/internal:intermediates",
         "//apple/internal:providers",
         "//apple/internal:shared_environment",
+        "//apple/internal/providers:app_intents_info",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:dicts",
         "@bazel_skylib//lib:new_sets",

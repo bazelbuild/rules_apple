@@ -92,7 +92,7 @@ bzl_library(
         "@bazel_skylib//lib:partial",
         "@bazel_skylib//lib:paths",
         "@bazel_skylib//lib:sets",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
         "@rules_swift//swift",
     ],
 )
@@ -150,7 +150,7 @@ bzl_library(
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:dicts",
         "@bazel_skylib//lib:paths",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
         "@rules_swift//swift",
     ],
 )
@@ -230,7 +230,8 @@ bzl_library(
         ":platform_support",
         ":shared_environment",
         "@bazel_skylib//lib:paths",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -341,6 +342,7 @@ bzl_library(
         ":features_support",
         ":framework_import_support",
         ":linking_support",
+        ":location_enum",
         ":outputs",
         ":partials",
         ":platform_support",
@@ -355,6 +357,7 @@ bzl_library(
         ":swift_support",
         ":transition_support",
         "//apple:providers",
+        "//apple/internal/aspects:app_intents_aspect",
         "//apple/internal/aspects:framework_provider_aspect",
         "//apple/internal/aspects:resource_aspect",
         "//apple/internal/aspects:resource_aspect_hint",
@@ -362,7 +365,7 @@ bzl_library(
         "//apple/internal/utils:main_thread_checker_dylibs",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:collections",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
         "@rules_swift//swift",
         "@rules_swift//swift:providers",
     ],
@@ -386,7 +389,17 @@ bzl_library(
         ":rule_support",
         "@apple_support//lib:lipo",
         "@bazel_skylib//lib:collections",
-        "@rules_cc//cc/private/rules_impl:objc_common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
+        "@rules_cc//cc/private/rules_impl:objc_compilation_support",
+    ],
+)
+
+bzl_library(
+    name = "location_enum",
+    srcs = ["location_enum.bzl"],
+    visibility = [
+        "//apple:__subpackages__",
     ],
 )
 
@@ -406,6 +419,7 @@ bzl_library(
         ":framework_import_support",
         ":intermediates",
         ":linking_support",
+        ":location_enum",
         ":outputs",
         ":partials",
         ":platform_support",
@@ -420,6 +434,7 @@ bzl_library(
         ":swift_support",
         ":transition_support",
         "//apple:providers",
+        "//apple/internal/aspects:app_intents_aspect",
         "//apple/internal/aspects:framework_provider_aspect",
         "//apple/internal/aspects:resource_aspect",
         "//apple/internal/aspects:resource_aspect_hint",
@@ -451,7 +466,8 @@ bzl_library(
     ],
     deps = [
         ":shared_environment",
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
     ],
 )
 
@@ -526,6 +542,7 @@ bzl_library(
         ":codesigning_support",
         ":experimental",
         ":intermediates",
+        ":location_enum",
         ":outputs",
         "//apple/internal/utils:bundle_paths",
         "//apple/internal/utils:defines",
@@ -574,6 +591,7 @@ bzl_library(
         "//apple:providers",
         "//apple/internal:providers",
         "//apple/internal/partials/support:resources_support",
+        "//apple/internal/providers:app_intents_info",
         "//apple/internal/utils:bundle_paths",
         "@bazel_skylib//lib:partial",
         "@bazel_skylib//lib:paths",
@@ -626,7 +644,7 @@ bzl_library(
         "//apple/internal/testing:apple_test_rule_support",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:dicts",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
     ],
 )
 
@@ -690,6 +708,18 @@ bzl_library(
 )
 
 bzl_library(
+    name = "skills_bundle_support",
+    srcs = ["skills_bundle_support.bzl"],
+    visibility = [
+        "//apple/internal:__subpackages__",
+        "//test:__subpackages__",
+    ],
+    deps = [
+        "@bazel_skylib//lib:paths",
+    ],
+)
+
+bzl_library(
     name = "transition_support",
     srcs = ["transition_support.bzl"],
     visibility = [
@@ -717,6 +747,7 @@ bzl_library(
         ":features_support",
         ":framework_import_support",
         ":linking_support",
+        ":location_enum",
         ":outputs",
         ":partials",
         ":platform_support",
@@ -730,13 +761,14 @@ bzl_library(
         ":swift_support",
         ":transition_support",
         "//apple:providers",
+        "//apple/internal/aspects:app_intents_aspect",
         "//apple/internal/aspects:framework_provider_aspect",
         "//apple/internal/aspects:resource_aspect",
         "//apple/internal/aspects:resource_aspect_hint",
         "//apple/internal/utils:clang_rt_dylibs",
         "//apple/internal/utils:main_thread_checker_dylibs",
         "@apple_support//lib:apple_support",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
         "@rules_swift//swift",
         "@rules_swift//swift:providers",
     ],
@@ -756,6 +788,7 @@ bzl_library(
         ":features_support",
         ":framework_import_support",
         ":linking_support",
+        ":location_enum",
         ":outputs",
         ":partials",
         ":platform_support",
@@ -769,6 +802,7 @@ bzl_library(
         ":stub_support",
         ":swift_support",
         "//apple:providers",
+        "//apple/internal/aspects:app_intents_aspect",
         "//apple/internal/aspects:framework_provider_aspect",
         "//apple/internal/aspects:resource_aspect",
         "//apple/internal/aspects:resource_aspect_hint",
@@ -776,7 +810,7 @@ bzl_library(
         "//apple/internal/utils:main_thread_checker_dylibs",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:sets",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
     ],
 )
 
@@ -794,6 +828,7 @@ bzl_library(
         ":features_support",
         ":framework_import_support",
         ":linking_support",
+        ":location_enum",
         ":outputs",
         ":partials",
         ":platform_support",
@@ -807,6 +842,7 @@ bzl_library(
         ":stub_support",
         ":swift_support",
         "//apple:providers",
+        "//apple/internal/aspects:app_intents_aspect",
         "//apple/internal/aspects:framework_provider_aspect",
         "//apple/internal/aspects:resource_aspect",
         "//apple/internal/aspects:resource_aspect_hint",
@@ -814,7 +850,7 @@ bzl_library(
         "//apple/internal/utils:main_thread_checker_dylibs",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:sets",
-        "@rules_cc//cc:find_cc_toolchain_bzl",
+        "@rules_cc//cc:find_cc_toolchain",
     ],
 )
 
@@ -915,7 +951,8 @@ bzl_library(
         "//apple:__subpackages__",
     ],
     deps = [
-        "@rules_cc//cc/common",
+        "@rules_cc//cc/common:cc_common",
+        "@rules_cc//cc/common:cc_info",
         "@rules_swift//swift",
     ],
 )

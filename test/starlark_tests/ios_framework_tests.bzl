@@ -15,6 +15,10 @@
 """ios_framework Starlark tests."""
 
 load(
+    "//apple/build_settings:build_settings.bzl",
+    "build_settings_labels",
+)
+load(
     "//test/starlark_tests/rules:analysis_failure_message_test.bzl",
     "analysis_failure_message_test",
 )
@@ -698,6 +702,40 @@ Error: Found a `bundle_id` provided with `base_bundle_id`. This is ambiguous.
 
 Please remove one of the two from your rule definition.
 """,
+        tags = [name],
+    )
+
+    # Test framework with App Intents generates and bundles Metadata.appintents bundle.
+    archive_contents_test(
+        name = "{}_with_app_intents_contains_app_intents_metadata_bundle_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:framework_with_app_intents",
+        contains = [
+            "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+            "$BUNDLE_ROOT/Metadata.appintents/version.json",
+        ],
+        tags = [name],
+    )
+
+    # Test framework with multi-module App Intents generates and bundles Metadata.appintents bundle.
+    archive_contents_test(
+        name = "{}_with_multi_module_app_intents_contains_app_intents_metadata_bundle_test".format(name),
+        build_settings = {
+            build_settings_labels.enable_wip_features: "True",
+        },
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:framework_with_multi_module_app_intents",
+        contains = [
+            "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+            "$BUNDLE_ROOT/Metadata.appintents/version.json",
+        ],
+        tags = [name],
+    )
+
+    analysis_failure_message_test(
+        name = "{}_app_intents_within_load_deferred_framework_fail_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_load_deferred_framework_app_intents",
+        expected_error = "An App Intents metadata bundle was found in the following framework that is not directly loaded by an app/extension:",
         tags = [name],
     )
 

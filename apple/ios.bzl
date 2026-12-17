@@ -81,7 +81,7 @@ def _ios_unit_test_impl(name, visibility, runner, **kwargs):
         test_rule = _ios_unit_test,
         runner = runner,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 ios_unit_test = macro_factory.create_apple_test_macro(
@@ -119,7 +119,7 @@ def _ios_ui_test_impl(name, visibility, runner, **kwargs):
         test_rule = _ios_ui_test,
         runner = runner,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 ios_ui_test = macro_factory.create_apple_test_macro(
@@ -151,7 +151,7 @@ def _ios_unit_test_suite_impl(name, visibility, runners, **kwargs):
         test_rule = _ios_unit_test,
         runners = runners,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 ios_unit_test_suite = macro_factory.create_apple_test_suite_macro(
@@ -175,7 +175,7 @@ def _ios_ui_test_suite_impl(name, visibility, runners, **kwargs):
         test_rule = _ios_ui_test,
         runners = runners,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 ios_ui_test_suite = macro_factory.create_apple_test_suite_macro(

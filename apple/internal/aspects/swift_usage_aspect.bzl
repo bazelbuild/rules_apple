@@ -15,7 +15,7 @@
 """An aspect that collects information about Swift usage among dependencies."""
 
 load(
-    "@rules_swift//swift:swift.bzl",
+    "@rules_swift//swift:providers.bzl",
     "SwiftInfo",
 )
 

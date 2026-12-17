@@ -92,7 +92,6 @@ def _apple_core_data_model_impl(ctx):
             datamodel_name.lower(),
             ctx.label.name,
         )
-        output_dir_path = "{}/{}/{}".format(ctx.genfiles_dir.path, ctx.label.package, dir_name)
         expected_file_names = expected_outputs.get(datamodel_name, [])
         data_model_outputs = []
         if len(expected_file_names) > 0:
@@ -109,7 +108,6 @@ def _apple_core_data_model_impl(ctx):
             datamodel_path = datamodel_path,
             input_files = files.to_list(),
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
-            output_dir = output_dir_path,
             outputs = data_model_outputs,
             platform_prerequisites = platform_prerequisites,
             swift_version = swift_version,

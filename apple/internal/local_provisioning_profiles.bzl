@@ -118,7 +118,7 @@ def _provisioning_profile_repository_extension(module_ctx):
 
     provisioning_profile_repository(
         name = "local_provisioning_profiles",
-        **kwargs
+        **kwargs,
     )
 
     return module_ctx.extension_metadata(reproducible = True)

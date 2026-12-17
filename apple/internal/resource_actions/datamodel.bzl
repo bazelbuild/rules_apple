@@ -114,13 +114,27 @@ def compile_mappingmodel(
         xcode_config = platform_prerequisites.xcode_version_config,
     )
 
+def _output_dir_path(output):
+    """Returns the path of the directory that momc generates datamodel files into.
+
+    This function is intended to be used as a `map_each` callback of `Args`.
+
+    Args:
+        output: A `File` that is either this directory or a datamodel file generated into it.
+
+    Returns:
+        The path of `output` if it is a directory, otherwise the path of its parent directory.
+    """
+    if output.is_directory:
+        return output.path
+    return output.dirname
+
 def generate_datamodels(
         *,
         actions,
         mac_exec_group,
         datamodel_path,
         input_files,
-        output_dir,
         outputs,
         platform_prerequisites,
         xctoolrunner,
@@ -132,8 +146,8 @@ def generate_datamodels(
         mac_exec_group: The execution group for Mac tools.
         datamodel_path: The path to the directory containing the datamodels.
         input_files: The list of files to process for the given datamodel.
-        output_dir: The output directory reference where generated datamodel classes will be.
-        outputs: The list of generated datamodel files or the directory containing those files.
+        outputs: The list of generated datamodel files, which all have to be direct children of
+            the same directory, or a list containing only the directory containing those files.
         platform_prerequisites: Struct containing information on the platform being targeted.
         xctoolrunner: A files_to_run for the wrapper around the "xcrun" tool.
         swift_version: (optional) Target Swift version for generated datamodel classes.
@@ -151,9 +165,19 @@ def generate_datamodels(
         args.add("--swift-version", swift_version)
 
     args.add(xctoolrunner_support.prefixed_path(datamodel_path))
-    args.add(xctoolrunner_support.prefixed_path(output_dir))
+    args.add_all(
+        [outputs[0]],
+        expand_directories = False,
+        format_each = xctoolrunner_support.prefixed_path("%s"),
+        map_each = _output_dir_path,
+    )
 
-    args.add("--xctoolrunner_assert_nonempty_dir", output_dir)
+    args.add_all(
+        "--xctoolrunner_assert_nonempty_dir",
+        [outputs[0]],
+        expand_directories = False,
+        map_each = _output_dir_path,
+    )
 
     apple_support.run(
         actions = actions,

@@ -26,10 +26,12 @@ bzl_library(
         "//apple/internal:__pkg__",
     ],
     deps = [
+        "//apple/internal:location_enum",
         "//apple/internal:outputs",
-        "//apple/internal:processor",
+        "//apple/internal:skills_bundle_support",
         "//apple/internal/providers:app_intents_info",
         "//apple/internal/resource_actions:app_intents",
+        "//apple/internal/resource_actions:skills_bundle",
         "@bazel_skylib//lib:partial",
     ],
 )
@@ -55,7 +57,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:partial",
         "@bazel_skylib//lib:shell",
@@ -69,8 +71,8 @@ bzl_library(
         "//apple/internal:__pkg__",
     ],
     deps = [
+        "//apple/internal:location_enum",
         "//apple/internal:outputs",
-        "//apple/internal:processor",
         "@bazel_skylib//lib:partial",
     ],
 )
@@ -83,7 +85,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:partial",
     ],
@@ -97,7 +99,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "//apple/internal:shared_environment",
         "//apple/internal/utils:clang_rt_dylibs",
         "@apple_support//lib:apple_support",
@@ -113,7 +115,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "//apple/internal/utils:main_thread_checker_dylibs",
         "@apple_support//lib:apple_support",
         "@bazel_skylib//lib:partial",
@@ -130,8 +132,8 @@ bzl_library(
         "//apple/internal:codesigning_support",
         "//apple/internal:experimental",
         "//apple/internal:intermediates",
+        "//apple/internal:location_enum",
         "//apple/internal:outputs",
-        "//apple/internal:processor",
         "@bazel_skylib//lib:dicts",
         "@bazel_skylib//lib:new_sets",
         "@bazel_skylib//lib:partial",
@@ -167,7 +169,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:experimental",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "//apple/internal/providers:embeddable_info",
         "@bazel_skylib//lib:partial",
     ],
@@ -192,7 +194,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "@bazel_skylib//lib:partial",
     ],
 )
@@ -204,7 +206,7 @@ bzl_library(
         "//apple/internal:__pkg__",
     ],
     deps = [
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "@bazel_skylib//lib:partial",
     ],
 )
@@ -219,7 +221,7 @@ bzl_library(
         "//apple:providers",
         "//apple/internal:codesigning_support",
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "//apple/internal:shared_environment",
         "//apple/internal/utils:bundle_paths",
         "@apple_support//lib:apple_support",
@@ -250,7 +252,7 @@ bzl_library(
     ],
     deps = [
         "//apple:providers",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "//apple/internal/utils:bundle_paths",
         "@bazel_skylib//lib:partial",
         "@bazel_skylib//lib:paths",
@@ -265,7 +267,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "@bazel_skylib//lib:partial",
     ],
 )
@@ -278,7 +280,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "@bazel_skylib//lib:partial",
     ],
 )
@@ -292,8 +294,8 @@ bzl_library(
     deps = [
         "//apple:providers",
         "//apple/internal:intermediates",
+        "//apple/internal:location_enum",
         "//apple/internal:outputs",
-        "//apple/internal:processor",
         "//apple/internal:resource_actions",
         "//apple/internal:resources",
         "//apple/internal/partials/support:resources_support",
@@ -311,7 +313,7 @@ bzl_library(
     ],
     deps = [
         "//apple:providers",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "//apple/internal:resources",
         "//apple/internal/utils:bundle_paths",
         "@bazel_skylib//lib:partial",
@@ -326,7 +328,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "//apple/internal:shared_environment",
         "//apple/internal/utils:defines",
         "@apple_support//lib:apple_support",
@@ -342,7 +344,7 @@ bzl_library(
         "//apple/internal:__pkg__",
     ],
     deps = [
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "//apple/internal:swift_info_support",
         "@bazel_skylib//lib:partial",
         "@bazel_skylib//lib:paths",
@@ -357,7 +359,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "@bazel_skylib//lib:partial",
         "@bazel_skylib//lib:paths",
     ],
@@ -371,7 +373,7 @@ bzl_library(
     ],
     deps = [
         "//apple/internal:intermediates",
-        "//apple/internal:processor",
+        "//apple/internal:location_enum",
         "@bazel_skylib//lib:partial",
     ],
 )

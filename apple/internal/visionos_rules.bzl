@@ -63,6 +63,10 @@ load(
     "linking_support",
 )
 load(
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
+)
+load(
     "//apple/internal:outputs.bzl",
     "outputs",
 )
@@ -118,6 +122,10 @@ load(
 load(
     "//apple/internal:transition_support.bzl",
     "transition_support",
+)
+load(
+    "//apple/internal/aspects:app_intents_aspect.bzl",
+    "app_intents_aspect",
 )
 load(
     "//apple/internal/aspects:framework_provider_aspect.bzl",
@@ -250,8 +258,12 @@ Resolved Xcode is version {xcode_version}.
         ),
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
+            embedded_bundles = embeddable_targets,
+            frameworks = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
@@ -477,7 +489,7 @@ Resolved Xcode is version {xcode_version}.
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_visionosapplicationbundleinfo(),
         new_appleexecutablebinaryinfo(
@@ -509,7 +521,6 @@ def _visionos_dynamic_framework_impl(ctx):
     actions = ctx.actions
     apple_mac_toolchain_info = apple_toolchain_utils.get_mac_toolchain(ctx)
     apple_xplat_toolchain_info = apple_toolchain_utils.get_xplat_toolchain(ctx)
-    bin_root_path = ctx.bin_dir.path
     bundle_id = ctx.attr.bundle_id
     bundle_name, bundle_extension = bundling_support.bundle_full_name(
         custom_bundle_name = ctx.attr.bundle_name,
@@ -625,14 +636,17 @@ def _visionos_dynamic_framework_impl(ctx):
         partials.codesigning_dossier_partial(
             actions = actions,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
+            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+            xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
             label_name = label.name,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
+            predeclared_outputs = predeclared_outputs,
             provisioning_profile = provisioning_profile,
             rule_descriptor = rule_descriptor,
         ),
@@ -685,7 +699,6 @@ def _visionos_dynamic_framework_impl(ctx):
         ),
         partials.framework_provider_partial(
             actions = actions,
-            bin_root_path = bin_root_path,
             binary_artifact = binary_artifact,
             bundle_name = bundle_name,
             bundle_only = ctx.attr.bundle_only,
@@ -790,7 +803,7 @@ def _visionos_dynamic_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_visionosframeworkbundleinfo(),
     ] + providers
@@ -805,7 +818,6 @@ def _visionos_framework_impl(ctx):
     actions = ctx.actions
     apple_mac_toolchain_info = apple_toolchain_utils.get_mac_toolchain(ctx)
     apple_xplat_toolchain_info = apple_toolchain_utils.get_xplat_toolchain(ctx)
-    bin_root_path = ctx.bin_dir.path
     bundle_name, bundle_extension = bundling_support.bundle_full_name(
         custom_bundle_name = ctx.attr.bundle_name,
         label_name = ctx.label.name,
@@ -946,7 +958,7 @@ def _visionos_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -987,7 +999,6 @@ def _visionos_framework_impl(ctx):
         partials.framework_headers_partial(hdrs = ctx.files.hdrs),
         partials.framework_provider_partial(
             actions = actions,
-            bin_root_path = bin_root_path,
             binary_artifact = binary_artifact,
             bundle_name = bundle_name,
             bundle_only = ctx.attr.bundle_only,
@@ -1064,7 +1075,7 @@ def _visionos_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleframeworkbundleinfo(),
         new_visionosframeworkbundleinfo(),
@@ -1233,7 +1244,7 @@ def _visionos_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -1264,7 +1275,7 @@ def _visionos_extension_impl(ctx):
         partials.embedded_bundles_partial(
             embeddable_targets = ctx.attr.frameworks,
             platform_prerequisites = platform_prerequisites,
-            **embedded_bundles_args
+            **embedded_bundles_args,
         ),
         partials.extension_safe_validation_partial(
             is_extension_safe = True,
@@ -1353,7 +1364,7 @@ def _visionos_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,
@@ -1530,6 +1541,7 @@ visionos_application = rule_factory.create_apple_rule(
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],

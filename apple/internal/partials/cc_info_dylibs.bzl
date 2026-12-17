@@ -17,8 +17,8 @@
 load("@bazel_skylib//lib:partial.bzl", "partial")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 
 def _cc_info_dylibs_partial_impl(
@@ -35,7 +35,7 @@ def _cc_info_dylibs_partial_impl(
             for library in linker_input.libraries:
                 if library.dynamic_library and library.dynamic_library.extension == "dylib":
                     bundle_files.append(
-                        (processor.location.framework, None, depset([library.dynamic_library])),
+                        (location_enum.framework, None, depset([library.dynamic_library])),
                     )
 
     return struct(bundle_files = bundle_files)

@@ -31,8 +31,8 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
     "//apple/internal:shared_environment.bzl",
@@ -189,7 +189,7 @@ def _swift_dylibs_partial_impl(
                 swift_stdlib_tool = apple_mac_toolchain_info.swift_stdlib_tool,
             )
 
-            bundle_files.append((processor.location.framework, None, depset([output_dir])))
+            bundle_files.append((location_enum.framework, None, depset([output_dir])))
 
             if needs_swift_support:
                 # We're not allowed to modify stdlibs that are used for
@@ -219,7 +219,7 @@ def _swift_dylibs_partial_impl(
             # Package all the transitive SwiftSupport dylibs into the archive for this target.
             bundle_files.extend([
                 (
-                    processor.location.archive,
+                    location_enum.archive,
                     paths.join("SwiftSupport", platform),
                     depset([directory]),
                 )

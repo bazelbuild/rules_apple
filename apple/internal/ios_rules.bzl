@@ -73,6 +73,10 @@ load(
     "linking_support",
 )
 load(
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
+)
+load(
     "//apple/internal:outputs.bzl",
     "outputs",
 )
@@ -133,6 +137,10 @@ load(
 load(
     "//apple/internal:transition_support.bzl",
     "transition_support",
+)
+load(
+    "//apple/internal/aspects:app_intents_aspect.bzl",
+    "app_intents_aspect",
 )
 load(
     "//apple/internal/aspects:framework_provider_aspect.bzl",
@@ -292,8 +300,11 @@ def _ios_application_impl(ctx):
             actions = actions,
             bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
             flexible_matching = ctx.attr.app_intents_flexible_matching,
+            embedded_bundles = embeddable_targets,
+            frameworks = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             nl_training_tool = apple_mac_toolchain_info.app_intents_nl_training_tool,
@@ -564,7 +575,7 @@ def _ios_application_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,
@@ -708,7 +719,7 @@ def _ios_app_clip_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.app_clip,
+            bundle_location = location_enum.app_clip,
             bundle_name = bundle_name,
             embedded_targets = embeddable_targets,
             entitlements = entitlements.codesigning,
@@ -911,7 +922,7 @@ def _ios_app_clip_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,
@@ -931,7 +942,6 @@ def _ios_framework_impl(ctx):
     actions = ctx.actions
     apple_mac_toolchain_info = apple_toolchain_utils.get_mac_toolchain(ctx)
     apple_xplat_toolchain_info = apple_toolchain_utils.get_xplat_toolchain(ctx)
-    bin_root_path = ctx.bin_dir.path
     bundle_name, bundle_extension = bundling_support.bundle_full_name(
         custom_bundle_name = ctx.attr.bundle_name,
         label_name = ctx.label.name,
@@ -1028,6 +1038,18 @@ def _ios_framework_impl(ctx):
     )
 
     processor_partials = [
+        partials.app_intents_metadata_bundle_partial(
+            actions = actions,
+            deps = ctx.split_attr.deps,
+            bundle_id = bundle_id,
+            cc_toolchains = cc_toolchain_forwarder,
+            embedded_bundles = ctx.attr.frameworks,
+            frameworks = ctx.attr.frameworks,
+            label = label,
+            mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
+            platform_prerequisites = platform_prerequisites,
+            json_tool = ctx.attr._json_tool.files_to_run,
+        ),
         partials.apple_bundle_info_partial(
             actions = actions,
             bundle_extension = bundle_extension,
@@ -1054,7 +1076,7 @@ def _ios_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -1117,7 +1139,6 @@ def _ios_framework_impl(ctx):
         partials.framework_headers_partial(hdrs = ctx.files.hdrs),
         partials.framework_provider_partial(
             actions = actions,
-            bin_root_path = bin_root_path,
             binary_artifact = binary_artifact,
             bundle_name = bundle_name,
             bundle_only = ctx.attr.bundle_only,
@@ -1196,7 +1217,7 @@ def _ios_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -1321,10 +1342,13 @@ def _ios_extension_impl(ctx):
         predeclared_outputs = predeclared_outputs,
     )
 
+    bundle_location = ""
     embedded_bundles_args = {}
     if rule_descriptor.product_type == apple_product_type.app_extension:
+        bundle_location = location_enum.plugin
         embedded_bundles_args["plugins"] = [archive_for_embedding]
     elif rule_descriptor.product_type == apple_product_type.extensionkit_extension:
+        bundle_location = location_enum.extension
         embedded_bundles_args["extensions"] = [archive_for_embedding]
     else:
         fail("Internal Error: Unexpectedly found product_type " + rule_descriptor.product_type)
@@ -1334,6 +1358,21 @@ def _ios_extension_impl(ctx):
             app_icons = ctx.files.app_icons,
             platform_prerequisites = platform_prerequisites,
             product_type = rule_descriptor.product_type,
+        ),
+        partials.app_intents_metadata_bundle_partial(
+            actions = actions,
+            bundle_id = bundle_id,
+            cc_toolchains = ctx.split_attr._cc_toolchain_forwarder,
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
+            flexible_matching = ctx.attr.app_intents_flexible_matching,
+            embedded_bundles = ctx.attr.frameworks,
+            frameworks = ctx.attr.frameworks,
+            label = label,
+            mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
+            nl_training_tool = apple_mac_toolchain_info.app_intents_nl_training_tool,
+            platform_prerequisites = platform_prerequisites,
+            json_tool = ctx.attr._json_tool.files_to_run,
         ),
         partials.apple_bundle_info_partial(
             actions = actions,
@@ -1362,7 +1401,7 @@ def _ios_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = bundle_location,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -1373,18 +1412,6 @@ def _ios_extension_impl(ctx):
             predeclared_outputs = predeclared_outputs,
             provisioning_profile = provisioning_profile,
             rule_descriptor = rule_descriptor,
-        ),
-        partials.app_intents_metadata_bundle_partial(
-            actions = actions,
-            bundle_id = bundle_id,
-            cc_toolchains = ctx.split_attr._cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
-            flexible_matching = ctx.attr.app_intents_flexible_matching,
-            label = label,
-            mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
-            nl_training_tool = apple_mac_toolchain_info.app_intents_nl_training_tool,
-            platform_prerequisites = platform_prerequisites,
-            json_tool = ctx.attr._json_tool.files_to_run,
         ),
         partials.clang_rt_dylibs_partial(
             actions = actions,
@@ -1425,7 +1452,7 @@ def _ios_extension_impl(ctx):
         partials.embedded_bundles_partial(
             embeddable_targets = ctx.attr.frameworks,
             platform_prerequisites = platform_prerequisites,
-            **embedded_bundles_args
+            **embedded_bundles_args,
         ),
         partials.extension_safe_validation_partial(
             is_extension_safe = True,
@@ -1519,7 +1546,7 @@ def _ios_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         merged_apple_framework_import_info,
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
@@ -1547,7 +1574,6 @@ def _ios_dynamic_framework_impl(ctx):
     actions = ctx.actions
     apple_mac_toolchain_info = apple_toolchain_utils.get_mac_toolchain(ctx)
     apple_xplat_toolchain_info = apple_toolchain_utils.get_xplat_toolchain(ctx)
-    bin_root_path = ctx.bin_dir.path
     bundle_id = ctx.attr.bundle_id
     bundle_name, bundle_extension = bundling_support.bundle_full_name(
         custom_bundle_name = ctx.attr.bundle_name,
@@ -1671,7 +1697,7 @@ def _ios_dynamic_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -1731,7 +1757,6 @@ def _ios_dynamic_framework_impl(ctx):
         ),
         partials.framework_provider_partial(
             actions = actions,
-            bin_root_path = bin_root_path,
             binary_artifact = binary_artifact,
             bundle_name = bundle_name,
             bundle_only = False,
@@ -1834,7 +1859,7 @@ def _ios_dynamic_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
     ] + providers
 
@@ -2342,7 +2367,7 @@ def _ios_imessage_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -2473,7 +2498,7 @@ def _ios_imessage_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         merged_apple_framework_import_info,
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
@@ -2603,7 +2628,7 @@ def _ios_sticker_pack_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             entitlements = entitlements.codesigning,
             label_name = label.name,
@@ -2897,7 +2922,7 @@ def _ios_kernel_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,
@@ -2927,6 +2952,7 @@ ios_application = rule_factory.create_apple_rule(
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],
@@ -3118,6 +3144,7 @@ However, iOS 14 introduced Widget Extensions that use a traditional `main` entry
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],
@@ -3181,9 +3208,11 @@ of those `ios_application` and/or `ios_extension` rules.""",
     predeclared_outputs = {"archive": "%{name}.zip"},
     attrs = [
         apple_support.platform_constraint_attrs(),
+        rule_attrs.app_intents_tool_attrs(),
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],

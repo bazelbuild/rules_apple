@@ -49,6 +49,10 @@ _DocCObjcSymbolGraphsInfo = provider(
     },
 )
 
+def _root_path(file):
+    """Returns the path of the root of a `File`, for use as an `Args` `map_each` callback."""
+    return file.root.path
+
 def _objc_symbol_graph(*, target, ctx):
     """Extracts a symbol graph from the public headers of an `objc_library` target.
 
@@ -82,7 +86,12 @@ def _objc_symbol_graph(*, target, ctx):
     arguments.add("-fobjc-arc")
     if ctx.rule.attr.enable_modules or "-fmodules" in ctx.rule.attr.copts:
         arguments.add("-fmodules")
-        arguments.add("-fmodules-cache-path=%s/_objc_module_cache" % ctx.genfiles_dir.path)
+        arguments.add_all(
+            [symbol_graph_dir],
+            expand_directories = False,
+            format_each = "-fmodules-cache-path=%s/_objc_module_cache",
+            map_each = _root_path,
+        )
     if ctx.attr.emit_extension_block_symbols == "1":
         arguments.add("--emit-extension-symbol-graphs")
     arguments.add_all(compilation_context.defines, format_each = "-D%s")

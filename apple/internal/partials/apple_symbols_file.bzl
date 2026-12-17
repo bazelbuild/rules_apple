@@ -32,8 +32,8 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 
 _AppleSymbolsFileInfo = provider(
@@ -98,7 +98,7 @@ def _apple_symbols_file_partial_impl(
     )
 
     if include_symbols_in_bundle:
-        bundle_files = [(processor.location.archive, "Symbols", transitive_output_files)]
+        bundle_files = [(location_enum.archive, "Symbols", transitive_output_files)]
     else:
         bundle_files = []
 

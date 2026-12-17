@@ -23,8 +23,8 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 
 _AppleMessagesStubInfo = provider(
@@ -62,7 +62,7 @@ def _messages_stub_partial_impl(
         if extension_binaries:
             bundle_files.append(
                 (
-                    processor.location.archive,
+                    location_enum.archive,
                     "MessagesApplicationExtensionSupport",
                     depset([extension_binaries[0]]),
                 ),
@@ -82,7 +82,7 @@ def _messages_stub_partial_impl(
 
             bundle_files.append(
                 (
-                    processor.location.archive,
+                    location_enum.archive,
                     "MessagesApplicationSupport",
                     depset([intermediate_file]),
                 ),

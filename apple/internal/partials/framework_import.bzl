@@ -39,8 +39,8 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
     "//apple/internal:shared_environment.bzl",
@@ -215,7 +215,7 @@ def _framework_import_partial_impl(
         )
 
         bundle_zips.append(
-            (processor.location.framework, None, depset([framework_zip])),
+            (location_enum.framework, None, depset([framework_zip])),
         )
         signed_frameworks_list.append(framework_basename)
 

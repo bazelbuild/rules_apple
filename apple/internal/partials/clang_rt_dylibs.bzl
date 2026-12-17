@@ -27,8 +27,8 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:processor.bzl",
-    "processor",
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
 )
 load(
     "//apple/internal:shared_environment.bzl",
@@ -80,7 +80,7 @@ def _clang_rt_dylibs_partial_impl(
         )
 
         bundle_zips.append(
-            (processor.location.framework, None, depset([clang_rt_zip])),
+            (location_enum.framework, None, depset([clang_rt_zip])),
         )
 
     return struct(

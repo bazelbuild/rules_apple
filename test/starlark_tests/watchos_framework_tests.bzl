@@ -15,6 +15,10 @@
 """watchos_framework Starlark tests."""
 
 load(
+    "//test/starlark_tests/rules:apple_verification_test.bzl",
+    "apple_verification_test",
+)
+load(
     "//test/starlark_tests/rules:common_verification_tests.bzl",
     "archive_contents_test",
     "binary_contents_test",
@@ -207,6 +211,40 @@ def watchos_framework_test_suite(name):
             "_OBJC_CLASS_$_SharedClass",
         ],
         target_under_test = "//test/starlark_tests/targets_under_test/watchos:ext_with_runtime_framework_using_import_static_lib_dep",
+        tags = [name],
+    )
+
+    # Test framework with App Intents generates and bundles Metadata.appintents bundle.
+    archive_contents_test(
+        name = "{}_with_app_intents_contains_app_intents_metadata_bundle_test".format(name),
+        build_type = "simulator",
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos/frameworks:framework_with_app_intents",
+        contains = [
+            "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+            "$BUNDLE_ROOT/Metadata.appintents/version.json",
+        ],
+        tags = [name],
+    )
+
+    # Test that an app with multi-module app intents sharing modules with a framework generates a
+    # Metadata.appintents bundle.
+    archive_contents_test(
+        name = "{}_with_multi_module_framework_app_intents_contains_app_intents_metadata_bundle_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos/frameworks:app_with_multi_module_framework_app_intents",
+        contains = [
+            "$BUNDLE_ROOT/Metadata.appintents/extract.actionsdata",
+            "$BUNDLE_ROOT/Metadata.appintents/version.json",
+        ],
+        tags = [name],
+    )
+
+    # The app inherits FavoriteSoup through a transitive shared Swift library.
+    apple_verification_test(
+        name = "{}_with_multi_module_framework_app_intents_with_widget_configuration_intent_contains_app_intents_metadata_bundle_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/watchos/frameworks:app_with_transitive_widget_configuration_intent_dependency_in_app_intents_package",
+        verifier_script = "verifier_scripts/shared_library_widget_intent.sh",
         tags = [name],
     )
 

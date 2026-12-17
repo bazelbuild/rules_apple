@@ -713,7 +713,7 @@ def _apple_platform_split_transition_impl(settings, attr):
             for invalid_requested_arch in invalid_requested_archs:
                 error_msg += (
                     " - {environment_arch} for {platform_type} {minimum_os_version}\n".format(
-                        **invalid_requested_arch
+                        **invalid_requested_arch,
                     )
                 )
             error_msg += (

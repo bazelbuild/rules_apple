@@ -59,7 +59,7 @@ def _visionos_unit_test_impl(name, visibility, runner, **kwargs):
         test_rule = _visionos_unit_test,
         runner = runner,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 visionos_unit_test = macro_factory.create_apple_test_macro(
@@ -94,7 +94,7 @@ def _visionos_ui_test_impl(name, visibility, runner, **kwargs):
         test_rule = _visionos_ui_test,
         runner = runner,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 visionos_ui_test = macro_factory.create_apple_test_macro(

@@ -304,6 +304,7 @@ def apple_dynamic_xcframework_import_test_suite(name):
     action_command_line_with_ios_sim_arm64_platform_test(
         name = "{}_swiftmodule_implicit_framework_search_path".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:swiftmodule_xcframework_with_modulemap_implicit_consumer",
+        ignore_xcc_args = True,
         mnemonic = "SwiftCompile",
         expected_argv = [
             "with_modulemap/Swift3PFmwkBinarySwiftmodule.xcframework/ios-arm64_x86_64-simulator",

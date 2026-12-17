@@ -63,7 +63,7 @@ def _macos_application_impl(name, visibility, **kwargs):
         name = name,
         features = features,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_application = macro(
@@ -81,7 +81,7 @@ def _macos_bundle_impl(name, visibility, **kwargs):
         name = name,
         features = features,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_bundle = macro(
@@ -99,7 +99,7 @@ def _macos_kernel_extension_impl(name, visibility, **kwargs):
         name = name,
         features = features,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_kernel_extension = macro(
@@ -114,7 +114,7 @@ def _macos_command_line_application_impl(name, visibility, **kwargs):
     _macos_command_line_application(
         name = name,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_command_line_application = macro(
@@ -138,7 +138,7 @@ def _macos_dylib_impl(name, visibility, **kwargs):
     _macos_dylib(
         name = name,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_dylib = macro(
@@ -156,7 +156,7 @@ def _macos_extension_impl(name, visibility, **kwargs):
         name = name,
         features = features,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_extension = macro(
@@ -174,7 +174,7 @@ def _macos_framework_impl(name, visibility, **kwargs):
         name = name,
         features = features,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_framework = macro(
@@ -192,7 +192,7 @@ def _macos_static_framework_impl(name, visibility, **kwargs):
         name = name,
         features = features,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_static_framework = macro(
@@ -210,7 +210,7 @@ def _macos_dynamic_framework_impl(name, visibility, **kwargs):
         name = name,
         features = features,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_dynamic_framework = macro(
@@ -230,7 +230,7 @@ def _macos_unit_test_impl(name, visibility, runner, **kwargs):
         test_rule = _macos_unit_test,
         runner = runner,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_unit_test = macro_factory.create_apple_test_macro(
@@ -259,7 +259,7 @@ def _macos_ui_test_impl(name, visibility, runner, **kwargs):
         test_rule = _macos_ui_test,
         runner = runner,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 macos_ui_test = macro_factory.create_apple_test_macro(

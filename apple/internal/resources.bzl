@@ -87,6 +87,7 @@ load(
     "//apple/internal/partials/support:resources_support.bzl",
     "PROVIDER_TO_FIELD_ACTION",
 )
+load("//apple/internal/providers:app_intents_info.bzl", "AppleSkillsBundleInfo")
 load(
     "//apple/internal/utils:bundle_paths.bzl",
     "bundle_paths",
@@ -222,6 +223,10 @@ def _bucketize_data(
             # Local cache of the resource short path since it gets used quite a bit below.
             resource_short_path = resource.short_path
 
+            lower_path = resource_short_path.lower()
+            if ".skillsbundle/" in lower_path or lower_path.endswith(".skillsbundle"):
+                fail("Raw .skillsbundle directories are not supported as resources: {}. Attach apple_skills_bundle via aspect_hints on an App Intents library.".format(resource_short_path))
+
             if owner:
                 owners.append((resource_short_path, owner))
             else:
@@ -340,7 +345,7 @@ def _bucketize(
     return new_appleresourceinfo(
         owners = depset(owners),
         unowned_resources = depset(unowned_resources),
-        **buckets
+        **buckets,
     )
 
 def _bucketize_typed_data(*, bucket_type, owner = None, parent_dir_param = None, resources):
@@ -434,7 +439,7 @@ def _bucketize_typed(resources, bucket_type, *, owner = None, parent_dir_param =
     return new_appleresourceinfo(
         owners = depset(owners),
         unowned_resources = depset(unowned_resources),
-        **buckets
+        **buckets,
     )
 
 def _process_bucketized_data(
@@ -562,7 +567,7 @@ def _process_bucketized_data(
         owners = depset(bucketized_owners),
         unowned_resources = depset(unowned_resources),
         processed_origins = depset(processed_origins),
-        **buckets
+        **buckets,
     )
 
 def _bundle_relative_parent_dir(resource, extension):
@@ -619,6 +624,8 @@ def _collect(*, attr, res_attrs = [], split_attr_keys = []):
             split_attr_keys = split_attr_keys,
         )
         for target in targets_for_attr:
+            if AppleSkillsBundleInfo in target:
+                fail("{}: apple_skills_bundle targets cannot be passed as resources or data ({}). Attach them via aspect_hints on an App Intents library.".format(target.label, res_attr))
             if not target.files:
                 # Target does not export any file, ignore.
                 continue
@@ -700,7 +707,7 @@ def _merge_providers(*, default_owner = None, providers, validate_all_resources_
         owners = depset(transitive = transitive_owners),
         unowned_resources = unowned_resources,
         processed_origins = processed_origins,
-        **dict([(k, _minimize(bucket = v)) for (k, v) in buckets.items()])
+        **dict([(k, _minimize(bucket = v)) for (k, v) in buckets.items()]),
     )
 
 def _minimize(*, bucket):
@@ -780,7 +787,7 @@ def _nest_in_bundle(*, provider_to_nest, nesting_bundle_dir):
         owners = provider_to_nest.owners,
         unowned_resources = provider_to_nest.unowned_resources,
         processed_origins = getattr(provider_to_nest, "processed_origins", None),
-        **nested_provider_fields
+        **nested_provider_fields,
     )
 
 def _populated_resource_fields(provider):

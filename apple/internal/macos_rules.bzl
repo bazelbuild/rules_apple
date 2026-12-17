@@ -77,6 +77,10 @@ load(
     "linking_support",
 )
 load(
+    "//apple/internal:location_enum.bzl",
+    "location_enum",
+)
+load(
     "//apple/internal:outputs.bzl",
     "outputs",
 )
@@ -95,6 +99,7 @@ load(
 load(
     "//apple/internal:providers.bzl",
     "AppleExecutableBinaryInfo",
+    "MacosApplicationBundleInfo",
     "new_applebinaryinfo",
     "new_appleexecutablebinaryinfo",
     "new_appleframeworkbundleinfo",
@@ -137,6 +142,10 @@ load(
 load(
     "//apple/internal:transition_support.bzl",
     "transition_support",
+)
+load(
+    "//apple/internal/aspects:app_intents_aspect.bzl",
+    "app_intents_aspect",
 )
 load(
     "//apple/internal/aspects:framework_provider_aspect.bzl",
@@ -260,8 +269,17 @@ def _macos_application_impl(ctx):
     processor_partials = [
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            additional_contents = [
+                target
+                for target in ctx.attr.additional_contents
+                if MacosApplicationBundleInfo not in target
+            ],
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
+            embedded_bundles = embedded_targets,
+            frameworks = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
@@ -409,7 +427,7 @@ def _macos_application_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -477,7 +495,7 @@ def _macos_application_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,
@@ -631,7 +649,7 @@ def _macos_bundle_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             label_name = label.name,
@@ -697,7 +715,7 @@ def _macos_bundle_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -734,7 +752,7 @@ def _macos_bundle_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -848,10 +866,13 @@ def _macos_extension_impl(ctx):
         rule_descriptor = rule_descriptor,
     )
 
+    bundle_location = ""
     embedded_bundles_args = {}
     if rule_descriptor.product_type == apple_product_type.app_extension:
+        bundle_location = location_enum.plugin
         embedded_bundles_args["plugins"] = [archive]
     elif rule_descriptor.product_type == apple_product_type.extensionkit_extension:
+        bundle_location = location_enum.extension
         embedded_bundles_args["extensions"] = [archive]
     else:
         fail("Internal Error: Unexpectedly found product_type " + rule_descriptor.product_type)
@@ -859,8 +880,17 @@ def _macos_extension_impl(ctx):
     processor_partials = [
         partials.app_intents_metadata_bundle_partial(
             actions = actions,
+            bundle_id = bundle_id,
             cc_toolchains = cc_toolchain_forwarder,
-            deps = ctx.split_attr.app_intents,
+            additional_contents = [
+                target
+                for target in ctx.attr.additional_contents
+                if MacosApplicationBundleInfo not in target
+            ],
+            app_intents = ctx.split_attr.app_intents,
+            deps = ctx.split_attr.deps,
+            embedded_bundles = ctx.attr.frameworks,
+            frameworks = ctx.attr.frameworks,
             label = label,
             mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
             platform_prerequisites = platform_prerequisites,
@@ -913,7 +943,7 @@ def _macos_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = bundle_location,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             entitlements = entitlements.codesigning,
@@ -943,7 +973,7 @@ def _macos_extension_impl(ctx):
         partials.embedded_bundles_partial(
             embeddable_targets = ctx.attr.frameworks,
             platform_prerequisites = platform_prerequisites,
-            **embedded_bundles_args
+            **embedded_bundles_args,
         ),
         partials.macos_additional_contents_partial(
             additional_contents = ctx.attr.additional_contents,
@@ -994,7 +1024,7 @@ def _macos_extension_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -1036,7 +1066,7 @@ def _macos_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -1185,7 +1215,7 @@ def _macos_quick_look_plugin_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             entitlements = entitlements.codesigning,
@@ -1262,7 +1292,7 @@ def _macos_quick_look_plugin_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -1296,7 +1326,7 @@ def _macos_quick_look_plugin_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -1448,7 +1478,7 @@ def _macos_kernel_extension_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             entitlements = entitlements.codesigning,
@@ -1525,7 +1555,7 @@ def _macos_kernel_extension_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -1562,7 +1592,7 @@ def _macos_kernel_extension_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -1701,7 +1731,7 @@ def _macos_spotlight_importer_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.plugin,
+            bundle_location = location_enum.plugin,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             entitlements = entitlements.codesigning,
@@ -1777,7 +1807,7 @@ def _macos_spotlight_importer_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -1814,7 +1844,7 @@ def _macos_spotlight_importer_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -1953,7 +1983,7 @@ def _macos_xpc_service_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.xpc_service,
+            bundle_location = location_enum.xpc_service,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             entitlements = entitlements.codesigning,
@@ -2029,7 +2059,7 @@ def _macos_xpc_service_impl(ctx):
             partials.provisioning_profile_partial(
                 actions = actions,
                 extension = "provisionprofile",
-                location = processor.location.content,
+                location = location_enum.content,
                 profile_artifact = provisioning_profile,
                 rule_label = label,
             ),
@@ -2066,7 +2096,7 @@ def _macos_xpc_service_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -2284,7 +2314,7 @@ def _macos_command_line_application_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         new_appleexecutablebinaryinfo(
             binary = binary_artifact,
@@ -2464,7 +2494,7 @@ def _macos_dylib_impl(ctx):
                 link_result.output_groups,
                 processor_result.output_groups,
                 {"dylib": depset(direct = [output_file])},
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -2488,6 +2518,7 @@ simple command line tool as a standalone binary, use
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],
@@ -2644,6 +2675,7 @@ point (typically expressed through Swift's `@main` attribute).""",
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],
@@ -3005,7 +3037,6 @@ def _macos_framework_impl(ctx):
     actions = ctx.actions
     apple_mac_toolchain_info = apple_toolchain_utils.get_mac_toolchain(ctx)
     apple_xplat_toolchain_info = apple_toolchain_utils.get_xplat_toolchain(ctx)
-    bin_root_path = ctx.bin_dir.path
     bundle_id = ctx.attr.bundle_id
     bundle_name, bundle_extension = bundling_support.bundle_full_name(
         custom_bundle_name = ctx.attr.bundle_name,
@@ -3097,6 +3128,18 @@ def _macos_framework_impl(ctx):
     )
 
     processor_partials = [
+        partials.app_intents_metadata_bundle_partial(
+            actions = actions,
+            deps = ctx.split_attr.deps,
+            bundle_id = bundle_id,
+            cc_toolchains = cc_toolchain_forwarder,
+            embedded_bundles = ctx.attr.frameworks,
+            frameworks = ctx.attr.frameworks,
+            label = label,
+            mac_exec_group = apple_toolchain_utils.get_mac_exec_group(ctx),
+            platform_prerequisites = platform_prerequisites,
+            json_tool = ctx.attr._json_tool.files_to_run,
+        ),
         partials.apple_bundle_info_partial(
             actions = actions,
             bundle_extension = bundle_extension,
@@ -3123,7 +3166,7 @@ def _macos_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -3186,7 +3229,6 @@ def _macos_framework_impl(ctx):
         partials.framework_headers_partial(hdrs = ctx.files.hdrs),
         partials.framework_provider_partial(
             actions = actions,
-            bin_root_path = bin_root_path,
             binary_artifact = binary_artifact,
             bundle_name = bundle_name,
             bundle_only = ctx.attr.bundle_only,
@@ -3265,7 +3307,7 @@ def _macos_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
         # TODO(b/228856372): Remove when downstream users are migrated off this provider.
         link_result.debug_outputs_provider,
@@ -3292,7 +3334,6 @@ def _macos_dynamic_framework_impl(ctx):
     actions = ctx.actions
     apple_mac_toolchain_info = apple_toolchain_utils.get_mac_toolchain(ctx)
     apple_xplat_toolchain_info = apple_toolchain_utils.get_xplat_toolchain(ctx)
-    bin_root_path = ctx.bin_dir.path
     bundle_id = ctx.attr.bundle_id
     bundle_name, bundle_extension = bundling_support.bundle_full_name(
         custom_bundle_name = ctx.attr.bundle_name,
@@ -3417,7 +3458,7 @@ def _macos_dynamic_framework_impl(ctx):
             apple_xplat_toolchain_info = apple_xplat_toolchain_info,
             xplat_exec_group = apple_toolchain_utils.get_xplat_exec_group(ctx),
             bundle_extension = bundle_extension,
-            bundle_location = processor.location.framework,
+            bundle_location = location_enum.framework,
             bundle_name = bundle_name,
             embed_target_dossiers = False,
             embedded_targets = ctx.attr.frameworks,
@@ -3477,7 +3518,6 @@ def _macos_dynamic_framework_impl(ctx):
         ),
         partials.framework_provider_partial(
             actions = actions,
-            bin_root_path = bin_root_path,
             binary_artifact = binary_artifact,
             bundle_name = bundle_name,
             bundle_only = False,
@@ -3580,7 +3620,7 @@ def _macos_dynamic_framework_impl(ctx):
             **outputs.merge_output_groups(
                 link_result.output_groups,
                 processor_result.output_groups,
-            )
+            ),
         ),
     ] + providers
 
@@ -3738,9 +3778,11 @@ of those `macos_application` and/or `macos_extension` rules.""",
     predeclared_outputs = {"archive": "%{name}.zip"},
     attrs = [
         apple_support.platform_constraint_attrs(),
+        rule_attrs.app_intents_tool_attrs(),
         rule_attrs.binary_linking_attrs(
             deps_cfg = transition_support.apple_platform_split_transition,
             extra_deps_aspects = [
+                app_intents_aspect,
                 apple_resource_aspect,
                 framework_provider_aspect,
             ],
