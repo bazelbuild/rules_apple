@@ -38,8 +38,6 @@ visibility("private")
 
 analysis_ios_sim_target_actions_test = make_analysis_target_actions_test(
     config_settings = {
-        "//command_line_option:apple_platform_type": "ios",
-        "//command_line_option:cpu": "ios_sim_arm64",
         "//command_line_option:platforms": ["//buildenv/platforms/apple/simulator:ios_arm64"],
     },
 )
