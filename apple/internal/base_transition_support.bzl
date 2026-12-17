@@ -350,14 +350,7 @@ def _command_line_options(
     return {
         build_settings_labels.building_apple_bundle: building_apple_bundle,
         build_settings_labels.use_tree_artifacts_outputs: force_bundle_outputs if force_bundle_outputs else settings[build_settings_labels.use_tree_artifacts_outputs],
-        # apple_split_cpu is still needed for Bazel built-in objc_library transition logic and Apple
-        # fragment APIs, and it's also required to keep Bazel from optimizing away splits when deps
-        # are identical between platforms.
-        "//command_line_option:apple_split_cpu": environment_arch if environment_arch else "",
-        "//command_line_option:compiler": None,
         "//command_line_option:features": features,
-        "//command_line_option:fission": [],
-        "//command_line_option:grte_top": None,
         "//command_line_option:platforms": [_CPU_TO_PLATFORM[cpu]],
         "//command_line_option:ios_minimum_os": _min_os_version_or_none(
             minimum_os_version = minimum_os_version,
@@ -461,11 +454,7 @@ _apple_rule_base_transition_inputs = _apple_rule_common_transition_inputs + [
 _apple_rule_base_transition_outputs = [
     build_settings_labels.building_apple_bundle,
     build_settings_labels.use_tree_artifacts_outputs,
-    "//command_line_option:apple_split_cpu",
-    "//command_line_option:compiler",
     "//command_line_option:features",
-    "//command_line_option:fission",
-    "//command_line_option:grte_top",
     "//command_line_option:ios_minimum_os",
     _STARLARK_FLAGS.ios_minimum_os,
     "//command_line_option:macos_minimum_os",
