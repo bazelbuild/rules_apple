@@ -298,8 +298,8 @@ def main() -> None:
     os.remove(args.output_zip)
   os.makedirs(args.temp_path)
 
-  framework_directory = os.path.normpath(
-      os.path.commonprefix(args.framework_file + [args.framework_binary]))
+  framework_directory = os.path.commonpath(
+      args.framework_file + [args.framework_binary])
   framework_name, _ = os.path.splitext(os.path.basename(framework_directory))
   is_versioned_framework = any(map(_is_versioned_file, args.framework_file))
 
