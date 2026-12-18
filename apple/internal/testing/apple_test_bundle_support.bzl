@@ -68,7 +68,9 @@ load(
     "AppleLinkmapInfo",
     "AppleResourceInfo",
     "AppleRunfilesInfo",
+    "AppleSwiftDylibsInfo",
     "AppleTestInfo",
+    "AppleUnloadedFrameworkInfo",
     "new_appleextraoutputsinfo",
     "new_applerunfilesinfo",
     "new_appletestinfo",
@@ -100,10 +102,6 @@ load(
 load(
     "@build_bazel_rules_apple//apple/internal/providers:embedded_framework_bundle_info.bzl",
     "AppleEmbeddedFrameworkBundleInfo",
-)
-load(
-    "@build_bazel_rules_apple//apple/internal/providers:swift_dylibs_info.bzl",
-    "AppleSwiftDylibsInfo",
 )
 load(
     "@build_bazel_rules_apple//apple/internal/toolchains:apple_toolchains.bzl",
@@ -362,6 +360,19 @@ def _apple_test_bundle_impl(*, ctx, product_type):
         rule_label = ctx.label,
         xcode_version_config = ctx.attr._xcode_config[XcodeVersionInfo],
     )
+    for framework in getattr(ctx.attr, "frameworks", []):
+        if AppleUnloadedFrameworkInfo in framework:
+            test_bundle_label_no_internal = str(ctx.label).rsplit(_TEST_BUNDLE_NAME_SUFFIX)[0]
+            fail("""
+Error: Target {label} embeds framework {framework_label} in `frameworks`, but {framework_label} sets \
+`requires_manual_loading = True`.
+
+Frameworks with `requires_manual_loading = True` skip standalone bundling and may only be passed \
+to `ios_application.unloaded_frameworks`.
+""".format(
+                framework_label = str(framework.label),
+                label = test_bundle_label_no_internal,
+            ))
     test_host = ctx.attr.test_host
     test_host_bundle_id = _test_host_bundle_id(test_host)
 

@@ -501,6 +501,28 @@ requirement.
     init = make_banned_init(provider_name = "AppleStaticXcframeworkBundleInfo"),
 )
 
+AppleSwiftDylibsInfo, new_appleswiftdylibsinfo = provider(
+    doc = """
+Propagates transitive binaries that depend on Swift runtime libraries and any packaged SwiftSupport
+directories for bundling into the host application archive.
+
+External wrapper rules (such as transition wrappers around `ios_framework` or `ios_extension`)
+should forward this provider so the host application scans wrapped Swift binaries for runtime
+support dylibs.
+""",
+    fields = {
+        "binary_files": """
+`depset` of `File`s containing the transitive dependency binaries (or Mach-O header stubs) to scan
+for Swift runtime support dylibs.
+""",
+        "swift_support_files": """
+`List` of 2-element `(platform_name, directory)` tuples identifying Swift runtime support dylib
+directories to package under `SwiftSupport/<platform_name>` in the host archive.
+""",
+    },
+    init = make_banned_init(provider_name = "AppleSwiftDylibsInfo"),
+)
+
 AppleTestInfo, new_appletestinfo = provider(
     doc = """
 Provider that test targets propagate to be used for IDE integration.
@@ -620,6 +642,23 @@ Denotes that a target is an apple_resource_group instance.
 """,
     fields = {},
     init = make_banned_init(provider_name = "AppleResourceGroupInfo"),
+)
+
+AppleUnloadedFrameworkInfo, new_appleunloadedframeworkinfo = provider(
+    doc = """
+Opaque provider propagated only by `ios_framework` targets with `requires_manual_loading = True`,
+for consumption by `ios_application.unloaded_frameworks`. Its presence marks a framework as
+unloaded-only. Bundle identity, platform, and binary come from `AppleBundleInfo`, and resources come
+from `AppleResourceInfo`. External wrapper rules should forward this provider together with
+`AppleBundleInfo` and `AppleResourceInfo` without reading its fields; all of its fields are internal
+implementation details of `rules_apple` and may change without notice.
+""",
+    fields = {
+        "framework_import_info": "Internal implementation detail; do not depend on this field. Optional merged `AppleFrameworkImportInfo` from the framework's `deps`.",
+        "non_resource_bundle_files": "Internal implementation detail; do not depend on this field. List of `(location, parent_dir, depset[File])` tuples for non-resource files.",
+        "resource_locales": "Internal implementation detail; do not depend on this field. Optional `AppleResourceLocalesInfo` provider for this framework.",
+    },
+    init = make_banned_init(provider_name = "AppleUnloadedFrameworkInfo"),
 )
 
 AppleXcframeworkBundleInfo, new_applexcframeworkbundleinfo = provider(

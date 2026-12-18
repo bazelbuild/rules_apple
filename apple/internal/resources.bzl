@@ -74,6 +74,7 @@ load(
 load(
     "@build_bazel_rules_apple//apple/internal:providers.bzl",
     "AppleFrameworkBundleInfo",
+    "AppleUnloadedFrameworkInfo",
     "new_appleresourceinfo",
 )
 load(
@@ -683,6 +684,18 @@ Error: {parent_target} references apple_skills_bundle target {target} in `{res_a
 
 apple_skills_bundle targets cannot be passed as resources or data. Attach them via `aspect_hints` \
 on a swift_library target alongside app_intents_hint or shared_library_app_intents_hint instead.\
+""".format(
+                    parent_target = str(rule_label),
+                    res_attr = res_attr,
+                    target = str(target.label),
+                ))
+            if AppleUnloadedFrameworkInfo in target:
+                fail("""
+Error: Target {target} sets `requires_manual_loading = True` and skips standalone bundling, but it \
+is referenced in `{res_attr}` of {parent_target}.
+
+Frameworks with `requires_manual_loading = True` may only be passed to \
+`ios_application.unloaded_frameworks`, not `frameworks` or resource/library dependencies.
 """.format(
                     parent_target = str(rule_label),
                     res_attr = res_attr,

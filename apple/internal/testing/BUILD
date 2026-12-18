@@ -38,7 +38,6 @@ bzl_library(
         "//apple/internal:swift_support",
         "//apple/internal/providers:embeddable_info",
         "//apple/internal/providers:embedded_framework_bundle_info",
-        "//apple/internal/providers:swift_dylibs_info",
         "//apple/internal/toolchains:apple_toolchains",
         "//apple/internal/utils:targets",
         "@bazel_skylib//lib:paths",

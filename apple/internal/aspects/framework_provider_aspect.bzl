@@ -25,6 +25,7 @@ load(
     "AppleFrameworkBundleInfo",
     "AppleLinkmapInfo",
     "AppleRunfilesInfo",
+    "AppleUnloadedFrameworkInfo",
     "merge_apple_framework_import_info",
     "new_appledsymbundleinfo",
     "new_applelinkmapinfo",
@@ -167,6 +168,16 @@ def _framework_provider_aspect_impl(target, ctx):
                 apple_linkmap_infos.append(dep_target[AppleLinkmapInfo])
 
     providers = []
+
+    # Wrappers forwarding AppleUnloadedFrameworkInfo need not forward AppleFrameworkBundleInfo,
+    # so check it independently before inspecting AppleFrameworkBundleInfo.
+    if AppleUnloadedFrameworkInfo in target:
+        fail("""
+Error: Target {framework_label} sets `requires_manual_loading = True` and skips standalone bundling.
+
+Frameworks with `requires_manual_loading = True` may only be passed to \
+`ios_application.unloaded_frameworks`, not `frameworks` or resource/library dependencies.
+""".format(framework_label = str(target.label)))
 
     if AppleFrameworkBundleInfo in target:
         if AppleEmbeddedFrameworkBundleInfo not in target:

@@ -87,6 +87,7 @@ load(
     "AppleLinkmapInfo",
     "AppleResourceInfo",
     "AppleRunfilesInfo",
+    "AppleSwiftDylibsInfo",
     "MacosApplicationBundleInfo",
     "MacosExtensionBundleInfo",
     "MacosFrameworkBundleInfo",
@@ -184,10 +185,6 @@ load(
 load(
     "@build_bazel_rules_apple//apple/internal/providers:extension_foundation_info.bzl",
     "ExtensionFoundationInfo",
-)
-load(
-    "@build_bazel_rules_apple//apple/internal/providers:swift_dylibs_info.bzl",
-    "AppleSwiftDylibsInfo",
 )
 load(
     "@build_bazel_rules_apple//apple/internal/toolchains:apple_toolchains.bzl",

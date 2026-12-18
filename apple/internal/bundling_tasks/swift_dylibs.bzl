@@ -31,12 +31,12 @@ load(
     "location_enum",
 )
 load(
-    "@build_bazel_rules_apple//apple/internal:shared_environment.bzl",
-    "shared_environment",
+    "@build_bazel_rules_apple//apple/internal:providers.bzl",
+    "new_appleswiftdylibsinfo",
 )
 load(
-    "@build_bazel_rules_apple//apple/internal/providers:swift_dylibs_info.bzl",
-    "AppleSwiftDylibsInfo",
+    "@build_bazel_rules_apple//apple/internal:shared_environment.bzl",
+    "shared_environment",
 )
 
 visibility("@build_bazel_rules_apple//apple/...")
@@ -226,7 +226,7 @@ def _swift_dylibs_bundling_task_impl(
 
     return struct(
         bundle_files = bundle_files,
-        providers = [AppleSwiftDylibsInfo(
+        providers = [new_appleswiftdylibsinfo(
             binary_files = propagated_binaries,
             swift_support_files = transitive_swift_support_files,
         )],

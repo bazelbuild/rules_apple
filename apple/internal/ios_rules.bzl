@@ -84,13 +84,19 @@ load(
     "AppleFrameworkImportInfo",
     "AppleLinkmapInfo",
     "AppleResourceInfo",
+    "AppleResourceLocalesInfo",
     "AppleRunfilesInfo",
+    "AppleSwiftDylibsInfo",
+    "AppleUnloadedFrameworkInfo",
     "IosAppClipBundleInfo",
     "IosExtensionBundleInfo",
     "IosFrameworkBundleInfo",
     "WatchosApplicationBundleInfo",
+    "merge_apple_framework_import_info",
     "new_appleexecutablebinaryinfo",
     "new_appleframeworkbundleinfo",
+    "new_appleresourceinfo",
+    "new_appleunloadedframeworkinfo",
     "new_iosappclipbundleinfo",
     "new_iosapplicationbundleinfo",
     "new_iosextensionbundleinfo",
@@ -101,6 +107,10 @@ load(
 load(
     "@build_bazel_rules_apple//apple/internal:required_minimum_os.bzl",
     "required_minimum_os",
+)
+load(
+    "@build_bazel_rules_apple//apple/internal:resource_actions.bzl",
+    "resource_actions",
 )
 load(
     "@build_bazel_rules_apple//apple/internal:resources.bzl",
@@ -125,6 +135,10 @@ load(
 load(
     "@build_bazel_rules_apple//apple/internal:secure_features_support.bzl",
     "secure_features_support",
+)
+load(
+    "@build_bazel_rules_apple//apple/internal:shared_environment.bzl",
+    "shared_environment",
 )
 load(
     "@build_bazel_rules_apple//apple/internal:swift_support.bzl",
@@ -180,10 +194,6 @@ load(
     "ExtensionFoundationInfo",
 )
 load(
-    "@build_bazel_rules_apple//apple/internal/providers:swift_dylibs_info.bzl",
-    "AppleSwiftDylibsInfo",
-)
-load(
     "@build_bazel_rules_apple//apple/internal/providers:swift_generated_header_info.bzl",
     "SwiftGeneratedHeaderInfo",
 )
@@ -203,8 +213,33 @@ visibility([
     "@build_bazel_rules_apple//test/...",
 ])
 
+def _validate_no_requires_manual_loading_frameworks(*, frameworks, rule_label):
+    """Rejects `ios_framework(requires_manual_loading = True)` targets passed to `frameworks`.
+
+    `framework_provider_aspect` rejects any target carrying `AppleUnloadedFrameworkInfo` on rules
+    that attach it to `frameworks` (`ios_application` and `ios_app_clip`); this check covers rules
+    that do not attach the aspect to `frameworks`.
+    """
+    for framework in frameworks:
+        if AppleUnloadedFrameworkInfo in framework:
+            fail("""
+Error: Target {label} embeds framework {framework_label} in `frameworks`, but {framework_label} sets \
+`requires_manual_loading = True`.
+
+Frameworks with `requires_manual_loading = True` skip standalone bundling and may only be passed \
+to `ios_application.unloaded_frameworks`.
+""".format(
+                framework_label = str(framework.label),
+                label = str(rule_label),
+            ))
+
 def _ios_application_impl(ctx):
     """Implementation of ios_application."""
+
+    _validate_no_requires_manual_loading_frameworks(
+        frameworks = ctx.attr.frameworks,
+        rule_label = ctx.label,
+    )
 
     required_minimum_os.validate(
         cc_toolchain_forwarder = ctx.split_attr._cc_toolchain_forwarder,
@@ -660,6 +695,11 @@ def _ios_application_impl(ctx):
 def _ios_app_clip_impl(ctx):
     """Implementation of ios_app_clip."""
 
+    _validate_no_requires_manual_loading_frameworks(
+        frameworks = ctx.attr.frameworks,
+        rule_label = ctx.label,
+    )
+
     required_minimum_os.validate(
         cc_toolchain_forwarder = ctx.split_attr._cc_toolchain_forwarder,
         minimum_os_version = ctx.attr.minimum_os_version,
@@ -1013,7 +1053,12 @@ def _ios_app_clip_impl(ctx):
 
 def _ios_framework_impl(ctx):
     """Implementation of ios_framework."""
+    if ctx.attr.requires_manual_loading:
+        return _ios_unloaded_framework_impl(ctx)
+    return _ios_standard_framework_impl(ctx)
 
+def _prepare_ios_framework(ctx):
+    """Runs shared validation, setup, and binary linking for `ios_framework` modes."""
     required_minimum_os.validate(
         cc_toolchain_forwarder = ctx.split_attr._cc_toolchain_forwarder,
         minimum_os_version = ctx.attr.minimum_os_version,
@@ -1026,7 +1071,6 @@ def _ios_framework_impl(ctx):
         product_type = apple_product_type.framework,
     )
 
-    actions = ctx.actions
     apple_mac_toolchain_info = apple_toolchain_utils.get_mac_toolchain(ctx)
     mac_exec_group = apple_toolchain_utils.get_mac_exec_group()
     apple_xplat_toolchain_info = apple_toolchain_utils.get_xplat_toolchain(ctx)
@@ -1048,7 +1092,6 @@ def _ios_framework_impl(ctx):
         extra_requested_features = ["link_dylib"],
     )
     cc_toolchain_forwarder = ctx.split_attr._cc_toolchain_forwarder
-    label = ctx.label
     platform_prerequisites = platform_support.platform_prerequisites(
         apple_platform_info = platform_support.apple_platform_info_from_rule_ctx(ctx),
         config_vars = ctx.var,
@@ -1058,20 +1101,7 @@ def _ios_framework_impl(ctx):
         uses_swift = swift_support.uses_swift(ctx.attr.deps),
         xcode_version_config = ctx.attr._xcode_config[XcodeVersionInfo],
     )
-    predeclared_outputs = ctx.outputs
-    provisioning_profile = ctx.file.provisioning_profile
     resource_deps = ctx.attr.deps + ctx.attr.resources
-    signed_frameworks = []
-    if codesigning_support.should_mark_framework_signed(
-        build_settings = apple_xplat_toolchain_info.build_settings,
-        cc_configured_features = cc_configured_features,
-        platform_prerequisites = platform_prerequisites,
-        provisioning_profile = provisioning_profile,
-        rule_descriptor = rule_descriptor,
-    ):
-        signed_frameworks = [
-            bundle_name + rule_descriptor.bundle_extension,
-        ]
     top_level_infoplists = resources.collect(
         attr = ctx.attr,
         res_attrs = ["infoplists"],
@@ -1102,20 +1132,294 @@ def _ios_framework_impl(ctx):
         rule_descriptor = rule_descriptor,
         stamp = ctx.attr.stamp,
     )
-    binary_artifact = link_result.binary
     debug_outputs = linking_support.debug_outputs_by_architecture(link_result.outputs)
-    linking_contexts = [output.linking_context for output in link_result.outputs]
+
+    return struct(
+        apple_mac_toolchain_info = apple_mac_toolchain_info,
+        apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+        binary_artifact = link_result.binary,
+        bundle_extension = bundle_extension,
+        bundle_id = bundle_id,
+        bundle_name = bundle_name,
+        cc_configured_features = cc_configured_features,
+        cc_toolchain_forwarder = cc_toolchain_forwarder,
+        debug_outputs = debug_outputs,
+        link_result = link_result,
+        mac_exec_group = mac_exec_group,
+        platform_prerequisites = platform_prerequisites,
+        resource_deps = resource_deps,
+        rule_descriptor = rule_descriptor,
+        top_level_infoplists = top_level_infoplists,
+        top_level_resources = top_level_resources,
+        xplat_exec_group = xplat_exec_group,
+    )
+
+def _ios_unloaded_framework_impl(ctx):
+    """Implementation of `ios_framework` with `requires_manual_loading = True`."""
+    label = ctx.label
+    if not apple_toolchain_utils.get_xplat_toolchain(ctx).build_settings.enable_wip_features:
+        fail("""
+Error: `ios_framework` target {label} sets `requires_manual_loading = True`, which is a \
+work-in-progress feature that is not yet available. It is currently only enabled for automated \
+testing of the Apple BUILD rules.
+""".format(label = str(label)))
+    if ctx.attr.frameworks:
+        fail("""
+Error: `ios_framework` target {label} cannot combine `requires_manual_loading = True` with \
+`frameworks`.
+""".format(label = str(label)))
+    if ctx.attr.provisioning_profile:
+        fail("""
+Error: `ios_framework` target {label} cannot combine `requires_manual_loading = True` with \
+`provisioning_profile`.
+""".format(label = str(label)))
+    resource_deps = ctx.attr.deps + ctx.attr.resources
+    if any([
+        bool(p.frameworks)
+        for p in targets.providers(resource_deps, AppleEmbeddedFrameworkBundleInfo)
+    ]):
+        fail("""
+Error: `ios_framework` target {label} cannot combine `requires_manual_loading = True` with nested \
+frameworks in `deps` or `resources`.
+""".format(label = str(label)))
+    if targets.providers(resource_deps, AppleRunfilesInfo):
+        fail("""
+Error: `ios_framework` target {label} cannot combine `requires_manual_loading = True` with \
+`AppleRunfilesInfo` dependencies.
+""".format(label = str(label)))
+
+    # `swift_const_values_aspect` folds `apple_skills_bundle` hints into `AppIntentsInfo`, and
+    # `requires_manual_loading = True` forbids nested `frameworks` (which could carry
+    # `AppIntentsBundleInfo`). Check across all split architectures rather than only the first
+    # split.
+    if targets.providers(ctx.split_attr.deps, AppIntentsInfo):
+        fail("""
+Error: `ios_framework` target {label} cannot combine `requires_manual_loading = True` with App \
+Intents metadata.
+""".format(label = str(label)))
+
+    common = _prepare_ios_framework(ctx)
+    non_resource_bundle_files = (
+        [(location_enum.bundle, "Headers", depset(ctx.files.hdrs))] if ctx.files.hdrs else []
+    )
+    raw_framework_imports = targets.providers(ctx.attr.deps, AppleFrameworkImportInfo)
+    framework_import_info = (
+        merge_apple_framework_import_info(raw_framework_imports) if raw_framework_imports else None
+    )
+    actions = ctx.actions
+    predeclared_outputs = ctx.outputs
+
+    actions.write(
+        output = predeclared_outputs.archive,
+        content = "Unloaded-only ios_framework; assembled by host ios_application.unloaded_frameworks.\n",
+    )
+    output_archive = outputs.archive(
+        actions = actions,
+        build_settings = common.apple_xplat_toolchain_info.build_settings,
+        bundle_extension = common.bundle_extension,
+        bundle_name = common.bundle_name,
+        predeclared_outputs = predeclared_outputs,
+    )
+    if common.apple_xplat_toolchain_info.build_settings.use_tree_artifacts_outputs:
+        actions.run_shell(
+            arguments = [output_archive.path],
+            command = 'mkdir -p "$1"',
+            env = shared_environment.default_env,
+            exec_group = common.xplat_exec_group,
+            mnemonic = "UnloadedFrameworkPlaceholderDir",
+            outputs = [output_archive],
+        )
+
+    unloaded_bundling_tasks = [
+        bundling_tasks.apple_bundle_info(
+            actions = actions,
+            apple_platform_infos = targets.providers(
+                common.cc_toolchain_forwarder,
+                ApplePlatformInfo,
+            ),
+            apple_xplat_toolchain_info = common.apple_xplat_toolchain_info,
+            bundle_extension = common.bundle_extension,
+            bundle_id = common.bundle_id,
+            bundle_name = common.bundle_name,
+            coverage_enabled = ctx.configuration.coverage_enabled,
+            platform_prerequisites = common.platform_prerequisites,
+            predeclared_outputs = predeclared_outputs,
+            product_type = common.rule_descriptor.product_type,
+            rule_label = label,
+        ),
+        bundling_tasks.binary(
+            actions = actions,
+            binary_artifact = common.binary_artifact,
+            bundle_name = common.bundle_name,
+            label_name = label.name,
+        ),
+        bundling_tasks.debug_symbols(
+            actions = actions,
+            bundle_extension = common.bundle_extension,
+            bundle_name = common.bundle_name,
+            dsym_bundle_providers = targets.providers(
+                common.resource_deps,
+                AppleDsymBundleInfo,
+            ),
+            dsym_outputs = common.debug_outputs.dsym_outputs,
+            linkmap_info_providers = targets.providers(
+                common.resource_deps,
+                AppleLinkmapInfo,
+            ),
+            linkmaps = common.debug_outputs.linkmaps,
+            platform_prerequisites = common.platform_prerequisites,
+        ),
+        bundling_tasks.swift_dylibs(
+            actions = actions,
+            apple_mac_toolchain_info = common.apple_mac_toolchain_info,
+            apple_xplat_toolchain_info = common.apple_xplat_toolchain_info,
+            binary_artifact = common.binary_artifact,
+            label_name = label.name,
+            mac_exec_group = common.mac_exec_group,
+            platform_prerequisites = common.platform_prerequisites,
+            xplat_exec_group = common.xplat_exec_group,
+        ),
+    ]
+
+    bundler_result = apple_bundler.process(
+        actions = actions,
+        apple_mac_toolchain_info = common.apple_mac_toolchain_info,
+        apple_xplat_toolchain_info = common.apple_xplat_toolchain_info,
+        bundle_extension = common.bundle_extension,
+        bundle_name = common.bundle_name,
+        bundle_post_process_and_sign = False,
+        bundling_tasks = unloaded_bundling_tasks,
+        cc_configured_features = common.cc_configured_features,
+        mac_exec_group = common.mac_exec_group,
+        platform_prerequisites = common.platform_prerequisites,
+        predeclared_outputs = predeclared_outputs,
+        process_and_sign_template = common.apple_mac_toolchain_info.process_and_sign_template,
+        rule_descriptor = common.rule_descriptor,
+        rule_label = label,
+        xplat_exec_group = common.xplat_exec_group,
+    )
+
+    if not common.bundle_id:
+        fail("""
+Error: Attempted to generate a required root Info.plist, but no bundle ID was given for the target \
+"{label_name}". One is required to assign a unique identifier to this bundle target and verify it \
+with dependencies where applicable. Please add a bundle ID to your target definition.
+""".format(label_name = label.name))
+
+    infoplist = outputs.infoplist(
+        actions = actions,
+        label_name = label.name,
+        output_discriminator = None,
+    )
+    resource_actions.merge_root_infoplists(
+        actions = actions,
+        apple_mac_toolchain_info = common.apple_mac_toolchain_info,
+        apple_xplat_toolchain_info = common.apple_xplat_toolchain_info,
+        bundle_extension = common.bundle_extension,
+        bundle_id = common.bundle_id,
+        bundle_name = common.bundle_name,
+        environment_plist = ctx.file._environment_plist,
+        input_plists = [f for t in common.top_level_infoplists for f in t.files.to_list()],
+        mac_exec_group = common.mac_exec_group,
+        output_pkginfo = None,
+        output_plist = infoplist,
+        platform_prerequisites = common.platform_prerequisites,
+        resource_locales = ctx.attr.resource_locales,
+        rule_descriptor = common.rule_descriptor,
+        rule_label = label,
+        version = ctx.attr.version,
+        version_keys_required = False,
+        xplat_exec_group = common.xplat_exec_group,
+    )
+
+    raw_resource_providers = list(targets.providers(common.resource_deps, AppleResourceInfo))
+    if common.top_level_resources:
+        raw_resource_providers.append(resources.bucketize(
+            owner = str(label),
+            resources = common.top_level_resources,
+        ))
+    framework_resource_info = (
+        resources.merge_providers(
+            default_owner = str(label),
+            providers = raw_resource_providers,
+        ) if raw_resource_providers else new_appleresourceinfo(
+            owners = depset(),
+            unowned_resources = depset(),
+        )
+    )
+    for parent_dir, _, files_depset in getattr(framework_resource_info, "asset_catalogs", None) or []:
+        if parent_dir:
+            continue
+        for f in files_depset.to_list():
+            if ".appiconset/" in f.path or ".icon/" in f.path:
+                fail("""
+Error: `ios_framework` target {label} cannot combine `requires_manual_loading = True` with app \
+icon sets (`.appiconset` or `.icon`) in its asset catalogs. Frameworks do not use app icons; \
+assign app icons to the host application instead.
+""".format(label = str(label)))
+
+    return [
+        DefaultInfo(
+            files = depset([output_archive, infoplist], transitive = [bundler_result.output_files]),
+        ),
+        framework_resource_info,
+        new_appleframeworkbundleinfo(),
+        new_appleunloadedframeworkinfo(
+            framework_import_info = framework_import_info,
+            non_resource_bundle_files = non_resource_bundle_files,
+            resource_locales = (
+                ctx.attr.resource_locales[AppleResourceLocalesInfo] if ctx.attr.resource_locales else None
+            ),
+        ),
+        new_iosframeworkbundleinfo(),
+        OutputGroupInfo(
+            **outputs.merge_output_groups(
+                common.link_result.output_groups,
+                bundler_result.output_groups,
+            )
+        ),
+    ] + bundler_result.providers + common.link_result.providers
+
+def _ios_standard_framework_impl(ctx):
+    """Implementation of standard `ios_framework`."""
+    label = ctx.label
+    _validate_no_requires_manual_loading_frameworks(
+        frameworks = ctx.attr.frameworks,
+        rule_label = label,
+    )
+
+    common = _prepare_ios_framework(ctx)
+    actions = ctx.actions
+    predeclared_outputs = ctx.outputs
+    provisioning_profile = ctx.file.provisioning_profile
+    signed_frameworks = []
+    if codesigning_support.should_mark_framework_signed(
+        build_settings = common.apple_xplat_toolchain_info.build_settings,
+        cc_configured_features = common.cc_configured_features,
+        platform_prerequisites = common.platform_prerequisites,
+        provisioning_profile = provisioning_profile,
+        rule_descriptor = common.rule_descriptor,
+    ):
+        signed_frameworks = [
+            common.bundle_name + common.rule_descriptor.bundle_extension,
+        ]
+    linking_contexts = [output.linking_context for output in common.link_result.outputs]
 
     archive_for_embedding = outputs.archive_for_embedding(
         actions = actions,
-        build_settings = apple_xplat_toolchain_info.build_settings,
-        bundle_extension = bundle_extension,
-        bundle_name = bundle_name,
+        build_settings = common.apple_xplat_toolchain_info.build_settings,
+        bundle_extension = common.bundle_extension,
+        bundle_name = common.bundle_name,
         label_name = label.name,
         predeclared_outputs = predeclared_outputs,
-        rule_descriptor = rule_descriptor,
+        rule_descriptor = common.rule_descriptor,
     )
 
+    app_intents_providers = targets.providers(
+        ctx.split_attr.deps,
+        AppIntentsInfo,
+        first_split_only = True,
+    )
     framework_app_intents_providers = targets.providers(
         ctx.attr.frameworks,
         AppIntentsBundleInfo,
@@ -1124,46 +1428,42 @@ def _ios_framework_impl(ctx):
     pending_bundling_tasks = [
         bundling_tasks.app_intents_metadata_bundle(
             actions = actions,
-            app_intents_providers = targets.providers(
-                ctx.split_attr.deps,
-                AppIntentsInfo,
-                first_split_only = True,
-            ),
-            apple_mac_toolchain_info = apple_mac_toolchain_info,
-            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-            bundle_id = bundle_id,
+            app_intents_providers = app_intents_providers,
+            apple_mac_toolchain_info = common.apple_mac_toolchain_info,
+            apple_xplat_toolchain_info = common.apple_xplat_toolchain_info,
+            bundle_id = common.bundle_id,
             cc_toolchain_providers = targets.providers(
-                cc_toolchain_forwarder,
+                common.cc_toolchain_forwarder,
                 cc_common.CcToolchainInfo,
             ),
             embedded_bundle_app_intents_providers = framework_app_intents_providers,
             framework_app_intents_providers = framework_app_intents_providers,
             label = label,
-            mac_exec_group = mac_exec_group,
-            platform_prerequisites = platform_prerequisites,
-            xplat_exec_group = xplat_exec_group,
+            mac_exec_group = common.mac_exec_group,
+            platform_prerequisites = common.platform_prerequisites,
+            xplat_exec_group = common.xplat_exec_group,
         ),
         bundling_tasks.apple_bundle_info(
             actions = actions,
             apple_platform_infos = targets.providers(
-                cc_toolchain_forwarder,
+                common.cc_toolchain_forwarder,
                 ApplePlatformInfo,
             ),
-            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-            bundle_extension = bundle_extension,
-            bundle_id = bundle_id,
-            bundle_name = bundle_name,
+            apple_xplat_toolchain_info = common.apple_xplat_toolchain_info,
+            bundle_extension = common.bundle_extension,
+            bundle_id = common.bundle_id,
+            bundle_name = common.bundle_name,
             coverage_enabled = ctx.configuration.coverage_enabled,
             covered_binaries_targets = ctx.attr.frameworks,
-            platform_prerequisites = platform_prerequisites,
+            platform_prerequisites = common.platform_prerequisites,
             predeclared_outputs = predeclared_outputs,
-            product_type = rule_descriptor.product_type,
+            product_type = common.rule_descriptor.product_type,
             rule_label = label,
         ),
         bundling_tasks.binary(
             actions = actions,
-            binary_artifact = binary_artifact,
-            bundle_name = bundle_name,
+            binary_artifact = common.binary_artifact,
+            bundle_name = common.bundle_name,
             label_name = label.name,
         ),
         bundling_tasks.child_bundle_info_validation(
@@ -1171,38 +1471,38 @@ def _ios_framework_impl(ctx):
                 ctx.attr.frameworks,
                 AppleBundleInfo,
             ),
-            platform_prerequisites = platform_prerequisites,
-            product_type = rule_descriptor.product_type,
+            platform_prerequisites = common.platform_prerequisites,
+            product_type = common.rule_descriptor.product_type,
             resource_validation_infos = targets.providers(
-                resource_deps,
+                common.resource_deps,
                 AppleResourceValidationInfo,
             ),
             rule_label = label,
         ),
         bundling_tasks.debug_symbols(
             actions = actions,
-            bundle_extension = bundle_extension,
-            bundle_name = bundle_name,
+            bundle_extension = common.bundle_extension,
+            bundle_name = common.bundle_name,
             dsym_bundle_providers = targets.providers(
-                ctx.attr.frameworks + resource_deps,
+                ctx.attr.frameworks + common.resource_deps,
                 AppleDsymBundleInfo,
             ),
-            dsym_outputs = debug_outputs.dsym_outputs,
+            dsym_outputs = common.debug_outputs.dsym_outputs,
             linkmap_info_providers = targets.providers(
-                ctx.attr.frameworks + resource_deps,
+                ctx.attr.frameworks + common.resource_deps,
                 AppleLinkmapInfo,
             ),
-            linkmaps = debug_outputs.linkmaps,
-            platform_prerequisites = platform_prerequisites,
+            linkmaps = common.debug_outputs.linkmaps,
+            platform_prerequisites = common.platform_prerequisites,
         ),
         bundling_tasks.embedded_bundles(
-            build_settings = apple_xplat_toolchain_info.build_settings,
+            build_settings = common.apple_xplat_toolchain_info.build_settings,
             embeddable_providers = targets.providers(
                 ctx.attr.frameworks,
                 AppleEmbeddableInfo,
             ),
             embedded_framework_providers = targets.providers(
-                resource_deps,
+                common.resource_deps,
                 AppleEmbeddedFrameworkBundleInfo,
             ),
             frameworks = [archive_for_embedding],
@@ -1211,72 +1511,72 @@ def _ios_framework_impl(ctx):
         bundling_tasks.framework_headers(hdrs = ctx.files.hdrs),
         bundling_tasks.framework_provider(
             actions = actions,
-            binary_artifact = binary_artifact,
-            cc_configured_features = cc_configured_features,
+            binary_artifact = common.binary_artifact,
+            cc_configured_features = common.cc_configured_features,
             cc_linking_contexts = linking_contexts,
-            cc_toolchain = cc_toolchain_forwarder.values()[0][cc_common.CcToolchainInfo],
+            cc_toolchain = common.cc_toolchain_forwarder.values()[0][cc_common.CcToolchainInfo],
             rule_label = label,
         ),
         bundling_tasks.resources(
             actions = actions,
-            apple_mac_toolchain_info = apple_mac_toolchain_info,
-            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-            bundle_extension = bundle_extension,
-            bundle_id = bundle_id,
-            bundle_name = bundle_name,
+            apple_mac_toolchain_info = common.apple_mac_toolchain_info,
+            apple_xplat_toolchain_info = common.apple_xplat_toolchain_info,
+            bundle_extension = common.bundle_extension,
+            bundle_id = common.bundle_id,
+            bundle_name = common.bundle_name,
             environment_plist = ctx.file._environment_plist,
-            mac_exec_group = mac_exec_group,
-            platform_prerequisites = platform_prerequisites,
+            mac_exec_group = common.mac_exec_group,
+            platform_prerequisites = common.platform_prerequisites,
             resource_locales = ctx.attr.resource_locales,
-            resource_providers = targets.providers(resource_deps, AppleResourceInfo),
+            resource_providers = targets.providers(common.resource_deps, AppleResourceInfo),
             resource_providers_to_avoid = targets.providers(
                 ctx.attr.frameworks,
                 AppleResourceInfo,
             ),
-            rule_descriptor = rule_descriptor,
+            rule_descriptor = common.rule_descriptor,
             rule_label = label,
             runfiles_providers = targets.providers(
-                resource_deps + ctx.attr.frameworks,
+                common.resource_deps + ctx.attr.frameworks,
                 AppleRunfilesInfo,
             ),
-            top_level_infoplists = top_level_infoplists,
-            top_level_resources = top_level_resources,
+            top_level_infoplists = common.top_level_infoplists,
+            top_level_resources = common.top_level_resources,
             version = ctx.attr.version,
             version_keys_required = False,
-            xplat_exec_group = xplat_exec_group,
+            xplat_exec_group = common.xplat_exec_group,
         ),
         bundling_tasks.swift_dylibs(
             actions = actions,
-            apple_mac_toolchain_info = apple_mac_toolchain_info,
-            apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-            binary_artifact = binary_artifact,
+            apple_mac_toolchain_info = common.apple_mac_toolchain_info,
+            apple_xplat_toolchain_info = common.apple_xplat_toolchain_info,
+            binary_artifact = common.binary_artifact,
             label_name = label.name,
-            mac_exec_group = mac_exec_group,
-            platform_prerequisites = platform_prerequisites,
+            mac_exec_group = common.mac_exec_group,
+            platform_prerequisites = common.platform_prerequisites,
             swift_dylibs_providers = targets.providers(
                 ctx.attr.frameworks,
                 AppleSwiftDylibsInfo,
             ),
-            xplat_exec_group = xplat_exec_group,
+            xplat_exec_group = common.xplat_exec_group,
         ),
     ]
 
     bundler_result = apple_bundler.process(
         actions = actions,
-        apple_mac_toolchain_info = apple_mac_toolchain_info,
-        apple_xplat_toolchain_info = apple_xplat_toolchain_info,
-        bundle_extension = bundle_extension,
-        bundle_name = bundle_name,
+        apple_mac_toolchain_info = common.apple_mac_toolchain_info,
+        apple_xplat_toolchain_info = common.apple_xplat_toolchain_info,
+        bundle_extension = common.bundle_extension,
+        bundle_name = common.bundle_name,
         bundling_tasks = pending_bundling_tasks,
-        cc_configured_features = cc_configured_features,
-        mac_exec_group = mac_exec_group,
-        platform_prerequisites = platform_prerequisites,
+        cc_configured_features = common.cc_configured_features,
+        mac_exec_group = common.mac_exec_group,
+        platform_prerequisites = common.platform_prerequisites,
         predeclared_outputs = predeclared_outputs,
-        process_and_sign_template = apple_mac_toolchain_info.process_and_sign_template,
+        process_and_sign_template = common.apple_mac_toolchain_info.process_and_sign_template,
         provisioning_profile = provisioning_profile,
-        rule_descriptor = rule_descriptor,
+        rule_descriptor = common.rule_descriptor,
         rule_label = label,
-        xplat_exec_group = xplat_exec_group,
+        xplat_exec_group = common.xplat_exec_group,
     )
 
     return [
@@ -1285,14 +1585,19 @@ def _ios_framework_impl(ctx):
         new_iosframeworkbundleinfo(),
         OutputGroupInfo(
             **outputs.merge_output_groups(
-                link_result.output_groups,
+                common.link_result.output_groups,
                 bundler_result.output_groups,
             )
         ),
-    ] + bundler_result.providers + link_result.providers
+    ] + bundler_result.providers + common.link_result.providers
 
 def _ios_extension_impl(ctx):
     """Implementation of ios_extension."""
+
+    _validate_no_requires_manual_loading_frameworks(
+        frameworks = ctx.attr.frameworks,
+        rule_label = ctx.label,
+    )
 
     required_minimum_os.validate(
         cc_toolchain_forwarder = ctx.split_attr._cc_toolchain_forwarder,
@@ -1834,6 +2139,11 @@ def _ios_static_framework_impl(ctx):
 
 def _ios_imessage_extension_impl(ctx):
     """Implementation of ios_imessage_extension."""
+
+    _validate_no_requires_manual_loading_frameworks(
+        frameworks = ctx.attr.frameworks,
+        rule_label = ctx.label,
+    )
 
     required_minimum_os.validate(
         cc_toolchain_forwarder = ctx.split_attr._cc_toolchain_forwarder,
@@ -2413,6 +2723,21 @@ that this target depends on.
             # are migrated to apple_xcframework.
             "hdrs": attr.label_list(
                 allow_files = [".h"],
+            ),
+            "requires_manual_loading": attr.bool(
+                default = False,
+                doc = """
+When `True`, compiles the framework's own root `Info.plist` (without asset-catalog partial keys)
+while skipping standalone framework resource compilation, validation, and bundle packaging,
+delegating resource compilation, validation, and assembly to a hosting `ios_application`'s
+`unloaded_frameworks` attribute. Frameworks with `requires_manual_loading = True` cannot be passed
+to `frameworks` or library/resource dependencies, and cannot combine
+`requires_manual_loading = True` with `frameworks`, `provisioning_profile`, nested frameworks,
+`AppleRunfilesInfo`, App Intents metadata, or app icon sets (`.appiconset` or `.icon`) in root
+asset catalogs. Required for targets passed to `ios_application.unloaded_frameworks`. This is a
+work-in-progress feature and is only available when the internal `enable_wip_features` build
+setting is enabled (automated tests only).
+""",
             ),
         },
     ],

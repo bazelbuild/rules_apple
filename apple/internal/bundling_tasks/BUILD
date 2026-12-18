@@ -263,8 +263,8 @@ bzl_library(
     deps = [
         "//apple/internal:intermediates",
         "//apple/internal:location_enum",
+        "//apple/internal:providers",
         "//apple/internal:shared_environment",
-        "//apple/internal/providers:swift_dylibs_info",
         "@bazel_skylib//lib:paths",
         "@build_bazel_apple_support//lib:apple_support",
     ],
