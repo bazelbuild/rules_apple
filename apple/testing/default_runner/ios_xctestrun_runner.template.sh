@@ -126,6 +126,10 @@ if [[ -n "$test_host_path" ]]; then
     test_tmp_dir_test_host_path=$(find "$test_tmp_dir" -name "*.app" -type d -maxdepth 1 -mindepth 1 -print -quit)
     test_host_name=$(basename_without_extension "$test_tmp_dir_test_host_path")
   fi
+
+  # Delta update won't update the binary if it has the same timestamp
+  test_host_executable=$(/usr/bin/plutil -extract CFBundleExecutable raw -o - "$test_tmp_dir/$test_host_name.app/Info.plist")
+  touch "$test_tmp_dir/$test_host_name.app/$test_host_executable"
 fi
 
 # Basic XML character escaping for environment variable substitution.
