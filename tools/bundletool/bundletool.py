@@ -57,7 +57,6 @@ following keys:
       Apple at the root of the archive as well as within the bundle itself.
 """
 
-import hashlib
 import io
 import json
 import os
@@ -102,10 +101,6 @@ class Bundler(object):
           the moduledoc for a description of the format of this dictionary.
     """
     self._control = control
-
-    # Keep track of hashes of each entry; this will be faster than pulling the
-    # data back out of the archive as it's written.
-    self._entry_hashes = {}
 
   def run(self):
     """Performs the operations requested by the control struct."""
@@ -255,13 +250,21 @@ class Bundler(object):
       BundleConflictError: If two files with different content would be placed
           at the same location in the ZIP file.
     """
-    digest = hashlib.md5()
     chunks = iter(lambda: source.read(_CHUNK_SIZE), b'')
-    if dest in self._entry_hashes:
-      for chunk in chunks:
-        digest.update(chunk)
-      if digest.digest() != self._entry_hashes[dest]:
+    try:
+      existing = out_zip.getinfo(dest)
+    except KeyError:
+      existing = None
+
+    if existing is not None:
+      if existing.file_size != size:
         raise BundleConflictError(BUNDLE_CONFLICT_MSG_TEMPLATE % dest)
+      with out_zip.open(existing) as previous:
+        for chunk in chunks:
+          if previous.read(len(chunk)) != chunk:
+            raise BundleConflictError(BUNDLE_CONFLICT_MSG_TEMPLATE % dest)
+        if previous.read(1):
+          raise BundleConflictError(BUNDLE_CONFLICT_MSG_TEMPLATE % dest)
       return
 
     zipinfo = zipfile.ZipInfo(dest)
@@ -288,8 +291,6 @@ class Bundler(object):
     with out_zip.open(zipinfo, 'w') as entry:
       for chunk in chunks:
         entry.write(chunk)
-        digest.update(chunk)
-    self._entry_hashes[dest] = digest.digest()
 
 
 def _main(control_path):

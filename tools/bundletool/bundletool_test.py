@@ -284,6 +284,7 @@ class BundlerTest(unittest.TestCase):
   def test_streams_multi_chunk_zip_entry_and_duplicate(self):
     content = 'a' * _MAX_READ_SIZE + 'last chunk'
     src = self._scratch_zip('asset.zip', 'asset:' + content)
+    tail = self._scratch_file('tail', 'after duplicate')
     read = zipfile.ZipExtFile.read
 
     def bounded_read(stream, size=-1):
@@ -295,11 +296,28 @@ class BundlerTest(unittest.TestCase):
     with mock.patch.object(zipfile.ZipExtFile, 'read', bounded_read):
       out_zip = _run_bundler({
           'bundle_merge_zips': [{'src': src, 'dest': 'bundle'}] * 2,
+          'bundle_merge_files': [{'src': tail, 'dest': 'tail'}],
           'compress': True,
       })
     with zipfile.ZipFile(out_zip) as z:
-      self.assertEqual(['bundle/asset'], z.namelist())
+      self.assertEqual(['bundle/asset', 'tail'], z.namelist())
       self.assertEqual(content.encode(), z.read('bundle/asset'))
+      self.assertEqual(b'after duplicate', z.read('tail'))
+
+  def test_rejects_different_size_duplicate_without_reading_it(self):
+    src = self._scratch_file('asset', 'abc')
+    duplicate = self._scratch_zip('duplicate.zip', 'asset:abcd')
+    read = zipfile.ZipExtFile.read
+    with mock.patch.object(
+        zipfile.ZipExtFile, 'read', autospec=True, side_effect=read) as reads:
+      with self.assertRaisesRegex(
+          bundletool.BundleConflictError,
+          re.escape(bundletool.BUNDLE_CONFLICT_MSG_TEMPLATE % 'asset')):
+        _run_bundler({
+            'bundle_merge_files': [{'src': src, 'dest': 'asset'}],
+            'root_merge_zips': [{'src': duplicate, 'dest': '.'}],
+        })
+      reads.assert_not_called()
 
   def test_root_merge_zips(self):
     support_zip = self._scratch_zip('support.zip', 'SomeSupport/some.dylib')
