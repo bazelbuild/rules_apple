@@ -115,6 +115,9 @@ def _parse_mobileprovision_file(mobileprovision_file):
 
 def _certificate_fingerprint(cert):
   """Returns the uppercase SHA-1 fingerprint of a DER certificate."""
+  # `security find-identity` reports SHA-1 fingerprints. We use them only to
+  # look up signing identities.
+  # codeql[py/weak-sensitive-data-hashing]
   return hashlib.sha1(cert).hexdigest().upper()
 
 
