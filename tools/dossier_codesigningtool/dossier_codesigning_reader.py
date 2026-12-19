@@ -337,6 +337,9 @@ def _parse_provisioning_profile(provisioning_profile_path):
 
 def _generate_sha1(data):
   """Returns the SHA1 of the data as a string in uppercase."""
+  # `security find-identity` reports SHA-1 fingerprints. We use them only to
+  # look up signing identities.
+  # codeql[py/weak-sensitive-data-hashing]
   return hashlib.sha1(data).hexdigest().upper()
 
 
