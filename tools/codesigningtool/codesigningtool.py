@@ -16,6 +16,7 @@
 import argparse
 import base64
 import datetime
+import hashlib
 import os
 import plistlib
 import re
@@ -112,21 +113,10 @@ def _parse_mobileprovision_file(mobileprovision_file):
   return plist_from_bytes(plist_xml)
 
 
-def _certificate_fingerprint(identity):
-  """Extracts a fingerprint given identity in a mobileprovision file."""
-  _, fingerprint, _ = execute.execute_and_filter_output([
-      "openssl",
-      "x509",
-      "-sha1",
-      "-inform",
-      "DER",
-      "-noout",
-      "-fingerprint",
-  ], inputstr=identity, raise_on_failure=True)
-  fingerprint = fingerprint.strip()
-  fingerprint = re.sub("sha1 Fingerprint=", "", fingerprint, flags=re.IGNORECASE)
-  fingerprint = fingerprint.replace(":", "")
-  return fingerprint
+def _certificate_fingerprint(cert):
+  """Returns the uppercase SHA-1 fingerprint of a DER certificate."""
+  return hashlib.sha1(cert).hexdigest().upper()
+
 
 def _certificate_common_name(cert):
   _, subject, _ = execute.execute_and_filter_output([
