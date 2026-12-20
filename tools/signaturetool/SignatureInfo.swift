@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import CryptoKit
 import Foundation
 import Security
 import tools_signaturetool_collect_signatures_options
@@ -36,13 +37,15 @@ public struct SignatureInfo: Codable, Equatable {
   /// A dictionary of additional, optional values supplied by the build graph.
   public let metadata: [String: String]
 
-  /// A string representing the team identifier of the artifact and signing certificate.
+  /// Identifies the signing identity: the Apple Developer Program team identifier for Apple-issued
+  /// certificates, or the uppercase SHA-256 hex digest of the leaf certificate's DER data for
+  /// self-signed certificates.
   public let signatureIdentifier: String?
 
   /// Custom enum indicating the type of signing identity used to generate the signature.
   public enum SignatureType: String, Codable {
-    /// The adhoc identity, often represented by '-' in /usr/bin/codesign CLI input.
-    case adhoc = "SelfSigned"
+    /// A self-signed or non-Apple X.509 signing certificate.
+    case selfSigned = "SelfSigned"
     /// A signing identity furnished by Apple.
     case appleProvidedIdentity = "AppleDeveloperProgram"
   }
@@ -50,7 +53,7 @@ public struct SignatureInfo: Codable, Equatable {
   /// Instance of the enum indicating the type of signing identity used to generate the signature.
   public let signatureType: SignatureType?
 
-  /// Indicates wheither the artifact was code signed.
+  /// Indicates whether the artifact was code signed.
   public let signed: Bool
 
   /// The source of the code signature used for the code object.
@@ -64,21 +67,46 @@ public struct SignatureInfo: Codable, Equatable {
   ) {
     self.bundleIdentifier = identifier
     self.cdhashes = cdhashes
-    self.certificates = certificates?.map { SecCertificateCopyData($0) as Data }
+    let certificateData = certificates?.map { SecCertificateCopyData($0) as Data }
+    self.certificates = certificateData
     self.metadata = Dictionary(
       uniqueKeysWithValues: metadataInfo.map { ($0.key, $0.value) })
-    self.signatureIdentifier = teamIdentifier
-    if let rawFlags = flags {
-      self.signatureType =
-        SecCodeSignatureFlags(rawValue: rawFlags).contains(.adhoc)
-        ? .adhoc : .appleProvidedIdentity
+
+    // Ad-hoc signatures have no certificate identity; Xcode omits signatureType and
+    // signatureIdentifier for them. For certificate-backed signatures, codesign only populates
+    // kSecCodeInfoTeamIdentifier for Apple-issued developer certificates; non-Apple/self-signed
+    // certificates use the leaf certificate's uppercase SHA-256 fingerprint instead.
+    let isAdhoc = flags.map { SecCodeSignatureFlags(rawValue: $0).contains(.adhoc) } ?? false
+    if isAdhoc {
+      self.signatureType = nil
+      self.signatureIdentifier = nil
+    } else if let teamIdentifier, !teamIdentifier.isEmpty {
+      self.signatureType = .appleProvidedIdentity
+      self.signatureIdentifier = teamIdentifier
+    } else if let leafCertificateData = certificateData?.first {
+      self.signatureType = .selfSigned
+      self.signatureIdentifier = Self.uppercaseSHA256Hex(of: leafCertificateData)
     } else {
       self.signatureType = nil
+      self.signatureIdentifier = nil
     }
+
     // Per Apple documentation for SecCodeCopySigningInformation, an absent kSecCodeInfoIdentifier
     // key indicates that the object is unsigned.
     self.signed = identifier != nil
     self.source = source
+  }
+
+  private static func uppercaseSHA256Hex(of data: Data) -> String {
+    let hexDigits = Array("0123456789ABCDEF".utf8)
+    let digest = SHA256.hash(data: data)
+    var output: [UInt8] = []
+    output.reserveCapacity(SHA256Digest.byteCount * 2)
+    for byte in digest {
+      output.append(hexDigits[Int(byte >> 4)])
+      output.append(hexDigits[Int(byte & 0x0F)])
+    }
+    return String(decoding: output, as: UTF8.self)
   }
 
   private enum CodingKeys: String, CodingKey {

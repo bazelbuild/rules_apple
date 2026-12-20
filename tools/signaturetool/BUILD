@@ -53,6 +53,7 @@ swift_library(
 swift_library(
     name = "signature_info",
     srcs = ["SignatureInfo.swift"],
+    target_compatible_with = ["@platforms//os:macos"],
     deps = [
         ":collect_signatures_options",
     ],
