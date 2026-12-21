@@ -19,10 +19,6 @@ load(
     "paths",
 )
 load(
-    "@bazel_skylib//lib:structs.bzl",
-    "structs",
-)
-load(
     "@build_bazel_apple_support//lib:apple_support.bzl",
     "apple_support",
 )
@@ -80,11 +76,6 @@ def plisttool_action(
       platform_prerequisites: Struct containing information on the platform being targeted.
       xplat_exec_group: A string. The exec_group for actions using xplat toolchain.
     """
-    if getattr(control, "binary", False):
-        control = struct(
-            use_property_list_encoder = True,
-            **structs.to_dict(control)
-        )
     control_args = actions.args()
     control_args.add(json.encode(control))
     arguments = extra_arguments + [control_args]

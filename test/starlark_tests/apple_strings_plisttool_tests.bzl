@@ -822,11 +822,11 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "individual_plist": "*/nonlocalized.strings",
             "output": "*/nonlocalized.strings",
-            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/targets_under_test/ios:app_with_top_level_strings",
         }),
         unexpected_control_keys = [
             "copy_input_on_success",
+            "use_property_list_encoder",
             "validate_strings",
         ],
         not_expected_execution_requirements = ["requires-darwin"],
@@ -843,11 +843,11 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "individual_plist": "*/files.stringsdict",
             "output": "*/files.stringsdict",
-            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/targets_under_test/ios:app_with_top_level_stringsdict",
         }),
         unexpected_control_keys = [
             "copy_input_on_success",
+            "use_property_list_encoder",
             "validate_strings",
         ],
         not_expected_execution_requirements = ["requires-darwin"],
@@ -864,11 +864,11 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "individual_plist": "*/nonlocalized.plist",
             "output": "*/nonlocalized.plist",
-            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/targets_under_test/ios:app_with_top_level_plist",
         }),
         unexpected_control_keys = [
             "copy_input_on_success",
+            "use_property_list_encoder",
             "validate_strings",
         ],
         not_expected_execution_requirements = ["requires-darwin"],
@@ -886,11 +886,11 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "individual_plist": "*/invalid_escape.strings",
             "output": "*/objc_lib_with_invalid_escape_strings-intermediates/invalid_escape.strings",
-            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/targets_under_test/ios:objc_lib_with_invalid_escape_strings",
         }),
         unexpected_control_keys = [
             "copy_input_on_success",
+            "use_property_list_encoder",
             "validate_strings",
         ],
         not_expected_execution_requirements = ["requires-darwin"],
@@ -905,11 +905,11 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "individual_plist": "*/Another.plist",
             "output": "*/another_plist_lib-intermediates/Another.plist",
-            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/resources:another_plist_lib",
         }),
         unexpected_control_keys = [
             "copy_input_on_success",
+            "use_property_list_encoder",
             "validate_strings",
         ],
         not_expected_execution_requirements = ["requires-darwin"],
@@ -989,7 +989,7 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # MergeStrings in non-opt: binary output with use_property_list_encoder on Linux without
+    # MergeStrings in non-opt: binary output on Linux without use_property_list_encoder or
     # validate_strings (mergeable strings are validated in the bundle's batched ValidateStrings
     # action instead).
     _non_opt_plisttool_test(
@@ -1000,11 +1000,11 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "plists": ["*"],
             "skip_substitutions": True,
-            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
         }),
         unexpected_control_keys = [
             "copy_input_on_success",
+            "use_property_list_encoder",
             "validate_strings",
         ],
         not_expected_execution_requirements = ["requires-darwin"],
@@ -1033,7 +1033,7 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # MergeStrings in opt: binary output with use_property_list_encoder on Linux without
+    # MergeStrings in opt: binary output on Linux without use_property_list_encoder or
     # validate_strings, and no ValidateStrings action is registered in opt.
     _compile_opt_default_plisttool_test(
         name = "{}_merge_strings_opt_action_test".format(name),
@@ -1043,11 +1043,11 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "plists": ["*"],
             "skip_substitutions": True,
-            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
         }),
         unexpected_control_keys = [
             "copy_input_on_success",
+            "use_property_list_encoder",
             "validate_strings",
         ],
         not_expected_execution_requirements = ["requires-darwin"],
@@ -1098,8 +1098,8 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "individual_plist": "*/nonlocalized.strings",
             "output": "*/nonlocalized.strings",
-            "use_property_list_encoder": True,
         }),
+        unexpected_control_keys = ["use_property_list_encoder"],
         expected_execution_requirements = {"requires-darwin": ""},
         tags = [name],
     )
@@ -1112,8 +1112,8 @@ def apple_strings_plisttool_test_suite(name):
             "binary": True,
             "individual_plist": "*/nonlocalized.plist",
             "output": "*/nonlocalized.plist",
-            "use_property_list_encoder": True,
         }),
+        unexpected_control_keys = ["use_property_list_encoder"],
         expected_execution_requirements = {"requires-darwin": ""},
         tags = [name],
     )
@@ -1174,22 +1174,23 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # CompileRootInfoPlist (binary=True) sets use_property_list_encoder in plisttool control JSON.
+    # CompileRootInfoPlist (binary=True) omits use_property_list_encoder from the plisttool control
+    # JSON, relying on plisttool's PropertyListEncoder default for binary output.
     plisttool_action_test(
-        name = "{}_root_infoplist_use_property_list_encoder_action_test".format(name),
+        name = "{}_root_infoplist_omits_use_property_list_encoder_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app-with-hyphen",
         target_mnemonic = "CompileRootInfoPlist",
         expected_control_dict = json.encode({
             "binary": True,
-            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/targets_under_test/ios:app-with-hyphen",
         }),
+        unexpected_control_keys = ["use_property_list_encoder"],
         tags = [name],
     )
 
-    # Injecting use_property_list_encoder keeps top-level plisttool control JSON keys sorted.
+    # Top-level plisttool control JSON keys are sorted for CompileRootInfoPlist.
     _control_keys_sorted_test(
-        name = "{}_root_infoplist_use_property_list_encoder_sorted_keys_test".format(name),
+        name = "{}_root_infoplist_sorted_keys_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app-with-hyphen",
         target_mnemonic = "CompileRootInfoPlist",
         tags = [name],
@@ -1223,17 +1224,17 @@ def apple_strings_plisttool_test_suite(name):
         tags = [name],
     )
 
-    # CompileInfoPlist (merge_resource_infoplists on apple_resource_bundle, binary=True) sets
+    # CompileInfoPlist (merge_resource_infoplists on apple_resource_bundle, binary=True) omits
     # use_property_list_encoder.
     _aspect_plisttool_test(
-        name = "{}_resource_bundle_infoplist_use_property_list_encoder_action_test".format(name),
+        name = "{}_resource_bundle_infoplist_omits_use_property_list_encoder_action_test".format(name),
         target_under_test = "//test/starlark_tests/resources:bundle_library_ios",
         target_mnemonic = "CompileInfoPlist",
         expected_control_dict = json.encode({
             "binary": True,
             "output": "*/bundle_library_ios.bundle/Info.plist",
-            "use_property_list_encoder": True,
         }),
+        unexpected_control_keys = ["use_property_list_encoder"],
         tags = [name],
     )
 

@@ -135,9 +135,9 @@ def apple_mergeable_strings_test_suite(name):
         tags = [name],
     )
 
-    # Tests that MergeStrings registers a binary plisttool action with use_property_list_encoder
-    # on Linux without validate_strings (mergeable strings are validated in the bundle's batched
-    # ValidateStrings action in non-opt builds instead).
+    # Tests that MergeStrings registers a binary plisttool action on Linux without
+    # use_property_list_encoder or validate_strings (mergeable strings are validated in the
+    # bundle's batched ValidateStrings action in non-opt builds instead).
     plisttool_action_test(
         name = "{}_merge_strings_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
@@ -145,12 +145,12 @@ def apple_mergeable_strings_test_suite(name):
         expected_control_dict = json.encode({
             "binary": True,
             "skip_substitutions": True,
-            "use_property_list_encoder": True,
             "target": "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings",
             "plists": ["*"],
         }),
         unexpected_control_keys = [
             "copy_input_on_success",
+            "use_property_list_encoder",
             "validate_strings",
         ],
         not_expected_execution_requirements = ["requires-darwin"],
