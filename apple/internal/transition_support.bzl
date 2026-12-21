@@ -146,6 +146,19 @@ def _environment_arch_from_cpu(*, cpu_value, platform_prefix):
         return cpu_value[len(platform_prefix):]
     return None
 
+def _incoming_apple_cpu(settings):
+    # Reuse the previous Apple slice if its platform is still selected.
+    split_cpu = settings["//command_line_option:apple_split_cpu"]
+    if split_cpu:
+        platform_type = settings["//command_line_option:apple_platform_type"]
+        prefix = "darwin" if platform_type == "macos" else platform_type
+        cpu = "{}_{}".format(prefix, split_cpu)
+        platform_flag = _CPU_TO_DEFAULT_PLATFORM_FLAG.get(cpu)
+        if platform_flag and settings["//command_line_option:platforms"] == [settings[platform_flag]]:
+            return cpu
+
+    return settings["//command_line_option:cpu"]
+
 def _watchos_environment_archs_from_ios(*, cpu_value, minimum_os_version, platform, settings):
     """Returns a set of watchOS environment archs based on incoming iOS archs.
 
@@ -215,7 +228,7 @@ def _environment_archs(
     """
     environment_archs = settings[_platform_specific_cpu_setting_name(platform_type)]
     if not environment_archs:
-        cpu_value = settings["//command_line_option:cpu"]
+        cpu_value = _incoming_apple_cpu(settings)
         platform = settings["//command_line_option:platforms"][0]
         if platform_type == "macos":
             macos_arch = _MACOS_PLATFORM_TO_ENV_ARCH.get(platform, None)
@@ -314,7 +327,7 @@ def _cpu_string(*, environment_arch, minimum_os_version, platform_type, settings
         platform_arch = _IOS_PLATFORM_TO_ENV_ARCH.get(settings["//command_line_option:platforms"][0], None)
         if platform_arch:
             return "ios_{}".format(platform_arch)
-        cpu_value = settings["//command_line_option:cpu"]
+        cpu_value = _incoming_apple_cpu(settings)
         if cpu_value.startswith("ios_"):
             return cpu_value
         if cpu_value == "darwin_arm64":
@@ -329,7 +342,7 @@ def _cpu_string(*, environment_arch, minimum_os_version, platform_type, settings
         platform_arch = _VISIONOS_PLATFORM_TO_ENV_ARCH.get(settings["//command_line_option:platforms"][0], None)
         if platform_arch:
             return "visionos_{}".format(platform_arch)
-        cpu_value = settings["//command_line_option:cpu"]
+        cpu_value = _incoming_apple_cpu(settings)
         if cpu_value.startswith("visionos_"):
             return cpu_value
         return "visionos_sim_arm64"
@@ -342,7 +355,7 @@ def _cpu_string(*, environment_arch, minimum_os_version, platform_type, settings
         platform_arch = _MACOS_PLATFORM_TO_ENV_ARCH.get(settings["//command_line_option:platforms"][0], None)
         if platform_arch:
             return "darwin_{}".format(platform_arch)
-        cpu_value = settings["//command_line_option:cpu"]
+        cpu_value = _incoming_apple_cpu(settings)
         if cpu_value.startswith("darwin_"):
             return cpu_value
         return "darwin_{}".format(_macos_default_arch(minimum_os_version = minimum_os_version))
@@ -355,7 +368,7 @@ def _cpu_string(*, environment_arch, minimum_os_version, platform_type, settings
         platform_arch = _TVOS_PLATFORM_TO_ENV_ARCH.get(settings["//command_line_option:platforms"][0], None)
         if platform_arch:
             return "tvos_{}".format(platform_arch)
-        cpu_value = settings["//command_line_option:cpu"]
+        cpu_value = _incoming_apple_cpu(settings)
         if cpu_value.startswith("tvos_"):
             return cpu_value
         if cpu_value == "darwin_arm64":
@@ -370,7 +383,7 @@ def _cpu_string(*, environment_arch, minimum_os_version, platform_type, settings
         platform_arch = _WATCHOS_PLATFORM_TO_ENV_ARCH.get(settings["//command_line_option:platforms"][0], None)
         if platform_arch:
             return "watchos_{}".format(platform_arch)
-        cpu_value = settings["//command_line_option:cpu"]
+        cpu_value = _incoming_apple_cpu(settings)
         if cpu_value.startswith("watchos_"):
             return cpu_value
         if cpu_value == "darwin_arm64":
@@ -427,7 +440,6 @@ def _command_line_options(
         # are identical between platforms.
         "//command_line_option:apple_split_cpu": environment_arch if environment_arch else "",
         "//command_line_option:compiler": None,
-        "//command_line_option:cpu": cpu,
         "//command_line_option:fission": [],
         "//command_line_option:grte_top": None,
         "//command_line_option:platforms": default_platforms,
@@ -561,6 +573,8 @@ _apple_rule_common_transition_inputs = [
     build_settings_labels.use_tree_artifacts_outputs,
 ] + _CPU_TO_DEFAULT_PLATFORM_FLAG.values()
 _apple_rule_base_transition_inputs = _apple_rule_common_transition_inputs + [
+    "//command_line_option:apple_platform_type",
+    "//command_line_option:apple_split_cpu",
     "//command_line_option:cpu",
     "//command_line_option:ios_multi_cpus",
     "//command_line_option:macos_cpus",
@@ -573,7 +587,6 @@ _apple_rule_base_transition_outputs = [
     "//command_line_option:apple_platform_type",
     "//command_line_option:apple_split_cpu",
     "//command_line_option:compiler",
-    "//command_line_option:cpu",
     "//command_line_option:fission",
     "//command_line_option:grte_top",
     "//command_line_option:ios_minimum_os",
