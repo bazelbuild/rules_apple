@@ -991,6 +991,17 @@ filegroup(
     srcs = glob(["versioned_datamodel.xcdatamodeld/**"]),
 )
 
+filegroup(
+    name = "single_file_datamodel",
+    srcs = glob(["single_file_datamodel.xcdatamodeld/**"]),
+)
+
+objc_library(
+    name = "single_file_datamodel_lib",
+    data = [":single_file_datamodel"],
+    tags = common.fixture_tags,
+)
+
 objc_library(
     name = "framework_resources_lib",
     data = [

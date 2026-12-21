@@ -58,6 +58,15 @@ visibility("@build_bazel_rules_apple//apple/internal/...")
 _ASSET_CATALOG_OUTPUT_NAME = "Assets.car"
 _BUNDLE_INFOPLIST_NAME = "Info.plist"
 
+def _file_identity(file):
+    """Returns a configuration-independent, zero-`File` identity tuple for `file`.
+
+    Uses `file.owner` directly (an interned `Label` or `None`) rather than `str(file.owner)` and
+    holds no `File` references so Bazel preserves action pruning across discarded configurations
+    while still distinguishing source vs. generated files and distinct same-package producers.
+    """
+    return (file.is_source, file.is_directory, file.owner, file.short_path)
+
 def _datamodel_output_name(model_path):
     """Returns the compiled `.momd` or `.mom` output name for a CoreData model path."""
     if model_path.endswith(".xcdatamodeld"):
@@ -171,11 +180,14 @@ def _compile_datamodels(
             )
 
         input_files = files.to_list()
-        processed_origins[output_file.short_path] = [f.short_path for f in input_files]
+        processed_origins[_file_identity(output_file)] = tuple([
+            _file_identity(f)
+            for f in input_files
+        ])
         resource_actions.compile_datamodels(
             actions = actions,
             datamodel_path = datamodel_path,
-            input_files = files.to_list(),
+            input_files = input_files,
             mac_exec_group = mac_exec_group,
             module_name = module_name,
             output_file = output_file,
@@ -214,7 +226,10 @@ def _compile_mappingmodels(
         )
 
         input_files = files.to_list()
-        processed_origins[output_file.short_path] = [f.short_path for f in input_files]
+        processed_origins[_file_identity(output_file)] = tuple([
+            _file_identity(f)
+            for f in input_files
+        ])
         resource_actions.compile_mappingmodel(
             actions = actions,
             input_files = input_files,
@@ -386,7 +401,10 @@ def _infoplists(
             output_discriminator = output_discriminator,
             file_name = paths.join(parent_dir, _BUNDLE_INFOPLIST_NAME),
         )
-        processed_origins[out_plist.short_path] = [f.short_path for f in input_files]
+        processed_origins[_file_identity(out_plist)] = tuple([
+            _file_identity(f)
+            for f in input_files
+        ])
         resource_actions.merge_resource_infoplists(
             actions = actions,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
@@ -516,7 +534,7 @@ def _plists_and_strings(
             output_discriminator = output_discriminator,
             file_name = paths.join(parent_dir or "", file.basename),
         )
-        processed_origins[plist_file.short_path] = [file.short_path]
+        processed_origins[_file_identity(plist_file)] = (_file_identity(file),)
         resource_actions.compile_plist(
             actions = actions,
             apple_mac_toolchain_info = apple_mac_toolchain_info,
@@ -573,7 +591,7 @@ def _pngs(
             output_discriminator = output_discriminator,
             file_name = png_path,
         )
-        processed_origins[png_file.short_path] = [file.short_path]
+        processed_origins[_file_identity(png_file)] = (_file_identity(file),)
         resource_actions.copy_png(
             actions = actions,
             input_file = file,
@@ -739,7 +757,8 @@ def _noop(
     """Registers files to be bundled as is."""
     processed_origins = {}
     for file in files.to_list():
-        processed_origins[file.short_path] = [file.short_path]
+        identity = _file_identity(file)
+        processed_origins[identity] = (identity,)
     return struct(
         files = [(location_enum.resource, parent_dir, files)],
         processed_origins = processed_origins,
@@ -869,6 +888,7 @@ resources_support = struct(
     bundle_infoplist_name = _BUNDLE_INFOPLIST_NAME,
     datamodel_output_name = _datamodel_output_name,
     datamodels = _datamodels,
+    file_identity = _file_identity,
     group_datamodel_files = _group_datamodel_files,
     group_mergeable_strings_by_table = _group_mergeable_strings_by_table,
     group_texture_atlas_files = _group_texture_atlas_files,

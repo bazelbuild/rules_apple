@@ -136,15 +136,25 @@ def _expand_owners(*, owners):
     return dict
 
 def _expand_processed_origins(*, processed_origins):
-    """Converts a depset of (processed_resource, resource) to a dict.
+    """Converts a depset of `(processed_identity, (source_bucket, origin_identities))` to a dict.
 
     Args:
-      processed_origins: A depset of (processed_resource, resource) pairs.
+      processed_origins: A depset of `(processed_identity, (source_bucket, origin_identities))`
+          pairs where each identity is produced by `resources_support.file_identity`.
     """
     processed_origins_dict = {}
-    for processed_resource, resource in processed_origins.to_list():
-        processed_origins_dict[processed_resource] = resource
+    for processed_identity, origin_entry in processed_origins.to_list():
+        processed_origins_dict[processed_identity] = origin_entry
     return processed_origins_dict
+
+def _new_processed_deduplication_state():
+    """Returns empty processed-resource deduplication state shared across all fields of a bundle."""
+    return struct(
+        # `(dedup_key, origin_identities_tuple)` pairs for resources already kept.
+        origin_tuples = set(),
+        # `(dedup_key, origin_identity)` pairs for resources already kept.
+        origin_identities = set(),
+    )
 
 def _deduplicate(
         *,
@@ -156,7 +166,7 @@ def _deduplicate(
         locales_requested,
         owners,
         processed_origins,
-        processed_deduplication_map,
+        processed_deduplication_state,
         resources_provider):
     """Deduplicates and returns resources between 2 providers for a given field.
 
@@ -180,10 +190,10 @@ def _deduplicate(
       owners: The owners map for resources_provider computed by _expand_owners.
       processed_origins: The processed resources map for resources_provider computed by
           _expand_processed_origins.
-      processed_deduplication_map: A dictionary of keys to structs holding sets of short paths
-          referencing already-deduplicated resources that can be referenced by the resource
-          processing aspect to avoid duplicating files referenced by library targets and top level
-          targets.
+      processed_deduplication_state: State from _new_processed_deduplication_state() shared across
+          fields, holding flat sets keyed by `(parent_dir, swift_module, source bucket)` and
+          zero-`File` origin identities so top-level resources and library-processed resources are
+          not bundled twice.
 
     Returns:
       A list of tuples with the resources present in avoid_providers removed from
@@ -204,25 +214,16 @@ def _deduplicate(
     for parent_dir, swift_module, files in getattr(resources_provider, field):
         key = "%s_%s" % (parent_dir or "root", swift_module or "root")
 
-        # Dictionary used as a set to mark files as processed by short_path to deduplicate generated
-        # files that may appear more than once if multiple architectures are being built.
-        multi_architecture_deduplication_set = {}
-
-        # Update the deduplication map for this key, representing the domain of this library
-        # processable resource in bundling, using O(1) sets for both exact processed origin tuples
-        # and individual origin short paths.
-        dedup_state = processed_deduplication_map.get(key, None)
-        if not dedup_state:
-            dedup_state = struct(
-                origin_tuples = set(),
-                origin_paths = set(),
-            )
-            processed_deduplication_map[key] = dedup_state
+        # Set of zero-`File` canonical identities marking files already seen to deduplicate
+        # generated files that may appear more than once across split architectures without
+        # conflating distinct producers sharing a `short_path`.
+        multi_architecture_deduplication_set = set()
 
         deduped_files = []
         for to_bundle_file in files.to_list():
             short_path = to_bundle_file.short_path
-            if short_path in multi_architecture_deduplication_set:
+            identity = resources_support.file_identity(to_bundle_file)
+            if identity in multi_architecture_deduplication_set:
                 continue
             if locales_requested:
                 locale = bundle_paths.locale_for_path(short_path)
@@ -231,7 +232,7 @@ def _deduplicate(
                 elif locale != None:
                     locales_dropped.add(locale)
                     continue
-            multi_architecture_deduplication_set[short_path] = None
+            multi_architecture_deduplication_set.add(identity)
             if key in avoid_dict and short_path in avoid_dict[key]:
                 # If the resource file is present in the provider of resources to avoid, we compare
                 # the owners of the resource through the owners dictionaries of the providers. If
@@ -247,23 +248,42 @@ def _deduplicate(
                 if not deduped_owners:
                     continue
 
-            if field == "processed":
-                # Check for duplicates referencing our map of where the processed resources were
-                # based from.
-                path_origins = processed_origins[short_path]
-                path_origins_tuple = tuple(path_origins)
-                if path_origins_tuple in dedup_state.origin_tuples:
-                    continue
-                dedup_state.origin_tuples.add(path_origins_tuple)
-                for path_origin in path_origins:
-                    dedup_state.origin_paths.add(path_origin)
-            elif field in _PROCESSED_FIELDS:
-                # Check for duplicates across fields that can be processed by a resource aspect, to
-                # avoid dupes between top-level fields and fields processed by the resource aspect.
-                if short_path in dedup_state.origin_paths:
-                    continue
-                dedup_state.origin_tuples.add((short_path,))
-                dedup_state.origin_paths.add(short_path)
+            if field == "processed" or field in _PROCESSED_FIELDS:
+                # Key by `(parent_dir, swift_module, source bucket)` together with zero-`File`
+                # canonical origin identities so:
+                # - Two resources sharing an origin file in different source buckets (for example,
+                #   `MyRes.bundle/Info.plist` from `infoplists` vs. `MyRes.bundle/template.plist`
+                #   from `plists`) never drop each other.
+                # - Distinct files sharing a `short_path` across configuration transitions (such as
+                #   a source file vs. a generated file, or two rules declaring the same relative
+                #   path) are never conflated.
+                # - Generated directory TreeArtifacts (such as `.xcdatamodel` without a trailing
+                #   slash) deduplicate cleanly without filename projection.
+                # Fields are visited alphabetically, so raw top-level `datamodels`, `infoplists`,
+                # `plists`, and `pngs` run before `"processed"` and record only single-file
+                # origins: a compiled output built from one origin (such as a single-file
+                # `.xcdatamodeld` from a module-less library) is dropped in favor of the top-level
+                # copy, while multi-origin compiled outputs only deduplicate against matching
+                # origin tuples. Fields visited after `"processed"` (such as `strings`) skip any
+                # origin identity already recorded by a kept compiled output.
+                if field == "processed":
+                    source_bucket, origin_identities = processed_origins[identity]
+                    dedup_key = (parent_dir or "", swift_module or "", source_bucket)
+                    origin_tuple_key = (dedup_key, origin_identities)
+                    if origin_tuple_key in processed_deduplication_state.origin_tuples:
+                        continue
+                    processed_deduplication_state.origin_tuples.add(origin_tuple_key)
+                    for origin_identity in origin_identities:
+                        processed_deduplication_state.origin_identities.add(
+                            (dedup_key, origin_identity),
+                        )
+                else:
+                    dedup_key = (parent_dir or "", swift_module or "", field)
+                    origin_identity_key = (dedup_key, identity)
+                    if origin_identity_key in processed_deduplication_state.origin_identities:
+                        continue
+                    processed_deduplication_state.origin_tuples.add((dedup_key, (identity,)))
+                    processed_deduplication_state.origin_identities.add(origin_identity_key)
 
             deduped_files.append(to_bundle_file)
 
@@ -467,7 +487,7 @@ def _resources_bundling_task_impl(
 
     # Create the deduplication map for library processable resources to be referenced across fields
     # for the purposes of deduplicating top level resources and multiple library scoped resources.
-    processed_deduplication_map = {}
+    processed_deduplication_state = _new_processed_deduplication_state()
 
     if resource_locales:
         default_lproj = resource_locales[AppleResourceLocalesInfo].default_locale + ".lproj"
@@ -492,7 +512,7 @@ def _resources_bundling_task_impl(
             locales_requested = locales_requested,
             owners = owners,
             processed_origins = processed_origins,
-            processed_deduplication_map = processed_deduplication_map,
+            processed_deduplication_state = processed_deduplication_state,
             resources_provider = final_provider,
         )
 

@@ -24,6 +24,7 @@ load(
 )
 load(
     "//apple:resources.bzl",
+    "apple_resource_bundle",
     "apple_runfiles_data",
 )
 load(
@@ -141,6 +142,41 @@ macos_application(
     minimum_os_version = common.min_os_macos.min_deployment_target,
     resources = [
         "//test/starlark_tests/resources:mergeable_strings_resources",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+apple_resource_bundle(
+    name = "same_origin_infoplist_bundle",
+    bundle_name = "SameOrigin",
+    infoplists = [
+        "//test/starlark_tests/resources:Another.plist",
+    ],
+    tags = common.fixture_tags,
+)
+
+apple_resource_bundle(
+    name = "same_origin_resource_bundle",
+    bundle_name = "SameOrigin",
+    resources = [
+        "//test/starlark_tests/resources:Another.plist",
+    ],
+    tags = common.fixture_tags,
+)
+
+macos_application(
+    name = "app_with_same_origin_distinct_basename_bundle_files",
+    bundle_id = "com.google.example",
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_macos.min_deployment_target,
+    resources = [
+        ":same_origin_infoplist_bundle",
+        ":same_origin_resource_bundle",
     ],
     tags = common.fixture_tags,
     deps = [

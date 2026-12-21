@@ -48,6 +48,11 @@ load(
     "common",
 )
 load(
+    "//test/starlark_tests/rules:resource_deduplication_helpers.bzl",
+    "aliased_file_resource",
+    "generated_directory_resource",
+)
+load(
     "//test/starlark_tests/rules:runtime_framework_wrapper.bzl",
     "runtime_framework_wrapper",
 )
@@ -414,6 +419,299 @@ ios_application(
     ],
     tags = common.fixture_tags,
     deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+apple_resource_bundle(
+    name = "same_origin_infoplist_bundle",
+    bundle_name = "SameOrigin",
+    infoplists = [
+        "//test/starlark_tests/resources:Another.plist",
+    ],
+    tags = common.fixture_tags,
+)
+
+apple_resource_bundle(
+    name = "same_origin_resource_bundle",
+    bundle_name = "SameOrigin",
+    resources = [
+        "//test/starlark_tests/resources:Another.plist",
+    ],
+    tags = common.fixture_tags,
+)
+
+ios_application(
+    name = "app_with_same_origin_distinct_basename_bundle_files",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [
+        ":same_origin_infoplist_bundle",
+        ":same_origin_resource_bundle",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+objc_library(
+    name = "same_infoplist_data_lib",
+    data = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    tags = common.fixture_tags,
+)
+
+ios_application(
+    name = "app_with_same_infoplist_in_infoplists_and_data_fail",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    tags = common.fixture_tags,
+    deps = [
+        ":same_infoplist_data_lib",
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+aliased_file_resource(
+    name = "distinct_infoplist",
+    content = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n<key>key</key>\n<string>distinct</string>\n</dict>\n</plist>\n',
+    output_name = "distinct_infoplist/Info.plist",
+    tags = common.fixture_tags,
+)
+
+objc_library(
+    name = "distinct_infoplist_data_lib",
+    data = [":distinct_infoplist"],
+    tags = common.fixture_tags,
+)
+
+ios_application(
+    name = "app_with_distinct_infoplist_in_infoplists_and_data_fail",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    tags = common.fixture_tags,
+    deps = [
+        ":distinct_infoplist_data_lib",
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+ios_application(
+    name = "app_with_single_file_datamodeld_in_resources_and_objc_library",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [
+        "//test/starlark_tests/resources:single_file_datamodel",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+        "//test/starlark_tests/resources:single_file_datamodel_lib",
+    ],
+)
+
+# Generated `.xcdatamodel` directory TreeArtifact (no trailing slash) listed both at top level
+# and in an `objc_library` must deduplicate cleanly to a single `.mom`.
+generated_directory_resource(
+    name = "generated_datamodel_directory",
+    src = "//test/starlark_tests/resources:unversioned_datamodel.xcdatamodel/contents",
+    directory_name = "generated_datamodel.xcdatamodel",
+    inner_file_name = "contents",
+    tags = common.fixture_tags,
+)
+
+objc_library(
+    name = "generated_datamodel_directory_lib",
+    data = [":generated_datamodel_directory"],
+    tags = common.fixture_tags,
+)
+
+ios_application(
+    name = "app_with_generated_datamodel_directory_in_resources_and_objc_library",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [":generated_datamodel_directory"],
+    tags = common.fixture_tags,
+    deps = [
+        ":generated_datamodel_directory_lib",
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+# Cross-configuration `short_path` aliasing: two distinct rules declaring the same relative path
+# under different configurations must not be conflated by `processed_origins` or
+# `multi_architecture_deduplication_set`.
+bool_flag(
+    name = "resource_deduplication_alternate_config",
+    build_setting_default = False,
+)
+
+aliased_file_resource(
+    name = "aliased_plist_producer_a",
+    content = '{"key": "from_a"}\n',
+    output_name = "aliased_generated.plist",
+    tags = common.fixture_tags,
+)
+
+aliased_file_resource(
+    name = "aliased_plist_producer_b",
+    content = '{"key": "from_b"}\n',
+    output_name = "aliased_generated.plist",
+    tags = common.fixture_tags,
+    use_alternate_config = True,
+)
+
+objc_library(
+    name = "aliased_plist_producer_b_lib",
+    data = [":aliased_plist_producer_b"],
+    tags = common.fixture_tags,
+)
+
+aliased_file_resource(
+    name = "aliased_text_producer_a",
+    content = "from_a\n",
+    output_name = "aliased_generated.txt",
+    tags = common.fixture_tags,
+)
+
+aliased_file_resource(
+    name = "aliased_text_producer_b",
+    content = "from_b\n",
+    output_name = "aliased_generated.txt",
+    tags = common.fixture_tags,
+    use_alternate_config = True,
+)
+
+ios_application(
+    name = "app_with_aliased_short_path_plist_fail",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [
+        ":aliased_plist_producer_a",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        ":aliased_plist_producer_b_lib",
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+ios_application(
+    name = "app_with_aliased_short_path_text_fail",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [
+        ":aliased_text_producer_a",
+        ":aliased_text_producer_b",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+# Nested `apple_resource_bundle` containing a single-file `.xcdatamodeld` (`resources.nest_in_bundle`)
+# deduplicates cleanly when provided via two bundles targeting `OuterModel.bundle/InnerModel.bundle`
+# (one via `deps`, which is merged first and kept, and one via `resources`, which is dropped), while
+# reusing the kept inner bundle under `OtherOuterModel.bundle` preserves that separate destination.
+apple_resource_bundle(
+    name = "nested_datamodel_inner_bundle",
+    bundle_name = "InnerModel",
+    resources = [
+        "//test/starlark_tests/resources:single_file_datamodel",
+    ],
+    tags = common.fixture_tags,
+)
+
+apple_resource_bundle(
+    name = "nested_datamodel_outer_bundle",
+    bundle_name = "OuterModel",
+    resources = [":nested_datamodel_inner_bundle"],
+    tags = common.fixture_tags,
+)
+
+apple_resource_bundle(
+    name = "nested_datamodel_inner_duplicate_bundle",
+    bundle_name = "InnerModel",
+    resources = [
+        "//test/starlark_tests/resources:single_file_datamodel",
+    ],
+    tags = common.fixture_tags,
+)
+
+apple_resource_bundle(
+    name = "nested_datamodel_outer_duplicate_bundle",
+    bundle_name = "OuterModel",
+    resources = [":nested_datamodel_inner_duplicate_bundle"],
+    tags = common.fixture_tags,
+)
+
+apple_resource_bundle(
+    name = "nested_datamodel_other_outer_bundle",
+    bundle_name = "OtherOuterModel",
+    resources = [":nested_datamodel_inner_duplicate_bundle"],
+    tags = common.fixture_tags,
+)
+
+objc_library(
+    name = "nested_datamodel_outer_duplicate_lib",
+    data = [":nested_datamodel_outer_duplicate_bundle"],
+    tags = common.fixture_tags,
+)
+
+ios_application(
+    name = "app_with_nested_bundle_single_file_datamodeld",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [
+        ":nested_datamodel_other_outer_bundle",
+        ":nested_datamodel_outer_bundle",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        ":nested_datamodel_outer_duplicate_lib",
         "//test/starlark_tests/resources:objc_main_lib",
     ],
 )

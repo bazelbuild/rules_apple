@@ -538,10 +538,11 @@ def _process_bucketized_data(
             # Execute the processing function.
             result = processing_func(**processing_args)
 
-            # Store each origin as a tuple in an array, to keep this knowledge as a low-memory
-            # reference within a depset.
-            for processed_resource, processed_origin in result.processed_origins.items():
-                processed_origins.append((processed_resource, processed_origin))
+            # Store each origin as a zero-`File` tuple `(processed_identity, (bucket_name,
+            # origin_identities))` so deduplication preserves originating bucket semantics and
+            # cross-configuration artifact identity without retaining `File` objects in depsets.
+            for processed_identity, origin_identities in result.processed_origins.items():
+                processed_origins.append((processed_identity, (bucket_name, origin_identities)))
 
             processed_field = {}
             for _, revised_parent_dir, processed_file in result.files:
@@ -752,7 +753,8 @@ def _merge_providers(*, default_owner = None, providers, validate_all_resources_
     # unowned_resources is a depset of resource paths.
     unowned_resources = depset(transitive = [provider.unowned_resources for provider in providers])
 
-    # processed_origins is a depset of processed resources to lists of resources.
+    # processed_origins is a depset of `(processed_identity, (source_bucket, origin_identities))`
+    # pairs.
     processed_origins_list = [
         provider.processed_origins
         for provider in providers

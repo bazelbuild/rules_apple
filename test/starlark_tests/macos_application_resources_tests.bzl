@@ -428,6 +428,19 @@ bundles are present.""",
         tags = [name],
     )
 
+    # Tests that distinct output filenames built from the same source plist in one bundle directory
+    # (merged Info.plist vs. verbatim plist resource) are both preserved during deduplication.
+    archive_contents_test(
+        name = "{}_same_origin_distinct_basename_bundle_files_test".format(name),
+        build_type = "device",
+        contains = [
+            "$BUNDLE_ROOT/Contents/Resources/SameOrigin.bundle/Info.plist",
+            "$BUNDLE_ROOT/Contents/Resources/SameOrigin.bundle/Another.plist",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_same_origin_distinct_basename_bundle_files",
+        tags = [name],
+    )
+
     native.test_suite(
         name = name,
         tags = [name],

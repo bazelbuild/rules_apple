@@ -177,8 +177,8 @@ def _apple_resource_aspect_provider_test_impl(ctx):
 
     processed_origins_map = {}
     if getattr(resource_info, "processed_origins", None):
-        for processed_path, origin_paths in resource_info.processed_origins.to_list():
-            processed_origins_map[processed_path] = origin_paths
+        for processed_identity, origin_entry in resource_info.processed_origins.to_list():
+            processed_origins_map[processed_identity] = origin_entry
 
     processed_entries = []
     for parent_dir, _, files in resource_info.processed:
@@ -227,13 +227,16 @@ def _apple_resource_aspect_provider_test_impl(ctx):
                         f.path,
                     ),
                 )
-            if processed_origins_map.get(f.short_path) != [f.short_path]:
+            identity = (f.is_source, f.is_directory, f.owner, f.short_path)
+            expected_bucket = "plists" if f.basename.endswith(".plist") else "strings"
+            expected_origin_entry = (expected_bucket, (identity,))
+            if processed_origins_map.get(identity) != expected_origin_entry:
                 analysistest.fail(
                     env,
                     "Expected processed_origins[{}] == {}, got: {}".format(
-                        repr(f.short_path),
-                        repr([f.short_path]),
-                        repr(processed_origins_map.get(f.short_path)),
+                        repr(identity),
+                        repr(expected_origin_entry),
+                        repr(processed_origins_map.get(identity)),
                     ),
                 )
 

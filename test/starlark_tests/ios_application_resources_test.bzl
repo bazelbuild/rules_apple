@@ -196,6 +196,13 @@ _datamodel_processed_parent_dir_test = analysistest.make(
     extra_target_under_test_aspects = [apple_resource_aspect],
 )
 
+_opt_analysis_failure_message_test = make_analysis_failure_message_test(
+    config_settings = {
+        "//command_line_option:compilation_mode": "opt",
+        "//command_line_option:platforms": "//buildenv/platforms/apple:darwin_arm64",
+    },
+)
+
 def ios_application_resources_test_suite(name):
     """Test suite for apple_bundle_version.
 
@@ -1196,6 +1203,150 @@ Each apple_bundle_import target must reference files from a single .bundle direc
         tags = [name],
     )
 
+    # Tests that distinct output filenames built from the same source plist in one bundle directory
+    # (merged Info.plist vs. verbatim plist resource) are both preserved during deduplication.
+    archive_contents_test(
+        name = "{}_same_origin_distinct_basename_bundle_files_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$BUNDLE_ROOT/SameOrigin.bundle/Info.plist",
+            "$BUNDLE_ROOT/SameOrigin.bundle/Another.plist",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_same_origin_distinct_basename_bundle_files",
+        tags = [name],
+    )
+
+    # Tests that listing the same `Info.plist` in `infoplists` and library `data` collides instead
+    # of deduplicating across buckets.
+    analysis_failure_message_test(
+        name = "{}_same_infoplist_in_infoplists_and_data_fail_test".format(name),
+        expected_error = 'Multiple files would be placed at "Payload/app_with_same_infoplist_in_infoplists_and_data_fail.app/Info.plist" in the bundle',
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_same_infoplist_in_infoplists_and_data_fail",
+        tags = [name],
+    )
+
+    # Tests that distinct `Info.plist` files in `infoplists` and library `data` do not deduplicate.
+    analysis_failure_message_test(
+        name = "{}_distinct_infoplist_in_infoplists_and_data_fail_test".format(name),
+        expected_error = 'Multiple files would be placed at "Payload/app_with_distinct_infoplist_in_infoplists_and_data_fail.app/Info.plist" in the bundle',
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_distinct_infoplist_in_infoplists_and_data_fail",
+        tags = [name],
+    )
+
+    # Tests that a single-file .xcdatamodeld listed both at top level and in a module-less library
+    # is bundled once, compiled with the top-level target's module name.
+    archive_contents_test(
+        name = "{}_single_file_datamodeld_top_level_and_library_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$BUNDLE_ROOT/single_file_datamodel.momd/single_file_datamodel.mom",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_single_file_datamodeld_in_resources_and_objc_library",
+        tags = [name],
+    )
+
+    # Tests that a single-file .xcdatamodeld listed both at top level and in a module-less library
+    # is compiled by the top-level target with the top-level target's module name.
+    analysis_target_actions_test(
+        name = "{}_single_file_datamodeld_top_level_module_name_test".format(name),
+        expected_argv = [
+            "--module app_with_single_file_datamodeld_in_resources_and_objc_library",
+        ],
+        target_mnemonic = "MomCompile",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_single_file_datamodeld_in_resources_and_objc_library",
+        tags = [name],
+    )
+
+    # Tests that a single-file .xcdatamodeld listed both at top level and in a module-less library
+    # bundles only the top-level target's compiled .momd and drops the library's compiled copy.
+    analysis_target_actions_test(
+        name = "{}_single_file_datamodeld_library_copy_dropped_test".format(name),
+        expected_inputs = [
+            "app_with_single_file_datamodeld_in_resources_and_objc_library-intermediates/datamodels/single_file_datamodel.momd",
+        ],
+        not_expected_inputs = [
+            "single_file_datamodel_lib-intermediates/datamodels/single_file_datamodel.momd",
+        ],
+        target_mnemonic = "BundleApp",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_single_file_datamodeld_in_resources_and_objc_library",
+        tags = [name],
+    )
+
+    # Tests that a generated `.xcdatamodel` directory TreeArtifact (no trailing slash) listed both
+    # at top level and in an `objc_library` deduplicates cleanly to the top-level `.mom`.
+    archive_contents_test(
+        name = "{}_generated_datamodel_directory_top_level_and_library_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$BUNDLE_ROOT/generated_datamodel.mom",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_generated_datamodel_directory_in_resources_and_objc_library",
+        tags = [name],
+    )
+
+    analysis_target_actions_test(
+        name = "{}_generated_datamodel_directory_library_copy_dropped_test".format(name),
+        expected_inputs = [
+            "app_with_generated_datamodel_directory_in_resources_and_objc_library-intermediates/datamodels/generated_datamodel.mom",
+        ],
+        not_expected_inputs = [
+            "generated_datamodel_directory_lib-intermediates/datamodels/generated_datamodel.mom",
+        ],
+        target_mnemonic = "BundleApp",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_generated_datamodel_directory_in_resources_and_objc_library",
+        tags = [name],
+    )
+
+    # Tests that distinct same-package producers sharing a `short_path` across configurations are
+    # not silently conflated by `processed_origins` (fastbuild and `-c opt`) or
+    # `multi_architecture_deduplication_set`, failing loudly as duplicate bundle destinations.
+    analysis_failure_message_test(
+        name = "{}_aliased_short_path_plist_not_conflated_test".format(name),
+        expected_error = 'Multiple files would be placed at "Payload/app_with_aliased_short_path_plist_fail.app/aliased_generated.plist" in the bundle',
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_aliased_short_path_plist_fail",
+        tags = [name],
+    )
+
+    _opt_analysis_failure_message_test(
+        name = "{}_aliased_short_path_plist_not_conflated_opt_test".format(name),
+        expected_error = 'Multiple files would be placed at "Payload/app_with_aliased_short_path_plist_fail.app/aliased_generated.plist" in the bundle',
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_aliased_short_path_plist_fail",
+        tags = [name],
+    )
+
+    analysis_failure_message_test(
+        name = "{}_aliased_short_path_text_not_conflated_test".format(name),
+        expected_error = 'Multiple files would be placed at "Payload/app_with_aliased_short_path_text_fail.app/aliased_generated.txt" in the bundle',
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_aliased_short_path_text_fail",
+        tags = [name],
+    )
+
+    # Tests that a single-file `.xcdatamodeld` nested inside an `apple_resource_bundle`
+    # (`resources.nest_in_bundle`) deduplicates cleanly within the same outer bundle while keeping
+    # a copy of the same inner bundle nested inside a distinct outer bundle.
+    archive_contents_test(
+        name = "{}_nested_bundle_single_file_datamodeld_deduplicated_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$BUNDLE_ROOT/OtherOuterModel.bundle/InnerModel.bundle/single_file_datamodel.momd/single_file_datamodel.mom",
+            "$BUNDLE_ROOT/OuterModel.bundle/InnerModel.bundle/single_file_datamodel.momd/single_file_datamodel.mom",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_nested_bundle_single_file_datamodeld",
+        tags = [name],
+    )
+
+    analysis_target_actions_test(
+        name = "{}_nested_bundle_single_file_datamodeld_duplicate_dropped_test".format(name),
+        expected_inputs = [
+            "nested_datamodel_inner_duplicate_bundle-intermediates/datamodels/InnerModel.bundle/single_file_datamodel.momd",
+        ],
+        not_expected_inputs = [
+            "nested_datamodel_inner_bundle-intermediates/datamodels/InnerModel.bundle/single_file_datamodel.momd",
+        ],
+        target_mnemonic = "BundleApp",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_nested_bundle_single_file_datamodeld",
+        tags = [name],
+    )
     native.test_suite(
         name = name,
         tags = [name],
