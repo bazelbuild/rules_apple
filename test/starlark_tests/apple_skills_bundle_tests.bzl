@@ -50,10 +50,6 @@ load(
     "apple_skills_bundle_info_test",
     "skills_processor_action_test",
 )
-load(
-    ":common.bzl",
-    "common",
-)
 
 visibility("private")
 
@@ -384,15 +380,15 @@ _analysis_target_actions_tree_artifacts_outputs_disable_legacy_signing_test = ma
 def apple_skills_bundle_test_suite(name):
     """Test suite for `apple_skills_bundle`.
 
-    Tier 1 tests run on TAP today with default Xcode (< 27.3) and zero fake `xcode_config` targets.
-    Tier 2 tests require real Xcode 27.3+ and are tagged `common.fixture_tags`
-    (`["manual", "nobuilder", "notap"]`) until Xcode 27.3 is deployed on remote Mac executors.
+    Tier 1 tests run on default Xcode (< 27.3) with zero fake `xcode_config` targets.
+    Tier 2 tests require real Xcode 27.3+.
 
     Args:
         name: The base name prefix for generated test targets.
     """
     tier1_tags = [name]
-    tier2_tags = common.fixture_tags
+    tier2_tags = [
+    ]
     tier2_test_names = []
 
     # -----------------------------------------------------------------------------------
@@ -665,7 +661,7 @@ def apple_skills_bundle_test_suite(name):
         )
 
     # -----------------------------------------------------------------------------------
-    # Tier 2: Full-graph Xcode 27.3+ analysistests (manual/nobuilder/notap until Xcode 27.3 is deployed)
+    # Tier 2: Full-graph Xcode 27.3+ analysistests and archive/verification tests
 
     core_rule_matrix = [
         (
