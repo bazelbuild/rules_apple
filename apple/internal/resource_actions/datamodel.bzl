@@ -15,6 +15,10 @@
 """Datamodel related actions."""
 
 load(
+    "@bazel_skylib//lib:paths.bzl",
+    "paths",
+)
+load(
     "@build_bazel_apple_support//lib:apple_support.bzl",
     "apple_support",
 )
@@ -47,7 +51,10 @@ def compile_datamodels(
         input_files: The list of files to process for the given datamodel.
         mac_exec_group: The exec_group associated with xctoolrunner.
         module_name: The module name to use when compiling the datamodels.
-        output_file: The file reference to the compiled datamodel.
+        output_file: The file reference to the compiled datamodel. When this is a directory
+            TreeArtifact (for `.xcdatamodeld` bundles), `momc` writes `<output_file.basename>`
+            inside `output_file` so bundling unpacks the `.momd` directory without mutating
+            `parent_dir`.
         platform_prerequisites: Struct containing information on the platform being targeted.
         xctoolrunner: A files_to_run for the wrapper around the "xcrun" tool.
     """
@@ -55,17 +62,24 @@ def compile_datamodels(
     platform_name = platform.name_in_plist.lower()
     deployment_target_option = "--%s-deployment-target" % platform_name
 
+    if output_file.is_directory:
+        momc_output_path = paths.join(output_file.path, output_file.basename)
+        assert_nonempty_dir = momc_output_path
+    else:
+        momc_output_path = output_file.path
+        assert_nonempty_dir = output_file.dirname
+
     args = actions.args()
     args.add("momc")
 
     # Custom xctoolrunner options.
-    args.add("--xctoolrunner_assert_nonempty_dir", output_file.dirname)
+    args.add("--xctoolrunner_assert_nonempty_dir", assert_nonempty_dir)
 
     # Standard momc options.
     args.add(deployment_target_option, platform_prerequisites.minimum_os)
     args.add("--module", module_name)
     args.add(xctoolrunner_support.prefixed_path(datamodel_path))
-    args.add(xctoolrunner_support.prefixed_path(output_file.path))
+    args.add(xctoolrunner_support.prefixed_path(momc_output_path))
 
     apple_support.run(
         actions = actions,

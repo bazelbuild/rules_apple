@@ -15,8 +15,20 @@
 """apple_bundle_version Starlark tests."""
 
 load(
+    "@bazel_skylib//lib:unittest.bzl",
+    "analysistest",
+)
+load(
+    "//apple:providers.bzl",
+    "AppleResourceInfo",
+)
+load(
     "//apple/build_settings:build_settings.bzl",
     "build_settings_labels",
+)
+load(
+    "//apple/internal/aspects:resource_aspect.bzl",
+    "apple_resource_aspect",
 )
 load(
     "//test/starlark_tests/rules:analysis_failure_message_test.bzl",
@@ -68,6 +80,120 @@ _warnings_as_errors_actions_test = make_analysis_target_actions_test(
         build_settings_labels.warnings_as_errors: True,
         "//command_line_option:macos_cpus": "arm64",
     },
+)
+
+def _datamodel_processed_parent_dir_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target_under_test = analysistest.target_under_test(env)
+
+    if AppleResourceInfo not in target_under_test:
+        analysistest.fail(env, "Expected AppleResourceInfo provider on target.")
+        return analysistest.end(env)
+
+    resource_info = target_under_test[AppleResourceInfo]
+    if not hasattr(resource_info, "processed"):
+        analysistest.fail(env, "Expected AppleResourceInfo.processed to be populated.")
+        return analysistest.end(env)
+
+    processed_entries = []
+    for parent_dir, _, files in resource_info.processed:
+        for f in files.to_list():
+            processed_entries.append((parent_dir, f))
+
+    for expected_suffix, expected_parent_dir in ctx.attr.expected_processed_entries.items():
+        matched = [
+            (parent_dir, f)
+            for parent_dir, f in processed_entries
+            if f.short_path.endswith(expected_suffix)
+        ]
+        if not matched:
+            analysistest.fail(
+                env,
+                "Expected file ending with '{}' in AppleResourceInfo.processed, got: {}".format(
+                    expected_suffix,
+                    [(p, f.short_path) for p, f in processed_entries],
+                ),
+            )
+            continue
+        for parent_dir, f in matched:
+            if (parent_dir or "") != expected_parent_dir:
+                analysistest.fail(
+                    env,
+                    "Expected parent_dir {} for '{}' in AppleResourceInfo.processed, got: {}".format(
+                        repr(expected_parent_dir),
+                        expected_suffix,
+                        repr(parent_dir),
+                    ),
+                )
+            expect_dir = expected_suffix.endswith(".momd")
+            if f.is_directory != expect_dir:
+                analysistest.fail(
+                    env,
+                    "Expected is_directory={} for '{}', got: {}".format(
+                        expect_dir,
+                        f.short_path,
+                        f.is_directory,
+                    ),
+                )
+
+    mom_actions = [a for a in target_under_test.actions if a.mnemonic == "MomCompile"]
+    if not mom_actions:
+        analysistest.fail(env, "Expected at least one MomCompile action on target.")
+        return analysistest.end(env)
+
+    for action in mom_actions:
+        outputs = action.outputs.to_list()
+        if len(outputs) != 1:
+            analysistest.fail(env, "Expected 1 MomCompile output, got: {}".format(outputs))
+            continue
+        output_file = outputs[0]
+        argv = action.argv
+        expected_nonempty_dir = (
+            "{}/{}".format(output_file.path, output_file.basename) if output_file.is_directory else output_file.dirname
+        )
+        nonempty_idx = -1
+        for i, arg in enumerate(argv):
+            if arg == "--xctoolrunner_assert_nonempty_dir":
+                nonempty_idx = i
+                break
+        if nonempty_idx < 0 or nonempty_idx + 1 >= len(argv):
+            analysistest.fail(
+                env,
+                "Missing --xctoolrunner_assert_nonempty_dir in MomCompile argv: {}".format(argv),
+            )
+        elif argv[nonempty_idx + 1] != expected_nonempty_dir:
+            analysistest.fail(
+                env,
+                "Expected --xctoolrunner_assert_nonempty_dir={}, got {} in {}".format(
+                    expected_nonempty_dir,
+                    argv[nonempty_idx + 1],
+                    argv,
+                ),
+            )
+
+        expected_output_suffix = (
+            "{}/{}".format(output_file.path, output_file.basename) if output_file.is_directory else output_file.path
+        )
+        if not argv[-1].endswith(expected_output_suffix):
+            analysistest.fail(
+                env,
+                "Expected MomCompile output arg to end with '{}', got '{}'".format(
+                    expected_output_suffix,
+                    argv[-1],
+                ),
+            )
+
+    return analysistest.end(env)
+
+_datamodel_processed_parent_dir_test = analysistest.make(
+    _datamodel_processed_parent_dir_test_impl,
+    attrs = {
+        "expected_processed_entries": attr.string_dict(mandatory = True),
+    },
+    config_settings = {
+        "//command_line_option:platforms": "//buildenv/platforms/apple/simulator:ios_arm64",
+    },
+    extra_target_under_test_aspects = [apple_resource_aspect],
 )
 
 def ios_application_resources_test_suite(name):
@@ -1025,6 +1151,48 @@ Each apple_bundle_import target must reference files from a single .bundle direc
         name = "{}_apple_resource_locales_unmatched_locale_no_warning_when_none_dropped_test".format(name),
         target_mnemonic = "CompileRootInfoPlist",
         target_under_test = "//test/starlark_tests/targets_under_test/ios:ios_locale_all_and_sw",
+        tags = [name],
+    )
+
+    # Verify versioned `.xcdatamodeld` compilation stages `<Model>.momd` inside its TreeArtifact so
+    # `AppleResourceInfo.processed` preserves `parent_dir` (empty at bundle root and the bundle name
+    # inside `apple_resource_bundle`) and `momc` validates the inner `.momd` directory.
+    _datamodel_processed_parent_dir_test(
+        name = "{}_versioned_datamodel_root_preserves_parent_dir_test".format(name),
+        expected_processed_entries = {
+            "/datamodels/unversioned_datamodel.mom": "",
+            "/datamodels/versioned_datamodel.momd": "",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:datamodel_staging_objc_lib",
+        tags = [name],
+    )
+    _datamodel_processed_parent_dir_test(
+        name = "{}_versioned_datamodel_bundle_preserves_parent_dir_test".format(name),
+        expected_processed_entries = {
+            "/datamodels/DatamodelStaging.bundle/unversioned_datamodel.mom": "DatamodelStaging.bundle",
+            "/datamodels/DatamodelStaging.bundle/versioned_datamodel.momd": "DatamodelStaging.bundle",
+        },
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:datamodel_staging_bundle",
+        tags = [name],
+    )
+    archive_contents_test(
+        name = "{}_versioned_datamodel_staged_in_root_and_bundle_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$BUNDLE_ROOT/unversioned_datamodel.mom",
+            "$BUNDLE_ROOT/versioned_datamodel.momd/v1.mom",
+            "$BUNDLE_ROOT/versioned_datamodel.momd/v2.mom",
+            "$BUNDLE_ROOT/versioned_datamodel.momd/VersionInfo.plist",
+            "$BUNDLE_ROOT/DatamodelStaging.bundle/unversioned_datamodel.mom",
+            "$BUNDLE_ROOT/DatamodelStaging.bundle/versioned_datamodel.momd/v1.mom",
+            "$BUNDLE_ROOT/DatamodelStaging.bundle/versioned_datamodel.momd/v2.mom",
+            "$BUNDLE_ROOT/DatamodelStaging.bundle/versioned_datamodel.momd/VersionInfo.plist",
+        ],
+        not_contains = [
+            "$BUNDLE_ROOT/versioned_datamodel.momd/versioned_datamodel.momd/",
+            "$BUNDLE_ROOT/DatamodelStaging.bundle/versioned_datamodel.momd/versioned_datamodel.momd/",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_staged_datamodel_in_root_and_bundle",
         tags = [name],
     )
 

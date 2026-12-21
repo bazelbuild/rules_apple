@@ -34,6 +34,7 @@ load(
 )
 load(
     "//apple:resources.bzl",
+    "apple_resource_bundle",
     "apple_resource_group",
     "apple_resource_locales",
     "apple_runfiles_data",
@@ -7457,6 +7458,48 @@ ios_application(
     tags = common.fixture_tags,
     deps = [
         "//test/starlark_tests/resources:ios_device_dependent_resources",
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+apple_resource_bundle(
+    name = "datamodel_staging_bundle",
+    bundle_name = "DatamodelStaging",
+    resources = [
+        "//test/testdata/resources:unversioned_datamodel",
+        "//test/testdata/resources:versioned_datamodel",
+    ],
+    tags = common.fixture_tags,
+)
+
+objc_library(
+    name = "datamodel_staging_objc_lib",
+    srcs = [
+        "//test/starlark_tests/resources:shared.h",
+        "//test/starlark_tests/resources:shared.m",
+    ],
+    data = [
+        "//test/testdata/resources:unversioned_datamodel",
+        "//test/testdata/resources:versioned_datamodel",
+    ],
+    tags = common.fixture_tags,
+)
+
+ios_application(
+    name = "app_with_staged_datamodel_in_root_and_bundle",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [
+        ":datamodel_staging_bundle",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        ":datamodel_staging_objc_lib",
         "//test/starlark_tests/resources:objc_main_lib",
     ],
 )

@@ -153,22 +153,21 @@ def _compile_datamodels(
     processed_origins = {}
     for datamodel_path, files in datamodel_groups.items():
         output_name = _datamodel_output_name(datamodel_path)
+        output_rel_path = paths.join("datamodels", parent_dir or "", output_name)
 
-        datamodel_parent = parent_dir
         if datamodel_path.endswith(".xcdatamodeld"):
             output_file = intermediates.directory(
                 actions = actions,
                 target_name = label_name,
                 output_discriminator = output_discriminator,
-                dir_name = output_name,
+                dir_name = output_rel_path,
             )
-            datamodel_parent = paths.join(datamodel_parent or "", output_name)
         else:
             output_file = intermediates.file(
                 actions = actions,
                 target_name = label_name,
                 output_discriminator = output_discriminator,
-                file_name = output_name,
+                file_name = output_rel_path,
             )
 
         input_files = files.to_list()
@@ -184,7 +183,7 @@ def _compile_datamodels(
             xctoolrunner = xctoolrunner,
         )
         output_files.append(
-            (location_enum.resource, datamodel_parent, depset(direct = [output_file])),
+            (location_enum.resource, parent_dir, depset(direct = [output_file])),
         )
 
     return struct(

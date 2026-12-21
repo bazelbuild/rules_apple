@@ -49,6 +49,7 @@ bzl_library(
     deps = [
         "//apple/internal:shared_environment",
         "//apple/internal/utils:xctoolrunner",
+        "@bazel_skylib//lib:paths",
         "@build_bazel_apple_support//lib:apple_support",
     ],
 )
