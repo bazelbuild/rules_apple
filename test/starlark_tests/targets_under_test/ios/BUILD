@@ -424,6 +424,52 @@ ios_application(
 )
 
 apple_resource_bundle(
+    name = "mergeable_strings_disjoint_bundle",
+    bundle_name = "MergeableBundle",
+    resources = [
+        "//test/starlark_tests/resources:mergeable_strings_bundle_resources",
+    ],
+    tags = common.fixture_tags,
+)
+
+ios_application(
+    name = "app_with_mergeable_strings_in_disjoint_bundles",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [
+        ":mergeable_strings_disjoint_bundle",
+        "//test/starlark_tests/resources:mergeable_strings_resources",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+ios_application(
+    name = "app_with_mergeable_strings_missing_default_locale",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [
+        "//test/starlark_tests/resources:mergeable_strings_missing_default_locale_resources",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+apple_resource_bundle(
     name = "same_origin_infoplist_bundle",
     bundle_name = "SameOrigin",
     infoplists = [

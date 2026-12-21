@@ -52,6 +52,20 @@ filegroup(
     srcs = glob(["mergeable_strings_failure/**/*.mergeable.strings"]),
 )
 
+filegroup(
+    name = "mergeable_strings_bundle_resources",
+    srcs = glob(["mergeable_strings_bundle/**/*.mergeable.strings"]),
+)
+
+filegroup(
+    name = "mergeable_strings_missing_default_locale_resources",
+    srcs = [
+        "mergeable_strings/projectA/en.lproj/m1.mergeable.strings",
+        "mergeable_strings/projectA/fr.lproj/m1.mergeable.strings",
+        "mergeable_strings/projectA/fr.lproj/m2.mergeable.strings",
+    ],
+)
+
 # --------------------------------------------------------------------------------
 # Objective-C common.h libraries
 

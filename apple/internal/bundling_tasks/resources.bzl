@@ -21,6 +21,10 @@ an `infoplists` field containing a list of plists that should be merged into the
 """
 
 load(
+    "@bazel_skylib//lib:paths.bzl",
+    "paths",
+)
+load(
     "@build_bazel_rules_apple//apple:providers.bzl",
     "AppleResourceLocalesInfo",
 )
@@ -518,11 +522,12 @@ def _resources_bundling_task_impl(
 
         processing_func, requires_swift_module = provider_field_to_action[field]
 
-        # Create a map of owning directory to lproj directory to files.
-        # i.e. "foo/bar.bundle" -> "en.lproj" -> ["baz.strings", "qux.strings"]
-        mergeable_strings_lproj_dirs = {}
+        # Map of `(owning_dir, table_name)` to the set of `.lproj` directories seen for that table,
+        # used to verify that every mergeable table defines `default_lproj`.
+        mergeable_strings_table_lprojs = {}
 
-        # Map of table name to list of merged files for that table. Used for validation at the end.
+        # Map of `(owning_dir, table_name)` to list of merged files for that table. Used for
+        # validation at the end so unrelated resource bundles never collide in `VerifyMergeStrings`.
         mergeable_strings_table_files = {}
 
         BUG_URL = "https://github.com/bazelbuild/rules_apple/issues/new"
@@ -543,6 +548,8 @@ def _resources_bundling_task_impl(
                     strings_to_validate = strings_to_validate,
                 )
 
+            lproj_dir = None
+            owning_dir = None
             if field == "mergeable_strings":
                 if not files:
                     fail("No files found for parent_dir: %s. This is a tooling error, please report a bug %s" % (parent_dir, BUG_URL))
@@ -555,7 +562,6 @@ def _resources_bundling_task_impl(
                     fail("No locale found for files in `%s`. All strings files should be in a directory named after the locale (eg. en.lproj)." % parent_dir)
 
                 owning_dir = "/".join(components[:-1])
-                mergeable_strings_lproj_dirs.setdefault(owning_dir, []).append(lproj_dir)
 
             processing_args = {
                 "actions": actions,
@@ -585,7 +591,15 @@ def _resources_bundling_task_impl(
                     for _, _, file_depset in result.files:
                         for f in file_depset.to_list():
                             table_name = f.basename
-                            mergeable_strings_table_files.setdefault(table_name, []).append(f)
+                            table_key = (owning_dir, table_name)
+                            mergeable_strings_table_lprojs.setdefault(
+                                table_key,
+                                set(),
+                            ).add(lproj_dir)
+                            mergeable_strings_table_files.setdefault(
+                                table_key,
+                                [],
+                            ).append(f)
             if hasattr(result, "archives"):
                 bundle_zips.extend(result.archives)
             if hasattr(result, "infoplists"):
@@ -594,20 +608,39 @@ def _resources_bundling_task_impl(
                 all_validation_outputs.extend(result.validation_outputs)
 
         if field == "mergeable_strings":
-            for owning_dir, lproj_dirs in mergeable_strings_lproj_dirs.items():
-                # Every bundle should have a default locale. This will almost always be "en.lproj"
-                if not default_lproj in lproj_dirs:
-                    fail("No default locale '%s' found in: '%s'. Please define a strings file for '%s' in '%s'" % (default_lproj, owning_dir, default_lproj, owning_dir))
+            for (owning_dir, table_name), lproj_dirs in sorted(
+                mergeable_strings_table_lprojs.items(),
+            ):
+                # Every mergeable strings table must define a default locale (usually "en.lproj")
+                # so the table cannot be missing at runtime in the default language.
+                if default_lproj not in lproj_dirs:
+                    owning_dir_display = owning_dir or "<bundle root>"
+                    expected_path = paths.join(owning_dir, default_lproj, table_name)
+                    fail(
+                        ("No default locale '%s' found for mergeable strings table '%s' in '%s'. " +
+                         "Please define a mergeable strings file producing '%s'.") % (
+                            default_lproj,
+                            table_name,
+                            owning_dir_display,
+                            expected_path,
+                        ),
+                    )
 
-            # This verifies that all of the merged string files have the same top-level keys per locale
-            # per table.
-            for table_name, merged_strings_files in mergeable_strings_table_files.items():
+            # This verifies that all of the merged string files have the same top-level keys per
+            # locale per `(owning_dir, table_name)`.
+            for (owning_dir, table_name), merged_strings_files in (
+                mergeable_strings_table_files.items()
+            ):
                 if len(merged_strings_files) > 1:
                     validation_output = intermediates.file(
                         actions = actions,
                         target_name = rule_label.name,
                         output_discriminator = output_discriminator,
-                        file_name = "merged_strings/" + table_name + ".validation",
+                        file_name = paths.join(
+                            "merged_strings",
+                            owning_dir,
+                            table_name + ".validation",
+                        ),
                     )
                     all_validation_outputs.append(validation_output)
                     actions.run(

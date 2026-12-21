@@ -238,6 +238,7 @@ bzl_library(
         "//apple/internal:shared_environment",
         "//apple/internal/bundling_tasks/support:resources_support",
         "//apple/internal/utils:bundle_paths",
+        "@bazel_skylib//lib:paths",
     ],
 )
 

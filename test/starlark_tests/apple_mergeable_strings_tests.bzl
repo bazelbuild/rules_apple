@@ -15,6 +15,10 @@
 """apple_mergeable_strings Starlark tests."""
 
 load(
+    "//test/starlark_tests/rules:analysis_failure_message_test.bzl",
+    "analysis_failure_message_test",
+)
+load(
     "//test/starlark_tests/rules:analysis_target_actions_test.bzl",
     "analysis_target_actions_test",
 )
@@ -218,6 +222,64 @@ def apple_mergeable_strings_test_suite(name):
         ],
         target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_mergeable_strings",
         validation_file_name = "m2.strings.validation",
+        tags = [name],
+    )
+
+    # Tests that root and bundle-scoped mergeable strings tables with the same table name validate
+    # independently per `(owning_dir, table_name)` on iOS and macOS.
+    validation_output_contents_test(
+        name = "{}_ios_disjoint_bundles_root_m1_validation_test".format(name),
+        expected_contents = [
+            "Done",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings_in_disjoint_bundles",
+        validation_file_name = "merged_strings/m1.strings.validation",
+        tags = [name],
+    )
+
+    validation_output_contents_test(
+        name = "{}_ios_disjoint_bundles_bundle_m1_validation_test".format(name),
+        expected_contents = [
+            "Done",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings_in_disjoint_bundles",
+        validation_file_name = "merged_strings/MergeableBundle.bundle/m1.strings.validation",
+        tags = [name],
+    )
+
+    validation_output_contents_test(
+        name = "{}_macos_disjoint_bundles_root_m1_validation_test".format(name),
+        expected_contents = [
+            "Done",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_mergeable_strings_in_disjoint_bundles",
+        validation_file_name = "merged_strings/m1.strings.validation",
+        tags = [name],
+    )
+
+    validation_output_contents_test(
+        name = "{}_macos_disjoint_bundles_bundle_m1_validation_test".format(name),
+        expected_contents = [
+            "Done",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_mergeable_strings_in_disjoint_bundles",
+        validation_file_name = "merged_strings/MergeableBundle.bundle/m1.strings.validation",
+        tags = [name],
+    )
+
+    # Tests that every mergeable strings table must define the default locale, even when another
+    # table in the same owning directory defines it.
+    analysis_failure_message_test(
+        name = "{}_ios_missing_default_locale_table_fail_test".format(name),
+        expected_error = "No default locale 'en.lproj' found for mergeable strings table 'm2.strings'",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_mergeable_strings_missing_default_locale",
+        tags = [name],
+    )
+
+    analysis_failure_message_test(
+        name = "{}_macos_missing_default_locale_table_fail_test".format(name),
+        expected_error = "No default locale 'en.lproj' found for mergeable strings table 'm2.strings'",
+        target_under_test = "//test/starlark_tests/targets_under_test/macos:app_with_mergeable_strings_missing_default_locale",
         tags = [name],
     )
 
