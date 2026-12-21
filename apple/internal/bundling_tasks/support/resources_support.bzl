@@ -55,6 +55,87 @@ load(
 
 visibility("@build_bazel_rules_apple//apple/internal/...")
 
+_ASSET_CATALOG_OUTPUT_NAME = "Assets.car"
+_BUNDLE_INFOPLIST_NAME = "Info.plist"
+
+def _datamodel_output_name(model_path):
+    """Returns the compiled `.momd` or `.mom` output name for a CoreData model path."""
+    if model_path.endswith(".xcdatamodeld"):
+        return paths.replace_extension(paths.basename(model_path), ".momd")
+    return paths.replace_extension(paths.basename(model_path), ".mom")
+
+def _mappingmodel_output_name(model_path):
+    """Returns the compiled `.cdm` output name for a CoreData mapping model path."""
+    return paths.replace_extension(paths.basename(model_path), ".cdm")
+
+def _texture_atlas_output_name(atlas_path):
+    """Returns the compiled `.atlasc` output name for a texture atlas directory path."""
+    return paths.replace_extension(paths.basename(atlas_path), ".atlasc")
+
+def _storyboard_output_name(file):
+    """Returns the compiled `.storyboardc` output name for a `.storyboard` file."""
+    return paths.replace_extension(file.basename, ".storyboardc")
+
+def _mergeable_strings_table_name(file):
+    """Returns the merged `.strings` output table name for a `.mergeable.strings` file."""
+    return file.basename.removesuffix(".mergeable.strings") + ".strings"
+
+def _group_datamodel_files(datamodel_files):
+    """Groups datamodel files into `datamodel_groups` and `mappingmodel_groups` dicts."""
+    standalone_datamodels = []
+    grouped_datamodels = []
+    mappingmodels = []
+
+    # Split the datamodels into whether they are inside an xcdatamodeld bundle or not.
+    for datamodel in datamodel_files:
+        datamodel_short_path = datamodel.short_path
+        if ".xcmappingmodel/" in datamodel_short_path:
+            mappingmodels.append(datamodel)
+        elif ".xcdatamodeld/" in datamodel_short_path:
+            grouped_datamodels.append(datamodel)
+        else:
+            standalone_datamodels.append(datamodel)
+
+    # Create a map of highest-level datamodel bundle to the files it contains. Datamodels can be
+    # present within standalone .xcdatamodel/ folders or in a versioned bundle, in which many
+    # .xcdatamodel/ are contained inside an .xcdatamodeld/ bundle. .xcdatamodeld/ bundles are
+    # processed altogether, while .xcdatamodel/ bundles are processed by themselves.
+    datamodel_groups = group_files_by_directory(
+        grouped_datamodels,
+        ["xcdatamodeld"],
+        attr = "datamodels",
+    )
+    datamodel_groups.update(group_files_by_directory(
+        standalone_datamodels,
+        ["xcdatamodel"],
+        attr = "datamodels",
+    ))
+    mappingmodel_groups = group_files_by_directory(
+        mappingmodels,
+        ["xcmappingmodel"],
+        attr = "resources",
+    )
+    return struct(
+        datamodel_groups = datamodel_groups,
+        mappingmodel_groups = mappingmodel_groups,
+    )
+
+def _group_texture_atlas_files(atlas_files):
+    """Groups texture atlas files by their enclosing `.atlas` directory path."""
+    return group_files_by_directory(
+        atlas_files,
+        ["atlas"],
+        attr = "texture_atlas",
+    )
+
+def _group_mergeable_strings_by_table(mergeable_files):
+    """Groups `.mergeable.strings` files by output `.strings` table name."""
+    mergeable_tables = {}
+    for mergeable_file in mergeable_files:
+        table_name = _mergeable_strings_table_name(mergeable_file)
+        mergeable_tables.setdefault(table_name, []).append(mergeable_file)
+    return mergeable_tables
+
 def _compile_datamodels(
         *,
         actions,
@@ -71,24 +152,23 @@ def _compile_datamodels(
     module_name = swift_module or label_name
     processed_origins = {}
     for datamodel_path, files in datamodel_groups.items():
-        datamodel_name = paths.replace_extension(paths.basename(datamodel_path), "")
+        output_name = _datamodel_output_name(datamodel_path)
 
         datamodel_parent = parent_dir
         if datamodel_path.endswith(".xcdatamodeld"):
-            basename = datamodel_name + ".momd"
             output_file = intermediates.directory(
                 actions = actions,
                 target_name = label_name,
                 output_discriminator = output_discriminator,
-                dir_name = basename,
+                dir_name = output_name,
             )
-            datamodel_parent = paths.join(datamodel_parent or "", basename)
+            datamodel_parent = paths.join(datamodel_parent or "", output_name)
         else:
             output_file = intermediates.file(
                 actions = actions,
                 target_name = label_name,
                 output_discriminator = output_discriminator,
-                file_name = datamodel_name + ".mom",
+                file_name = output_name,
             )
 
         input_files = files.to_list()
@@ -126,7 +206,7 @@ def _compile_mappingmodels(
     output_files = []
     processed_origins = {}
     for mappingmodel_path, files in mappingmodel_groups.items():
-        compiled_model_name = paths.replace_extension(paths.basename(mappingmodel_path), ".cdm")
+        compiled_model_name = _mappingmodel_output_name(mappingmodel_path)
         output_file = intermediates.file(
             actions = actions,
             target_name = label_name,
@@ -227,46 +307,12 @@ def _datamodels(
         swift_module,
         **_kwargs):
     "Processes datamodel related files."
-    datamodel_files = files.to_list()
-
-    standalone_datamodels = []
-    grouped_datamodels = []
-    mappingmodels = []
+    grouped = _group_datamodel_files(files.to_list())
     processed_origins = {}
-
-    # Split the datamodels into whether they are inside an xcdatamodeld bundle or not.
-    for datamodel in datamodel_files:
-        datamodel_short_path = datamodel.short_path
-        if ".xcmappingmodel/" in datamodel_short_path:
-            mappingmodels.append(datamodel)
-        elif ".xcdatamodeld/" in datamodel_short_path:
-            grouped_datamodels.append(datamodel)
-        else:
-            standalone_datamodels.append(datamodel)
-
-    # Create a map of highest-level datamodel bundle to the files it contains. Datamodels can be
-    # present within standalone .xcdatamodel/ folders or in a versioned bundle, in which many
-    # .xcdatamodel/ are contained inside an .xcdatamodeld/ bundle. .xcdatamodeld/ bundles are
-    # processed altogether, while .xcdatamodel/ bundles are processed by themselves.
-    datamodel_groups = group_files_by_directory(
-        grouped_datamodels,
-        ["xcdatamodeld"],
-        attr = "datamodels",
-    )
-    datamodel_groups.update(group_files_by_directory(
-        standalone_datamodels,
-        ["xcdatamodel"],
-        attr = "datamodels",
-    ))
-    mappingmodel_groups = group_files_by_directory(
-        mappingmodels,
-        ["xcmappingmodel"],
-        attr = "resources",
-    )
 
     compiled_data_outputs = _compile_datamodels(
         actions = actions,
-        datamodel_groups = datamodel_groups,
+        datamodel_groups = grouped.datamodel_groups,
         label_name = rule_label.name,
         mac_exec_group = mac_exec_group,
         output_discriminator = output_discriminator,
@@ -283,7 +329,7 @@ def _datamodels(
         mac_exec_group = mac_exec_group,
         output_discriminator = output_discriminator,
         parent_dir = parent_dir,
-        mappingmodel_groups = mappingmodel_groups,
+        mappingmodel_groups = grouped.mappingmodel_groups,
         platform_prerequisites = platform_prerequisites,
         xctoolrunner = apple_mac_toolchain_info.xctoolrunner_alternative,
     )
@@ -339,7 +385,7 @@ def _infoplists(
             actions = actions,
             target_name = rule_label.name,
             output_discriminator = output_discriminator,
-            file_name = paths.join(parent_dir, "Info.plist"),
+            file_name = paths.join(parent_dir, _BUNDLE_INFOPLIST_NAME),
         )
         processed_origins[out_plist.short_path] = [f.short_path for f in input_files]
         resource_actions.merge_resource_infoplists(
@@ -569,7 +615,7 @@ def _storyboards(
             # directory names in ibtool's arguments. This is not the case from the storyboard
             # linking action, so we do not change the path there.
             (parent_dir or "") + "_storyboardc",
-            paths.replace_extension(storyboard.basename, ".storyboardc"),
+            _storyboard_output_name(storyboard),
         )
         storyboardc_dir = intermediates.directory(
             actions = actions,
@@ -620,17 +666,13 @@ def _texture_atlases(
         rule_label,
         **_kwargs):
     """Processes texture atlas files."""
-    atlases_groups = group_files_by_directory(
-        files.to_list(),
-        ["atlas"],
-        attr = "texture_atlas",
-    )
+    atlases_groups = _group_texture_atlas_files(files.to_list())
 
     atlasc_files = []
     for atlas_path, files in atlases_groups.items():
         atlasc_path = paths.join(
             parent_dir or "",
-            paths.replace_extension(paths.basename(atlas_path), ".atlasc"),
+            _texture_atlas_output_name(atlas_path),
         )
         atlasc_dir = intermediates.directory(
             actions = actions,
@@ -724,10 +766,7 @@ def _mergeable_strings(
     # ["a/baz.mergeable.strings", "a/qux.mergeable.strings"] ->
     # {"baz.strings": ["a/baz.mergeable.strings"],
     #  "qux.strings": ["a/qux.mergeable.strings"]}
-    mergeable_tables = {}
-    for mergeable_file in files.to_list():
-        table_name = mergeable_file.basename.removesuffix(".mergeable.strings") + ".strings"
-        mergeable_tables.setdefault(table_name, []).append(mergeable_file)
+    mergeable_tables = _group_mergeable_strings_by_table(files.to_list())
 
     for table_name, table_files in mergeable_tables.items():
         merged_strings_file = intermediates.file(
@@ -761,16 +800,89 @@ def _mergeable_strings(
 
     return struct(files = merged)
 
+_RESOURCE_BUCKETS = {
+    "asset_catalogs": struct(
+        cacheable = False,
+        process = _asset_catalogs,
+        requires_swift_module = False,
+    ),
+    "datamodels": struct(
+        cacheable = True,
+        process = _datamodels,
+        requires_swift_module = True,
+    ),
+    "infoplists": struct(
+        cacheable = True,
+        process = _infoplists,
+        requires_swift_module = False,
+    ),
+    "mergeable_strings": struct(
+        cacheable = False,
+        process = _mergeable_strings,
+        requires_swift_module = False,
+    ),
+    "plists": struct(
+        cacheable = True,
+        process = _plists_and_strings,
+        requires_swift_module = False,
+    ),
+    "pngs": struct(
+        cacheable = True,
+        process = _pngs,
+        requires_swift_module = False,
+    ),
+    "processed": struct(
+        cacheable = False,
+        process = _noop,
+        requires_swift_module = False,
+    ),
+    "storyboards": struct(
+        cacheable = False,
+        process = _storyboards,
+        requires_swift_module = True,
+    ),
+    "strings": struct(
+        cacheable = True,
+        process = _plists_and_strings,
+        requires_swift_module = False,
+    ),
+    "texture_atlases": struct(
+        cacheable = False,
+        process = _texture_atlases,
+        requires_swift_module = False,
+    ),
+    "unprocessed": struct(
+        cacheable = False,
+        process = _noop,
+        requires_swift_module = False,
+    ),
+    "xibs": struct(
+        cacheable = False,
+        process = _xibs,
+        requires_swift_module = True,
+    ),
+}
+
 resources_support = struct(
+    asset_catalog_output_name = _ASSET_CATALOG_OUTPUT_NAME,
     asset_catalogs = _asset_catalogs,
+    buckets = _RESOURCE_BUCKETS,
+    bundle_infoplist_name = _BUNDLE_INFOPLIST_NAME,
+    datamodel_output_name = _datamodel_output_name,
     datamodels = _datamodels,
+    group_datamodel_files = _group_datamodel_files,
+    group_mergeable_strings_by_table = _group_mergeable_strings_by_table,
+    group_texture_atlas_files = _group_texture_atlas_files,
     infoplists = _infoplists,
+    mappingmodel_output_name = _mappingmodel_output_name,
     mergeable_strings = _mergeable_strings,
     mlmodels = _mlmodels,
     noop = _noop,
     plists_and_strings = _plists_and_strings,
     pngs = _pngs,
+    storyboard_output_name = _storyboard_output_name,
     storyboards = _storyboards,
+    texture_atlas_output_name = _texture_atlas_output_name,
     texture_atlases = _texture_atlases,
     xibs = _xibs,
 )

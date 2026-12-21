@@ -100,11 +100,9 @@ visibility([
 ])
 
 CACHEABLE_PROVIDER_FIELD_TO_ACTION = {
-    "datamodels": (resources_support.datamodels, True),
-    "infoplists": (resources_support.infoplists, False),
-    "plists": (resources_support.plists_and_strings, False),
-    "pngs": (resources_support.pngs, False),
-    "strings": (resources_support.plists_and_strings, False),
+    field: (bucket.process, bucket.requires_swift_module)
+    for field, bucket in resources_support.buckets.items()
+    if bucket.cacheable
 }
 
 _KNOWN_BINARY_ATTRS = ["deps", "avoid_deps"]

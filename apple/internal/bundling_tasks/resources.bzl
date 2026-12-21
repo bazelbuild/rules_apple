@@ -431,18 +431,8 @@ def _resources_bundling_task_impl(
     # Map of resource provider fields to a tuple that contains the method to use to process those
     # resources and a boolean indicating whether the Swift module is required for that processing.
     provider_field_to_action = {
-        "asset_catalogs": (resources_support.asset_catalogs, False),
-        "datamodels": (resources_support.datamodels, True),
-        "infoplists": (resources_support.infoplists, False),
-        "mergeable_strings": (resources_support.mergeable_strings, False),
-        "plists": (resources_support.plists_and_strings, False),
-        "pngs": (resources_support.pngs, False),
-        "processed": (resources_support.noop, False),
-        "storyboards": (resources_support.storyboards, True),
-        "strings": (resources_support.plists_and_strings, False),
-        "texture_atlases": (resources_support.texture_atlases, False),
-        "unprocessed": (resources_support.noop, False),
-        "xibs": (resources_support.xibs, True),
+        field: (bucket.process, bucket.requires_swift_module)
+        for field, bucket in resources_support.buckets.items()
     }
 
     # List containing all the files that the Apple bundler will bundle in their
