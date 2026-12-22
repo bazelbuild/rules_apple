@@ -394,6 +394,32 @@ ios_application(
 )
 
 ios_application(
+    name = "app_with_icon_bundles_and_xcassets",
+    app_icons = [
+        "//test/starlark_tests/resources:icon_bundle_assets",
+        "//test/starlark_tests/resources:icon_bundle_assets_alternative",
+    ],
+    bundle_id = "com.google.example",
+    families = [
+        "iphone",
+        "ipad",
+    ],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.icon_bundle_required,
+    primary_app_icon = "app_icon",
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    resources = [
+        "//test/starlark_tests/resources:assets",
+    ],
+    tags = common.fixture_tags,
+    deps = [
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+ios_application(
     name = "app_with_icon_bundle_only_for_low_minimum_os_version",
     app_icons = ["//test/starlark_tests/resources:icon_bundle_assets"],
     bundle_id = "com.google.example",

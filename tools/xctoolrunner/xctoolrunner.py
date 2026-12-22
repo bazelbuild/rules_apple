@@ -21,7 +21,7 @@ Usage:
   xctoolrunner [SUBCOMMAND] [<args>...]
 
 Subcommands:
-  actool [<args>...]
+  actool [--icon-bundle <path>]... [<args>...]
 
   coremlc [<args>...]
 
@@ -42,6 +42,7 @@ import re
 import shutil
 import struct
 import sys
+import tempfile
 
 from tools.wrapper_common import execute
 
@@ -389,8 +390,8 @@ def _canonicalize_car(path):
       f.write(canonical)
 
 
-def actool(_, toolargs):
-  """Assemble the call to "xcrun actool"."""
+def _run_actool(toolargs):
+  """Runs actool and normalizes the resulting asset catalog."""
   xcrunargs = ["xcrun", "actool"]
 
   _apply_realpath(toolargs)
@@ -428,6 +429,21 @@ def actool(_, toolargs):
       print(f"xctoolrunner: left {car} as actool wrote it: {e!r}",
             file=sys.stderr)
   return return_code
+
+
+def actool(args, toolargs):
+  """Assemble the call to "xcrun actool"."""
+  if not args or not args.icon_bundle:
+    return _run_actool(toolargs)
+
+  # icontool rejects symlinked files inside sandboxed .icon bundles. Keep
+  # each bundle's name intact and its staged copy alive across retries.
+  with tempfile.TemporaryDirectory() as work_dir:
+    for index, bundle in enumerate(args.icon_bundle):
+      staged = os.path.join(work_dir, str(index), os.path.basename(bundle))
+      shutil.copytree(bundle, staged, copy_function=shutil.copyfile)
+      toolargs.append(staged)
+    return _run_actool(toolargs)
 
 
 def coremlc(_, toolargs):
@@ -590,6 +606,10 @@ def main(argv):
   # ACTOOL Argument Parser
   actool_parser = subparsers.add_parser("actool")
   actool_parser.set_defaults(func=actool)
+  actool_parser.add_argument(
+      "--icon-bundle",
+      action="append",
+      help="An Icon Composer .icon bundle to stage before running actool.")
 
   # COREMLC Argument Parser
   coremlc_parser = subparsers.add_parser("coremlc")

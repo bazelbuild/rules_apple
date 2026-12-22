@@ -157,6 +157,58 @@ class TestIBTOOL(unittest.TestCase):
 
 class TestACTOOL(unittest.TestCase):
 
+  def testIconBundleRequiresPath(self):
+    with mock.patch("sys.stderr"):
+      with self.assertRaises(SystemExit) as result:
+        xctoolrunner.main(["actool", "--icon-bundle"])
+    self.assertEqual(result.exception.code, 2)
+
+  def testStagesIconBundlesAcrossRetries(self):
+    work_dir = tempfile.TemporaryDirectory()
+    self.addCleanup(work_dir.cleanup)
+    output_dir = os.path.join(work_dir.name, "out")
+    source = os.path.join(work_dir.name, "source")
+    with open(source, "wb") as f:
+      f.write(b"contents")
+
+    args = ["actool"]
+    bundle_names = ["App Icon.icon", "-Alternate.icon"]
+    for name in bundle_names:
+      bundle = os.path.join(work_dir.name, name)
+      os.makedirs(os.path.join(bundle, "Assets"))
+      os.symlink(source, os.path.join(bundle, "icon.json"))
+      os.symlink(source, os.path.join(bundle, "Assets", "layer.png"))
+      args.extend(["--icon-bundle", bundle])
+    args.extend(["--compile", output_dir, "Assets.xcassets"])
+
+    calls = []
+
+    def run_actool(argv, **kwargs):
+      self.assertEqual(
+          argv[:-2],
+          ["xcrun", "actool", "--compile", output_dir, "Assets.xcassets"])
+      staged = argv[-2:]
+      self.assertEqual([os.path.basename(p) for p in staged], bundle_names)
+      for bundle in staged:
+        for leaf in ("icon.json", "Assets/layer.png"):
+          path = os.path.join(bundle, leaf)
+          self.assertFalse(os.path.islink(path))
+          with open(path, "rb") as f:
+            self.assertEqual(f.read(), b"contents")
+      calls.append(staged)
+      return (1 if len(calls) == 1 else 0, "", "")
+
+    with mock.patch.object(
+        execute, "execute_and_filter_output", autospec=True,
+        side_effect=run_actool):
+      with self.assertRaises(SystemExit) as result:
+        xctoolrunner.main(args)
+    self.assertEqual(result.exception.code, 0)
+    self.assertEqual(len(calls), 2)
+    self.assertEqual(calls[0], calls[1])
+    for bundle in calls[0]:
+      self.assertFalse(os.path.exists(bundle))
+
   def testFilteringHidesSpurious76x76Notice(self):
     for slots in ("[][][]", "[][][][]"):
       with self.subTest(slots=slots):
