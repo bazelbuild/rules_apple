@@ -15,8 +15,22 @@
 """apple_bundle_version Starlark tests."""
 
 load(
+    "@apple_support//lib:apple_support.bzl",
+    "apple_support",
+)
+load(
+    "@bazel_skylib//lib:unittest.bzl",
+    "analysistest",
+    "asserts",
+    "unittest",
+)
+load(
     "//apple/build_settings:build_settings.bzl",
     "build_settings_labels",
+)
+load(
+    "//apple/internal:resource_actions.bzl",  # buildifier: disable=bzl-visibility
+    "resource_actions",
 )
 load(
     "//test/starlark_tests/rules:analysis_failure_message_test.bzl",
@@ -48,6 +62,689 @@ _analysis_asset_catalog_thinning_test = make_analysis_target_actions_test(
     config_settings = {
         build_settings_labels.thin_for_device_model: "iPhone14,6",
         build_settings_labels.thin_for_os_version: "15.0",
+    },
+)
+
+def _make_fake_args():
+    values = []
+
+    def _add(*args):
+        values.extend(args)
+
+    def _add_all(items, before_each = None, expand_directories = True, format_each = None):
+        for item in items:
+            if expand_directories and getattr(item, "is_directory", False):
+                fail("Directory File passed to add_all without expand_directories = False: {}".format(item))
+            value = item.path if hasattr(item, "path") else item
+            if format_each != None:
+                value = format_each % value
+            if before_each != None:
+                values.append(before_each)
+            values.append(value)
+
+    return struct(add = _add, add_all = _add_all, values = values)
+
+def _make_fake_actions(recorded_runs):
+    return struct(
+        args = _make_fake_args,
+        run = lambda **kwargs: recorded_runs.append(kwargs),
+    )
+
+def _make_mock_xcode(version):
+    return struct(
+        execution_info = lambda: {"requires-darwin": ""},
+        sdk_version_for_platform = lambda _platform: apple_common.dotted_version("27.0"),
+        xcode_version = lambda: version,
+    )
+
+def _ibtool_actool_sandbox_execution_requirements_unit_test_impl(ctx):
+    env = unittest.begin(ctx)
+
+    cases = [
+        (apple_common.dotted_version("26.6"), True),
+        (apple_common.dotted_version("26.6.0.17F113"), True),
+        (apple_common.dotted_version("26.9.9"), True),
+        (apple_common.dotted_version("27.0a1"), True),
+        (apple_common.dotted_version("27"), False),
+        (apple_common.dotted_version("27.0"), False),
+        (apple_common.dotted_version("27.0.0"), False),
+        (apple_common.dotted_version("27.0.0.27A5228h"), False),
+        (apple_common.dotted_version("27.0.0.27A266a"), False),
+        (apple_common.dotted_version("27.1.0.27A9275"), False),
+        (apple_common.dotted_version("27.2.0.27B52"), False),
+        (apple_common.dotted_version("28.0"), False),
+    ]
+    fake_build_settings = struct(
+        thin_for_device_model = None,
+        thin_for_os_version = None,
+    )
+
+    for version, expect_no_sandbox in cases:
+        recorded_runs = []
+        fake_actions = _make_fake_actions(recorded_runs)
+        platform_prerequisites = struct(
+            apple_fragment = struct(single_arch_platform = apple_support.platform.ios_simulator),
+            device_families = ["iphone"],
+            minimum_os = "15.0",
+            platform = apple_support.platform.ios_simulator,
+            platform_type = "ios",
+            xcode_version_config = _make_mock_xcode(version),
+        )
+
+        resource_actions.compile_asset_catalog(
+            actions = fake_actions,
+            alternate_icons = [],
+            alticonstool = None,
+            asset_files = [
+                struct(path = "pkg/Assets.xcassets/img.imageset/Contents.json"),
+                struct(path = "pkg/AppIcon.icon/icon.json"),
+                struct(path = "pkg/Stickers.xcstickers/Contents.json"),
+            ],
+            build_settings = fake_build_settings,
+            bundle_id = "com.google.example",
+            mac_exec_group = "apple_mac",
+            output_dir = struct(path = "out/xcassets"),
+            output_plist = struct(path = "out/xcassets-info.plist"),
+            platform_prerequisites = platform_prerequisites,
+            primary_icon_name = None,
+            product_type = "com.apple.product-type.application",
+            rule_label = ctx.label,
+            xctoolrunner = "xctoolrunner",
+        )
+        resource_actions.compile_storyboard(
+            actions = fake_actions,
+            input_file = struct(path = "pkg/main.storyboard", short_path = "pkg/main.storyboard"),
+            mac_exec_group = "apple_mac",
+            output_dir = struct(path = "out/main.storyboardc", dirname = "out"),
+            platform_prerequisites = platform_prerequisites,
+            xctoolrunner = "xctoolrunner",
+            swift_module = "MyModule",
+        )
+        resource_actions.link_storyboards(
+            actions = fake_actions,
+            mac_exec_group = "apple_mac",
+            output_dir = struct(path = "out/linked", dirname = "out"),
+            platform_prerequisites = platform_prerequisites,
+            xctoolrunner = "xctoolrunner",
+            storyboardc_dirs = [
+                struct(path = "out/main.storyboardc", is_directory = True),
+                struct(path = "out/launch.storyboardc", is_directory = True),
+            ],
+        )
+        resource_actions.compile_xib(
+            actions = fake_actions,
+            input_file = struct(path = "pkg/view.xib", short_path = "pkg/view.xib"),
+            mac_exec_group = "apple_mac",
+            output_dir = struct(path = "out/view", dirname = "out"),
+            platform_prerequisites = platform_prerequisites,
+            xctoolrunner = "xctoolrunner",
+            swift_module = "MyModule",
+        )
+
+        asserts.equals(
+            env,
+            ["AssetCatalogCompile", "StoryboardCompile", "StoryboardLink", "XibCompile"],
+            [run["mnemonic"] for run in recorded_runs],
+        )
+        expected_exec_reqs = {"requires-darwin": ""}
+        expected_env = {
+            "APPLE_SDK_PLATFORM": "iPhoneSimulator",
+            "APPLE_SDK_VERSION_OVERRIDE": "27.0",
+            "SWIFT_DETERMINISTIC_HASHING": "1",
+            "XCODE_VERSION_OVERRIDE": str(version),
+        }
+        if expect_no_sandbox:
+            expected_exec_reqs["no-sandbox"] = "1"
+        else:
+            expected_env["IBToolNeverDeque"] = "1"
+        expected_paths_by_mnemonic = {
+            "AssetCatalogCompile": [
+                "out/xcassets",
+                "out/xcassets-info.plist",
+                "pkg/Assets.xcassets",
+                "pkg/Stickers.xcstickers",
+            ],
+            "StoryboardCompile": [
+                "out",
+                "pkg/main.storyboard",
+            ],
+            "StoryboardLink": [
+                "out/linked",
+                "out/main.storyboardc",
+                "out/launch.storyboardc",
+            ],
+            "XibCompile": [
+                "out/view/view.nib",
+                "pkg/view.xib",
+            ],
+        }
+        for run in recorded_runs:
+            asserts.equals(
+                env,
+                expected_exec_reqs,
+                run["execution_requirements"],
+                "Unexpected execution_requirements for {} with Xcode {}".format(
+                    run["mnemonic"],
+                    version,
+                ),
+            )
+            asserts.equals(
+                env,
+                expected_env,
+                run["env"],
+                "Unexpected env for {} with Xcode {}".format(
+                    run["mnemonic"],
+                    version,
+                ),
+            )
+            argv = run["arguments"][0].values
+            absolute_args = [arg for arg in argv if arg.startswith("[ABSOLUTE]")]
+            expected_paths = expected_paths_by_mnemonic[run["mnemonic"]]
+            if expect_no_sandbox:
+                asserts.equals(
+                    env,
+                    ["[ABSOLUTE]" + path for path in expected_paths],
+                    absolute_args,
+                    "Unexpected '[ABSOLUTE]' args in {} argv for Xcode {} (got {})".format(
+                        run["mnemonic"],
+                        version,
+                        argv,
+                    ),
+                )
+            else:
+                asserts.equals(
+                    env,
+                    [],
+                    absolute_args,
+                    "Did not expect '[ABSOLUTE]' args in {} argv for Xcode {} (got {})".format(
+                        run["mnemonic"],
+                        version,
+                        absolute_args,
+                    ),
+                )
+                for path in expected_paths:
+                    asserts.true(
+                        env,
+                        path in argv,
+                        "Expected relative '{}' in {} argv for Xcode {} (got {})".format(
+                            path,
+                            run["mnemonic"],
+                            version,
+                            argv,
+                        ),
+                    )
+            if run["mnemonic"] == "AssetCatalogCompile":
+                asserts.true(
+                    env,
+                    "--icon-bundle" in argv,
+                    "Expected '--icon-bundle' in AssetCatalogCompile argv for Xcode {} (got {})".format(
+                        version,
+                        argv,
+                    ),
+                )
+                icon_idx = argv.index("--icon-bundle")
+                compile_idx = argv.index("--compile")
+                asserts.true(
+                    env,
+                    icon_idx < compile_idx,
+                    "Expected '--icon-bundle' before '--compile' for Xcode {} (got {})".format(
+                        version,
+                        argv,
+                    ),
+                )
+                asserts.equals(
+                    env,
+                    "pkg/AppIcon.icon",
+                    argv[icon_idx + 1],
+                    "Expected relative '--icon-bundle' arg for Xcode {} (got {})".format(
+                        version,
+                        argv,
+                    ),
+                )
+                asserts.equals(
+                    env,
+                    [],
+                    [arg for arg in argv[compile_idx:] if ".icon" in arg],
+                    "Did not expect positional '.icon' arg after '--compile' for Xcode {} (got {})".format(
+                        version,
+                        argv,
+                    ),
+                )
+
+    return unittest.end(env)
+
+_ibtool_actool_sandbox_execution_requirements_unit_test = unittest.make(
+    _ibtool_actool_sandbox_execution_requirements_unit_test_impl,
+)
+
+def _actool_icon_bundle_args_unit_test_impl(ctx):
+    env = unittest.begin(ctx)
+    fake_build_settings = struct(
+        thin_for_device_model = None,
+        thin_for_os_version = None,
+    )
+
+    def _run_actool(*, asset_files, minimum_os, primary_icon_name, version):
+        recorded_runs = []
+        platform_prerequisites = struct(
+            apple_fragment = struct(single_arch_platform = apple_support.platform.ios_simulator),
+            device_families = ["iphone"],
+            minimum_os = minimum_os,
+            platform = apple_support.platform.ios_simulator,
+            platform_type = "ios",
+            xcode_version_config = _make_mock_xcode(version),
+        )
+        resource_actions.compile_asset_catalog(
+            actions = _make_fake_actions(recorded_runs),
+            alternate_icons = [],
+            alticonstool = None,
+            asset_files = asset_files,
+            build_settings = fake_build_settings,
+            bundle_id = "com.google.example",
+            mac_exec_group = "apple_mac",
+            output_dir = struct(path = "out/xcassets"),
+            output_plist = struct(path = "out/xcassets-info.plist"),
+            platform_prerequisites = platform_prerequisites,
+            primary_icon_name = primary_icon_name,
+            product_type = "com.apple.product-type.application",
+            rule_label = ctx.label,
+            xctoolrunner = "xctoolrunner",
+        )
+        asserts.equals(env, 1, len(recorded_runs))
+        return recorded_runs[0]
+
+    # Case 1: .xcassets only should not emit --icon-bundle.
+    xcassets_only_run = _run_actool(
+        asset_files = [
+            struct(path = "pkg/Assets.xcassets/img.imageset/Contents.json"),
+        ],
+        minimum_os = "26.0",
+        primary_icon_name = None,
+        version = apple_common.dotted_version("27.0.0.27A266a"),
+    )
+    xcassets_only_argv = xcassets_only_run["arguments"][0].values
+    asserts.false(env, "--icon-bundle" in xcassets_only_argv)
+    asserts.equals(env, [], [arg for arg in xcassets_only_argv if arg.startswith("[ABSOLUTE]")])
+    compile_idx = xcassets_only_argv.index("--compile")
+    asserts.equals(
+        env,
+        ["--compile", "out/xcassets"],
+        xcassets_only_argv[compile_idx:][:2],
+    )
+    asserts.equals(
+        env,
+        "pkg/Assets.xcassets",
+        xcassets_only_argv[compile_idx:][-1],
+    )
+
+    # Case 2: .icon only with multiple leaf files should emit one --icon-bundle before --compile
+    # and no positional .icon arg across Xcode 26.6 and 27.0+.
+    for version, expect_no_sandbox in [
+        (apple_common.dotted_version("26.6.0.17F113"), True),
+        (apple_common.dotted_version("27.0.0.27A266a"), False),
+    ]:
+        icon_only_run = _run_actool(
+            asset_files = [
+                struct(path = "pkg/AppIcon.icon/icon.json"),
+                struct(path = "pkg/AppIcon.icon/Assets/layer.png"),
+            ],
+            minimum_os = "26.0",
+            primary_icon_name = None,
+            version = version,
+        )
+        expected_prefix = "[ABSOLUTE]" if expect_no_sandbox else ""
+        icon_only_argv = icon_only_run["arguments"][0].values
+        expected_abs = (
+            [
+                "[ABSOLUTE]out/xcassets",
+                "[ABSOLUTE]out/xcassets-info.plist",
+            ] if expect_no_sandbox else []
+        )
+        asserts.equals(
+            env,
+            expected_abs,
+            [arg for arg in icon_only_argv if arg.startswith("[ABSOLUTE]")],
+        )
+        compile_idx = icon_only_argv.index("--compile")
+        pre_compile = icon_only_argv[:compile_idx]
+        post_compile = icon_only_argv[compile_idx:]
+        asserts.equals(
+            env,
+            1,
+            len([arg for arg in pre_compile if arg == "--icon-bundle"]),
+        )
+        asserts.equals(env, ["--icon-bundle", "pkg/AppIcon.icon"], pre_compile[-2:])
+        asserts.equals(env, [], [arg for arg in post_compile if ".icon" in arg])
+        asserts.equals(
+            env,
+            ["--compile", expected_prefix + "out/xcassets"],
+            post_compile[:2],
+        )
+        asserts.equals(
+            env,
+            ["--output-partial-info-plist", expected_prefix + "out/xcassets-info.plist"],
+            post_compile[-2:],
+        )
+        asserts.equals(
+            env,
+            expect_no_sandbox,
+            "no-sandbox" in icon_only_run["execution_requirements"],
+        )
+        asserts.equals(
+            env,
+            None if expect_no_sandbox else "1",
+            icon_only_run["env"].get("IBToolNeverDeque"),
+        )
+
+    # Case 3: Interleaved .xcassets and multiple .icon bundles across Xcode 26.6 and 27.0+.
+    for version, expect_no_sandbox in [
+        (apple_common.dotted_version("26.6.0.17F113"), True),
+        (apple_common.dotted_version("27.0.0.27A266a"), False),
+    ]:
+        mixed_run = _run_actool(
+            asset_files = [
+                struct(path = "pkg/Assets.xcassets/img.imageset/Contents.json"),
+                struct(path = "pkg/AppIcon.icon/icon.json"),
+                struct(path = "pkg/AppIcon.icon/Assets/layer.png"),
+                struct(path = "pkg/Extra.xcassets/other.imageset/Contents.json"),
+                struct(path = "pkg/AltIcon.icon/icon.json"),
+                struct(path = "pkg/AltIcon.icon/Assets/alt.png"),
+            ],
+            minimum_os = "26.0",
+            primary_icon_name = "AppIcon",
+            version = version,
+        )
+        expected_prefix = "[ABSOLUTE]" if expect_no_sandbox else ""
+        mixed_argv = mixed_run["arguments"][0].values
+        compile_idx = mixed_argv.index("--compile")
+        pre_compile = mixed_argv[:compile_idx]
+        post_compile = mixed_argv[compile_idx:]
+        asserts.equals(
+            env,
+            2,
+            len([arg for arg in pre_compile if arg == "--icon-bundle"]),
+        )
+        asserts.equals(
+            env,
+            [
+                "--icon-bundle",
+                "pkg/AppIcon.icon",
+                "--icon-bundle",
+                "pkg/AltIcon.icon",
+            ],
+            pre_compile[-4:],
+        )
+        asserts.equals(env, [], [arg for arg in post_compile if ".icon" in arg])
+        asserts.equals(
+            env,
+            ["--compile", expected_prefix + "out/xcassets"],
+            post_compile[:2],
+        )
+        asserts.equals(
+            env,
+            "AppIcon",
+            post_compile[post_compile.index("--app-icon") + 1],
+        )
+        asserts.equals(
+            env,
+            "AltIcon",
+            post_compile[post_compile.index("--alternate-app-icon") + 1],
+        )
+        asserts.equals(
+            env,
+            expected_prefix + "out/xcassets-info.plist",
+            post_compile[post_compile.index("--output-partial-info-plist") + 1],
+        )
+        asserts.equals(
+            env,
+            [
+                expected_prefix + "pkg/Assets.xcassets",
+                expected_prefix + "pkg/Extra.xcassets",
+            ],
+            post_compile[-2:],
+        )
+        asserts.equals(
+            env,
+            expect_no_sandbox,
+            "no-sandbox" in mixed_run["execution_requirements"],
+        )
+        asserts.equals(
+            env,
+            None if expect_no_sandbox else "1",
+            mixed_run["env"].get("IBToolNeverDeque"),
+        )
+
+    # Case 4: Escape a leading dash in the bundle path while preserving the icon name.
+    dash_icon_run = _run_actool(
+        asset_files = [
+            struct(path = "-DashIcon.icon/icon.json"),
+        ],
+        minimum_os = "26.0",
+        primary_icon_name = None,
+        version = apple_common.dotted_version("27.0.0.27A266a"),
+    )
+    dash_icon_argv = dash_icon_run["arguments"][0].values
+    asserts.equals(env, [], [arg for arg in dash_icon_argv if arg.startswith("[ABSOLUTE]")])
+    compile_idx = dash_icon_argv.index("--compile")
+    pre_compile = dash_icon_argv[:compile_idx]
+    post_compile = dash_icon_argv[compile_idx:]
+    asserts.equals(
+        env,
+        1,
+        len([arg for arg in pre_compile if arg == "--icon-bundle"]),
+    )
+    asserts.equals(env, ["--icon-bundle", "./-DashIcon.icon"], pre_compile[-2:])
+    asserts.equals(env, [], [arg for arg in post_compile if ".icon" in arg])
+    asserts.equals(
+        env,
+        "-DashIcon",
+        post_compile[post_compile.index("--app-icon") + 1],
+    )
+
+    return unittest.end(env)
+
+_actool_icon_bundle_args_unit_test = unittest.make(
+    _actool_icon_bundle_args_unit_test_impl,
+)
+
+def _ibtool_actool_sandbox_actions_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    xcode_version = ctx.attr._xcode_config[apple_common.XcodeVersionConfig].xcode_version()
+    expect_no_sandbox = xcode_version < apple_common.dotted_version("27.0")
+
+    output_flag_by_mnemonic = {
+        "AssetCatalogCompile": "--compile",
+        "StoryboardCompile": "--compilation-directory",
+        "StoryboardLink": "--link",
+        "XibCompile": "--compile",
+    }
+    input_ext_by_mnemonic = {
+        "AssetCatalogCompile": (".xcassets", ".xcstickers"),
+        "StoryboardCompile": ".storyboard",
+        "StoryboardLink": ".storyboardc",
+        "XibCompile": ".xib",
+    }
+    target_actions = analysistest.target_actions(env)
+    for mnemonic in ctx.attr.target_mnemonics:
+        matching_actions = [a for a in target_actions if a.mnemonic == mnemonic]
+        asserts.true(
+            env,
+            bool(matching_actions),
+            "Could not find any matching actions for mnemonic: {}".format(mnemonic),
+        )
+        output_flag = output_flag_by_mnemonic[mnemonic]
+        input_ext = input_ext_by_mnemonic[mnemonic]
+        for action in matching_actions:
+            asserts.equals(
+                env,
+                "1",
+                action.env.get("SWIFT_DETERMINISTIC_HASHING"),
+                "Expected 'SWIFT_DETERMINISTIC_HASHING': '1' on {} (got {})".format(
+                    mnemonic,
+                    action.env,
+                ),
+            )
+            absolute_args = [arg for arg in action.argv if arg.startswith("[ABSOLUTE]")]
+            asserts.true(
+                env,
+                output_flag in action.argv,
+                "Expected '{}' in {} argv (got {})".format(output_flag, mnemonic, action.argv),
+            )
+            output_flag_idx = action.argv.index(output_flag)
+            asserts.true(
+                env,
+                output_flag_idx + 1 < len(action.argv),
+                "Expected value after '{}' in {} argv (got {})".format(
+                    output_flag,
+                    mnemonic,
+                    action.argv,
+                ),
+            )
+            output_arg = action.argv[output_flag_idx + 1]
+            expected_path_args = [output_arg]
+            if mnemonic == "AssetCatalogCompile":
+                icon_bundle_args = []
+                for idx, arg in enumerate(action.argv):
+                    if arg == "--icon-bundle":
+                        asserts.true(
+                            env,
+                            idx < output_flag_idx and idx + 1 < len(action.argv),
+                            "Expected '--icon-bundle <path>' before '--compile' on {} (got {})".format(
+                                mnemonic,
+                                action.argv,
+                            ),
+                        )
+                        icon_arg = action.argv[idx + 1]
+                        icon_bundle_args.append(icon_arg)
+                        asserts.true(
+                            env,
+                            bool(icon_arg) and
+                            not icon_arg.startswith("[ABSOLUTE]") and
+                            not icon_arg.startswith("/"),
+                            "Expected relative '--icon-bundle' arg on {} for Xcode {} (got {})".format(
+                                mnemonic,
+                                xcode_version,
+                                icon_arg,
+                            ),
+                        )
+                asserts.equals(
+                    env,
+                    ctx.attr.expected_icon_bundle_count,
+                    len(icon_bundle_args),
+                    "Unexpected '--icon-bundle' count on {} for Xcode {} (got {})".format(
+                        mnemonic,
+                        xcode_version,
+                        action.argv,
+                    ),
+                )
+                asserts.equals(
+                    env,
+                    [],
+                    [arg for arg in action.argv[output_flag_idx:] if arg.endswith(".icon")],
+                    "Did not expect positional '.icon' args after '--compile' on {} (got {})".format(
+                        mnemonic,
+                        action.argv,
+                    ),
+                )
+                if "--output-partial-info-plist" in action.argv:
+                    plist_flag_idx = action.argv.index("--output-partial-info-plist")
+                    asserts.true(
+                        env,
+                        plist_flag_idx + 1 < len(action.argv),
+                        "Expected value after '--output-partial-info-plist' on {} (got {})".format(
+                            mnemonic,
+                            action.argv,
+                        ),
+                    )
+                    expected_path_args.append(action.argv[plist_flag_idx + 1])
+            input_args = [arg for arg in action.argv if arg.endswith(input_ext)]
+            asserts.true(
+                env,
+                bool(input_args) or (
+                    mnemonic == "AssetCatalogCompile" and
+                    ctx.attr.expected_icon_bundle_count > 0
+                ),
+                "Expected '{}' path args on {} for Xcode {} (got {})".format(
+                    input_ext,
+                    mnemonic,
+                    xcode_version,
+                    action.argv,
+                ),
+            )
+            expected_path_args.extend(input_args)
+
+            # Bazel's Action exposes argv and env. The unit test above checks
+            # execution_requirements directly on the recorded actions.run calls.
+            if expect_no_sandbox:
+                asserts.false(
+                    env,
+                    "IBToolNeverDeque" in action.env,
+                    "Did not expect 'IBToolNeverDeque' on {} (got {})".format(
+                        mnemonic,
+                        action.env,
+                    ),
+                )
+                for path_arg in expected_path_args:
+                    asserts.true(
+                        env,
+                        path_arg.startswith("[ABSOLUTE]"),
+                        "Expected '[ABSOLUTE]' on {} path arg for Xcode {} (got {})".format(
+                            mnemonic,
+                            xcode_version,
+                            path_arg,
+                        ),
+                    )
+                asserts.equals(
+                    env,
+                    expected_path_args,
+                    absolute_args,
+                    "Unexpected '[ABSOLUTE]' path args on {} for Xcode {} (got {})".format(
+                        mnemonic,
+                        xcode_version,
+                        action.argv,
+                    ),
+                )
+            else:
+                asserts.equals(
+                    env,
+                    "1",
+                    action.env.get("IBToolNeverDeque"),
+                    "Expected 'IBToolNeverDeque': '1' on {} (got {})".format(
+                        mnemonic,
+                        action.env,
+                    ),
+                )
+                asserts.equals(
+                    env,
+                    [],
+                    absolute_args,
+                    "Did not expect '[ABSOLUTE]' path args on {} for Xcode {} (got {})".format(
+                        mnemonic,
+                        xcode_version,
+                        absolute_args,
+                    ),
+                )
+                for path_arg in expected_path_args:
+                    asserts.true(
+                        env,
+                        bool(path_arg) and not path_arg.startswith("/"),
+                        "Expected relative path arg on {} for Xcode {} (got {})".format(
+                            mnemonic,
+                            xcode_version,
+                            path_arg,
+                        ),
+                    )
+
+    return analysistest.end(env)
+
+_ibtool_actool_sandbox_actions_test = analysistest.make(
+    _ibtool_actool_sandbox_actions_test_impl,
+    attrs = apple_support.action_required_attrs() | {
+        "expected_icon_bundle_count": attr.int(default = 0),
+        "target_mnemonics": attr.string_list(mandatory = True),
+    },
+    config_settings = {
+        "//command_line_option:macos_cpus": "arm64",
     },
 )
 
@@ -334,6 +1031,29 @@ def ios_application_resources_test_suite(name):
             "CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName": "app_icon",
         },
         tags = [name] + common.fixture_tags,
+    )
+
+    # Tests multiple Icon Composer .icon bundles (primary + alternate) compiled alongside
+    # .xcassets resources.
+    archive_contents_test(
+        name = "{}_icon_bundles_and_xcassets_test".format(name),
+        build_type = "device",
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_icon_bundles_and_xcassets",
+        contains = [
+            "$BUNDLE_ROOT/Assets.car",
+        ],
+        plist_test_file = "$CONTENT_ROOT/Info.plist",
+        plist_test_values = {
+            "CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName": "app_icon",
+            "CFBundleIcons:CFBundleAlternateIcons:app_icon-bazel:CFBundleIconName": "app_icon-bazel",
+        },
+        text_test_file = "$BUNDLE_ROOT/Assets.car",
+        text_test_values = [
+            "app_icon",
+            "app_icon-bazel",
+            "star",
+        ],
+        tags = [name],
     )
 
     # Test a failure when the new icon composer bundles for Xcode 26 are mixed with a set of asset \
@@ -1185,6 +1905,34 @@ intended to be the primary app icon with the primary_app_icon attribute on the r
         tags = [name],
     )
 
+    # Tests Icon Composer .icon bundles are passed via --icon-bundle before --compile.
+    analysis_target_actions_test(
+        name = "{}_icon_bundle_actool_argv".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_icon_bundle",
+        target_mnemonic = "AssetCatalogCompile",
+        expected_argv = [
+            "--icon-bundle",
+            "test/starlark_tests/resources/app_icon.icon --compile",
+            "--app-icon app_icon",
+        ],
+        tags = [name],
+    )
+
+    analysis_target_actions_test(
+        name = "{}_icon_bundles_and_xcassets_actool_argv".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_icon_bundles_and_xcassets",
+        target_mnemonic = "AssetCatalogCompile",
+        expected_argv = [
+            "--icon-bundle",
+            "test/starlark_tests/resources/app_icon.icon --icon-bundle",
+            "test/starlark_tests/resources/app_icon-bazel.icon --compile",
+            "--app-icon app_icon",
+            "--alternate-app-icon app_icon-bazel",
+            "test/starlark_tests/resources/assets.xcassets",
+        ],
+        tags = [name],
+    )
+
     _analysis_asset_catalog_thinning_test(
         name = "{}_xcasset_actool_thinning_argv".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app",
@@ -1322,6 +2070,38 @@ intended to be the primary app icon with the primary_app_icon attribute on the r
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_transitive_swift_library_scoped_resources",
         target_mnemonic = "StoryboardCompile",
         expected_argv = ["--module EasyToSearchForModuleName"],
+        tags = [name],
+    )
+
+    # Verify that ibtool and actool actions omit "no-sandbox", set IBToolNeverDeque=1, and pass
+    # relative paths (without "[ABSOLUTE]") on Xcode 27.0+, and preserve "no-sandbox", pooled
+    # execution, and "[ABSOLUTE]" paths on older Xcodes.
+    _ibtool_actool_sandbox_execution_requirements_unit_test(
+        name = "{}_ibtool_actool_sandbox_execution_requirements_unit_test".format(name),
+        tags = [name],
+    )
+    _actool_icon_bundle_args_unit_test(
+        name = "{}_actool_icon_bundle_args_unit_test".format(name),
+        tags = [name],
+    )
+    _ibtool_actool_sandbox_actions_test(
+        name = "{}_ibtool_actool_sandbox_actions_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app",
+        target_mnemonics = [
+            "AssetCatalogCompile",
+            "StoryboardCompile",
+            "StoryboardLink",
+            "XibCompile",
+        ],
+        tags = [name],
+    )
+    _ibtool_actool_sandbox_actions_test(
+        name = "{}_icon_bundle_actool_sandbox_actions_test".format(name),
+        expected_icon_bundle_count = 2,
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_icon_bundles_and_xcassets",
+        target_mnemonics = [
+            "AssetCatalogCompile",
+        ],
         tags = [name],
     )
 

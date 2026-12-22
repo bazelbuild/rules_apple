@@ -47,12 +47,8 @@ load(
     "intermediates",
 )
 load(
-    "//apple/internal:shared_environment.bzl",
-    "shared_environment",
-)
-load(
-    "//apple/internal/utils:xctoolrunner.bzl",
-    xctoolrunner_support = "xctoolrunner",
+    ":ibtoold.bzl",
+    "ibtoold",
 )
 
 # TODO: b/425967223 - Rework the validation to better account for Xcode 26, and make it a bit more
@@ -554,14 +550,31 @@ def compile_asset_catalog(
     platform = platform_prerequisites.platform
     actool_platform = platform.name_in_plist.lower()
     xcode_config = platform_prerequisites.xcode_version_config
+    sandboxed = ibtoold.can_run_sandboxed(xcode_version_config = xcode_config)
+    asset_dirs = group_files_by_directory(
+        asset_files,
+        ["icon", "xcassets", "xcstickers"],
+        attr = "asset_catalogs",
+    ).keys()
+    icon_bundles = []
+    xcassets = []
+    for asset_dir in asset_dirs:
+        if asset_dir.endswith(".icon"):
+            # Keep argparse from treating a leading dash as another option.
+            icon_bundles.append("./" + asset_dir if asset_dir.startswith("-") else asset_dir)
+        else:
+            xcassets.append(asset_dir)
 
     args = actions.args()
     args.add("actool")
 
+    # icontool rejects symlinked files inside .icon bundles in the macOS sandbox.
+    args.add_all(icon_bundles, before_each = "--icon-bundle")
+
     # Standard actool options.
     args.add_all([
         "--compile",
-        xctoolrunner_support.prefixed_path(output_dir.path),
+        ibtoold.path_arg(output_dir.path, sandboxed = sandboxed),
         "--errors",
         "--warnings",
         "--notices",
@@ -612,7 +625,7 @@ def compile_asset_catalog(
         outputs.append(actool_output_plist)
         args.add_all([
             "--output-partial-info-plist",
-            xctoolrunner_support.prefixed_path(actool_output_plist.path),
+            ibtoold.path_arg(actool_output_plist.path, sandboxed = sandboxed),
         ])
 
     if build_settings.thin_for_device_model:
@@ -620,22 +633,20 @@ def compile_asset_catalog(
     if build_settings.thin_for_os_version:
         args.add("--filter-for-device-os-version", build_settings.thin_for_os_version)
 
-    xcassets = group_files_by_directory(
-        asset_files,
-        ["icon", "xcassets", "xcstickers"],
-        attr = "asset_catalogs",
-    ).keys()
+    args.add_all(xcassets, format_each = ibtoold.path_format(sandboxed = sandboxed))
 
-    args.add_all([xctoolrunner_support.prefixed_path(xcasset) for xcasset in xcassets])
+    env, execution_requirements = ibtoold.action_env_and_execution_requirements(
+        sandboxed = sandboxed,
+    )
 
     apple_support.run(
         actions = actions,
         arguments = [args],
         apple_fragment = platform_prerequisites.apple_fragment,
-        env = shared_environment.default_env,
+        env = env,
         exec_group = mac_exec_group,
         executable = xctoolrunner,
-        execution_requirements = {"no-sandbox": "1"},
+        execution_requirements = execution_requirements,
         inputs = asset_files,
         mnemonic = "AssetCatalogCompile",
         outputs = outputs,
