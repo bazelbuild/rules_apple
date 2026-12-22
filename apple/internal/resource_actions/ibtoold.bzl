@@ -26,9 +26,10 @@ load(
 visibility("private")
 
 # Minimum Xcode version where `ibtool` and `actool` no longer require CoreSimulator (`ibtool`
-# compiles UIKit documents via in-process toolchain mode and `actool` compiles non-macOS asset
-# catalogs via the bundled Lightweight Asset Runtime `AssetCatalogAgent-AssetRuntime`) and can run
-# sandboxed when `ibtoold` pooling is disabled via `IBToolNeverDeque`.
+# compiles UIKit documents via in-process toolchain mode and `actool` compiles asset catalogs
+# across all Apple platforms via the bundled Lightweight Asset Runtime
+# `AssetCatalogAgent-AssetRuntime`) and can run sandboxed when `ibtoold` pooling is disabled
+# via `IBToolNeverDeque`.
 _MIN_SANDBOXED_XCODE_VERSION = apple_common.dotted_version("27.0")
 
 # Environment for sandboxed `ibtoold`-backed actions. `IBToolNeverDeque=1` prevents `IBCLIClient`
