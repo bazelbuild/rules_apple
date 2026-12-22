@@ -1338,6 +1338,12 @@ with dependencies where applicable. Please add a bundle ID to your target defini
             owner = str(label),
             resources = common.top_level_resources,
         ))
+    if common.top_level_infoplists:
+        raw_resource_providers.append(resources.bucketize_typed(
+            bucket_type = "infoplists",
+            owner = str(label),
+            resources = common.top_level_infoplists,
+        ))
     framework_resource_info = (
         resources.merge_providers(
             default_owner = str(label),

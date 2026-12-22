@@ -148,6 +148,71 @@ _requires_manual_loading_debug_outputs_test = make_analysis_target_outputs_test(
     },
 )
 
+def _unloaded_framework_infoplist_resource_info_test_impl(ctx):
+    """Asserts `requires_manual_loading` propagates root `infoplists` and file-identity owners."""
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+
+    asserts.true(env, AppleResourceInfo in target, "Expected AppleResourceInfo on ios_framework.")
+    if AppleResourceInfo not in target:
+        return analysistest.end(env)
+
+    resource_info = target[AppleResourceInfo]
+    root_infoplists = [
+        f
+        for parent_dir, swift_module, files_depset in getattr(resource_info, "infoplists", [])
+        if parent_dir == None and swift_module == None
+        for f in files_depset.to_list()
+    ]
+    asserts.equals(
+        env,
+        sorted(ctx.attr.expected_infoplist_basenames),
+        sorted([f.basename for f in root_infoplists]),
+        "Unexpected root infoplists in AppleResourceInfo.infoplists.",
+    )
+
+    owners_by_identity = {}
+    for resource_identity, owner in resource_info.owners.to_list():
+        owners_by_identity.setdefault(resource_identity, []).append(owner)
+
+    expected_owner = str(target.label)
+    for f in root_infoplists:
+        identity = (f.is_source, f.is_directory, f.owner, f.short_path)
+        asserts.true(
+            env,
+            identity in owners_by_identity,
+            "Expected file_identity owner entry in AppleResourceInfo.owners for %r." % (identity,),
+        )
+        if identity in owners_by_identity:
+            asserts.true(
+                env,
+                expected_owner in owners_by_identity[identity],
+                "Expected %r to own %r, got %r." % (
+                    expected_owner,
+                    identity,
+                    owners_by_identity[identity],
+                ),
+            )
+    asserts.equals(
+        env,
+        [],
+        resource_info.unowned_resources.to_list(),
+        "Unloaded framework AppleResourceInfo must not leave top-level infoplists unowned.",
+    )
+
+    return analysistest.end(env)
+
+_unloaded_framework_infoplist_resource_info_test = analysistest.make(
+    _unloaded_framework_infoplist_resource_info_test_impl,
+    attrs = {
+        "expected_infoplist_basenames": attr.string_list(mandatory = True),
+    },
+    config_settings = {
+        "//command_line_option:macos_cpus": "arm64",
+        build_settings_labels.enable_wip_features: True,
+    },
+)
+
 def ios_unloaded_frameworks_test_suite(name):
     """Test suite for `ios_framework(requires_manual_loading = True)` and unloaded frameworks.
 
@@ -202,6 +267,13 @@ def ios_unloaded_frameworks_test_suite(name):
         name = "{}_requires_manual_loading_providers_test".format(name),
         expected_bundle_name = "FwUnloadedOnly",
         expected_requires_manual_loading = True,
+        target_under_test = "{}:framework_requires_manual_loading".format(_PKG),
+        tags = [name],
+    )
+
+    _unloaded_framework_infoplist_resource_info_test(
+        name = "{}_requires_manual_loading_infoplist_resource_info_test".format(name),
+        expected_infoplist_basenames = ["Info.plist"],
         target_under_test = "{}:framework_requires_manual_loading".format(_PKG),
         tags = [name],
     )
