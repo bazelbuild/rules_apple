@@ -2646,8 +2646,6 @@ ios_extension = rule_factory.create_apple_rule(
         ),
         rule_attrs.extensionkit_attrs(),
         rule_attrs.infoplist_attrs(),
-        # No-op; retained temporarily while remaining callers pass `ipa_post_processor = None`.
-        rule_attrs.ipa_post_processor_attrs(),
         rule_attrs.platform_attrs(
             platform_type = "ios",
             add_environment_plist = True,
