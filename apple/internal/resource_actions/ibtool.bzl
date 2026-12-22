@@ -23,12 +23,8 @@ load(
     "apple_support",
 )
 load(
-    "@build_bazel_rules_apple//apple/internal:shared_environment.bzl",
-    "shared_environment",
-)
-load(
-    "@build_bazel_rules_apple//apple/internal/utils:xctoolrunner.bzl",
-    xctoolrunner_support = "xctoolrunner",
+    "@build_bazel_rules_apple//apple/internal/resource_actions:ibtoold.bzl",
+    "ibtoold",
 )
 
 visibility("@build_bazel_rules_apple//apple/internal/...")
@@ -57,6 +53,9 @@ def compile_storyboard(
 
     min_os = platform_prerequisites.minimum_os
     families = platform_prerequisites.device_families
+    sandboxed = ibtoold.can_run_sandboxed(
+        xcode_version_config = platform_prerequisites.xcode_version_config,
+    )
 
     args = actions.args()
     args.add("ibtool")
@@ -72,7 +71,7 @@ def compile_storyboard(
     ])
     args.add(
         "--compilation-directory",
-        xctoolrunner_support.prefixed_path(output_dir.dirname),
+        ibtoold.path_arg(output_dir.dirname, sandboxed = sandboxed),
     )
 
     # Standard ibtool options.
@@ -84,17 +83,17 @@ def compile_storyboard(
     args.add("--auto-activate-custom-fonts")
     args.add("--output-format", "human-readable-text")
     args.add("--module", swift_module)
-    args.add(xctoolrunner_support.prefixed_path(input_file.path))
+    args.add(ibtoold.path_arg(input_file.path, sandboxed = sandboxed))
 
-    execution_requirements = {
-        "no-sandbox": "1",
-    }
+    env, execution_requirements = ibtoold.action_env_and_execution_requirements(
+        sandboxed = sandboxed,
+    )
 
     apple_support.run(
         actions = actions,
         arguments = [args],
         apple_platform_info = platform_prerequisites.apple_platform_info,
-        env = shared_environment.default_env,
+        env = env,
         executable = xctoolrunner,
         execution_requirements = execution_requirements,
         exec_group = mac_exec_group,
@@ -130,28 +129,36 @@ def link_storyboards(
 
     min_os = platform_prerequisites.minimum_os
     families = platform_prerequisites.device_families
+    sandboxed = ibtoold.can_run_sandboxed(
+        xcode_version_config = platform_prerequisites.xcode_version_config,
+    )
 
     args = actions.args()
     args.add("ibtool")
 
     # Custom xctoolrunner options.
-    args.add("--link", xctoolrunner_support.prefixed_path(output_dir.path))
+    args.add("--link", ibtoold.path_arg(output_dir.path, sandboxed = sandboxed))
 
     # Standard ibtool options.
     args.add("--minimum-deployment-target", min_os)
     args.add_all(families, before_each = "--target-device")
-    args.add_all([
-        xctoolrunner_support.prefixed_path(f.path)
-        for f in storyboardc_dirs
-    ])
+    args.add_all(
+        storyboardc_dirs,
+        expand_directories = False,
+        format_each = ibtoold.path_format(sandboxed = sandboxed),
+    )
+
+    env, execution_requirements = ibtoold.action_env_and_execution_requirements(
+        sandboxed = sandboxed,
+    )
 
     apple_support.run(
         actions = actions,
         arguments = [args],
         apple_platform_info = platform_prerequisites.apple_platform_info,
-        env = shared_environment.default_env,
+        env = env,
         executable = xctoolrunner,
-        execution_requirements = {"no-sandbox": "1"},
+        execution_requirements = execution_requirements,
         exec_group = mac_exec_group,
         inputs = storyboardc_dirs,
         mnemonic = "StoryboardLink",
@@ -183,6 +190,9 @@ def compile_xib(
 
     min_os = platform_prerequisites.minimum_os
     families = platform_prerequisites.device_families
+    sandboxed = ibtoold.can_run_sandboxed(
+        xcode_version_config = platform_prerequisites.xcode_version_config,
+    )
 
     nib_name = paths.replace_extension(paths.basename(input_file.short_path), ".nib")
 
@@ -192,24 +202,24 @@ def compile_xib(
     # Custom xctoolrunner options.
     args.add(
         "--compile",
-        xctoolrunner_support.prefixed_path(paths.join(output_dir.path, nib_name)),
+        ibtoold.path_arg(paths.join(output_dir.path, nib_name), sandboxed = sandboxed),
     )
 
     # Standard ibtool options.
     args.add("--minimum-deployment-target", min_os)
     args.add_all(families, before_each = "--target-device")
     args.add("--module", swift_module)
-    args.add(xctoolrunner_support.prefixed_path(input_file.path))
+    args.add(ibtoold.path_arg(input_file.path, sandboxed = sandboxed))
 
-    execution_requirements = {
-        "no-sandbox": "1",
-    }
+    env, execution_requirements = ibtoold.action_env_and_execution_requirements(
+        sandboxed = sandboxed,
+    )
 
     apple_support.run(
         actions = actions,
         arguments = [args],
         apple_platform_info = platform_prerequisites.apple_platform_info,
-        env = shared_environment.default_env,
+        env = env,
         executable = xctoolrunner,
         execution_requirements = execution_requirements,
         exec_group = mac_exec_group,

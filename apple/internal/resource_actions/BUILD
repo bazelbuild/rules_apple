@@ -14,11 +14,10 @@ bzl_library(
         "//apple/internal:__pkg__",
     ],
     deps = [
+        ":ibtoold",
         "//apple:utils",
         "//apple/internal:apple_product_type",
         "//apple/internal:bundling_support",
-        "//apple/internal:shared_environment",
-        "//apple/internal/utils:xctoolrunner",
         "@bazel_skylib//lib:paths",
         "@build_bazel_apple_support//lib:apple_support",
     ],
@@ -61,10 +60,18 @@ bzl_library(
         "//apple/internal:__pkg__",
     ],
     deps = [
-        "//apple/internal:shared_environment",
-        "//apple/internal/utils:xctoolrunner",
+        ":ibtoold",
         "@bazel_skylib//lib:paths",
         "@build_bazel_apple_support//lib:apple_support",
+    ],
+)
+
+bzl_library(
+    name = "ibtoold",
+    srcs = ["ibtoold.bzl"],
+    deps = [
+        "//apple/internal:shared_environment",
+        "//apple/internal/utils:xctoolrunner",
     ],
 )
 

@@ -35,12 +35,8 @@ load(
     "bundling_support",
 )
 load(
-    "@build_bazel_rules_apple//apple/internal:shared_environment.bzl",
-    "shared_environment",
-)
-load(
-    "@build_bazel_rules_apple//apple/internal/utils:xctoolrunner.bzl",
-    xctoolrunner_support = "xctoolrunner",
+    "@build_bazel_rules_apple//apple/internal/resource_actions:ibtoold.bzl",
+    "ibtoold",
 )
 
 visibility("@build_bazel_rules_apple//apple/internal/...")
@@ -444,13 +440,24 @@ def compile_asset_catalog(
     """
     platform = platform_prerequisites.platform
     actool_platform = platform.name_in_plist.lower()
-    xcassets = group_files_by_directory(
+    asset_dirs = group_files_by_directory(
         asset_files,
         ["icon", "xcassets"],
         attr = "asset_catalogs",
     ).keys()
+    icon_bundles = []
+    xcassets = []
+    for asset_dir in asset_dirs:
+        if asset_dir.endswith(".icon"):
+            icon_bundles.append(asset_dir)
+        else:
+            xcassets.append(asset_dir)
 
     allow_collisions = build_settings.allow_asset_catalog_collisions
+
+    sandboxed = ibtoold.can_run_sandboxed(
+        xcode_version_config = platform_prerequisites.xcode_version_config,
+    )
 
     args = actions.args()
     args.add("actool")
@@ -487,8 +494,12 @@ def compile_asset_catalog(
         "--mute-error=substring= is being set to 0xBAD4007.",
     ])
 
+    # Stage Icon Composer .icon bundles through xctoolrunner so symlinks are resolved before
+    # invoking actool/icontool (which rejects symlinked icon.json entries under macOS sandboxing).
+    args.add_all(icon_bundles, before_each = "--icon-bundle")
+
     # Standard actool options.
-    args.add("--compile", xctoolrunner_support.prefixed_path(output_dir.path))
+    args.add("--compile", ibtoold.path_arg(output_dir.path, sandboxed = sandboxed))
     args.add("--errors")
     args.add("--warnings")
     args.add("--notices")
@@ -515,7 +526,7 @@ def compile_asset_catalog(
         outputs.append(output_plist)
         args.add(
             "--output-partial-info-plist",
-            xctoolrunner_support.prefixed_path(output_plist.path),
+            ibtoold.path_arg(output_plist.path, sandboxed = sandboxed),
         )
 
     if build_settings.thin_for_device_model:
@@ -523,17 +534,17 @@ def compile_asset_catalog(
     if build_settings.thin_for_os_version:
         args.add("--filter-for-device-os-version", build_settings.thin_for_os_version)
 
-    args.add_all([xctoolrunner_support.prefixed_path(xcasset) for xcasset in xcassets])
+    args.add_all(xcassets, format_each = ibtoold.path_format(sandboxed = sandboxed))
 
-    execution_requirements = {
-        "no-sandbox": "1",
-    }
+    env, execution_requirements = ibtoold.action_env_and_execution_requirements(
+        sandboxed = sandboxed,
+    )
 
     apple_support.run(
         actions = actions,
         arguments = [args],
         apple_platform_info = platform_prerequisites.apple_platform_info,
-        env = shared_environment.default_env,
+        env = env,
         executable = xctoolrunner,
         execution_requirements = execution_requirements,
         exec_group = mac_exec_group,
