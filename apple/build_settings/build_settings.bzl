@@ -134,7 +134,7 @@ advertise their required App Intents aspect hints.
 Enables validating Apple Enhanced Security (`com.apple.security.hardened-process*`) entitlements
 against the target's provisioning profile via `plisttool`.
 """,
-        default = False,
+        default = True,
     ),
 }
 

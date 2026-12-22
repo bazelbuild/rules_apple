@@ -3596,9 +3596,6 @@ directories.
     apple_verification_test(
         name = "{}_validate_enhanced_security_entitlements_enabled_device_test".format(name),
         build_type = "device",
-        build_settings = {
-            build_settings_labels.validate_enhanced_security_entitlements: "True",
-        },
         target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
         verifier_script = "verifier_scripts/entitlements_verifier.sh",
         env = {
@@ -3622,9 +3619,6 @@ directories.
     apple_verification_test(
         name = "{}_validate_enhanced_security_entitlements_enabled_extracted_entitlements_device_test".format(name),
         build_type = "device",
-        build_settings = {
-            build_settings_labels.validate_enhanced_security_entitlements: "True",
-        },
         target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app_with_extracted_entitlements",
         verifier_script = "verifier_scripts/entitlements_verifier.sh",
         env = {
@@ -3657,9 +3651,6 @@ directories.
     apple_verification_test(
         name = "{}_extracted_entitlements_without_enhanced_security_strips_all_secure_feature_keys_device_test".format(name),
         build_type = "device",
-        build_settings = {
-            build_settings_labels.validate_enhanced_security_entitlements: "True",
-        },
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_extracted_entitlements_without_enhanced_security",
         verifier_script = "verifier_scripts/entitlements_verifier.sh",
         env = {
@@ -3693,9 +3684,6 @@ directories.
     apple_verification_test(
         name = "{}_adopt_guard_objects_extracted_entitlements_strips_no_guard_objects_device_test".format(name),
         build_type = "device",
-        build_settings = {
-            build_settings_labels.validate_enhanced_security_entitlements: "True",
-        },
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_adopt_guard_objects_with_extracted_entitlements",
         verifier_script = "verifier_scripts/entitlements_verifier.sh",
         env = {
@@ -3748,9 +3736,6 @@ directories.
     apple_verification_test(
         name = "{}_validate_enhanced_security_entitlements_enabled_unmodified_profile_simulator_test".format(name),
         build_type = "simulator",
-        build_settings = {
-            build_settings_labels.validate_enhanced_security_entitlements: "True",
-        },
         target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app_without_enhanced_security_profile",
         verifier_script = "verifier_scripts/entitlements_verifier.sh",
         env = {
@@ -3769,9 +3754,6 @@ directories.
     apple_verification_test(
         name = "{}_validate_enhanced_security_entitlements_enabled_without_profile_simulator_test".format(name),
         build_type = "simulator",
-        build_settings = {
-            build_settings_labels.validate_enhanced_security_entitlements: "True",
-        },
         target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app_no_entitlements_no_profile",
         verifier_script = "verifier_scripts/entitlements_verifier.sh",
         env = {

@@ -2475,9 +2475,9 @@ Apple enhanced security features were requested, but the build is missing the re
     )
 
     enhanced_security_entitlements_options_action_test(
-        name = "{}_validate_enhanced_security_entitlements_default_disabled_action_test".format(name),
+        name = "{}_validate_enhanced_security_entitlements_default_enabled_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
-        expect_enhanced_security_keys_in_extra_keys = False,
+        expect_enhanced_security_keys_in_extra_keys = True,
         expected_strip_disallowed_secure_features_keys = "omitted",
         tags = [name],
     )
@@ -2506,9 +2506,9 @@ Apple enhanced security features were requested, but the build is missing the re
     )
 
     enhanced_security_entitlements_options_action_test(
-        name = "{}_validate_enhanced_security_entitlements_default_disabled_on_ios_action_test".format(name),
+        name = "{}_validate_enhanced_security_entitlements_default_enabled_on_ios_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app",
-        expect_enhanced_security_keys_in_extra_keys = False,
+        expect_enhanced_security_keys_in_extra_keys = True,
         expected_allowed_secure_features_keys = [
             "com.apple.security.hardened-process",
             "com.apple.security.hardened-process.enhanced-security-version-string",
@@ -2537,7 +2537,7 @@ Apple enhanced security features were requested, but the build is missing the re
         tags = [name],
     )
 
-    enhanced_security_entitlements_options_enabled_action_test(
+    enhanced_security_entitlements_options_action_test(
         name = "{}_extracted_entitlements_strips_disallowed_secure_features_keys_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:simple_enhanced_security_app_with_extracted_entitlements",
         expect_enhanced_security_keys_in_extra_keys = True,
@@ -2552,7 +2552,7 @@ Apple enhanced security features were requested, but the build is missing the re
         tags = [name],
     )
 
-    enhanced_security_entitlements_options_enabled_action_test(
+    enhanced_security_entitlements_options_action_test(
         name = "{}_extracted_entitlements_without_secure_feature_entitlements_strips_all_keys_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_extracted_entitlements_without_enhanced_security",
         expect_empty_allowed_secure_features_keys = True,
@@ -2561,7 +2561,7 @@ Apple enhanced security features were requested, but the build is missing the re
         tags = [name],
     )
 
-    enhanced_security_entitlements_options_enabled_action_test(
+    enhanced_security_entitlements_options_action_test(
         name = "{}_adopt_guard_objects_extracted_entitlements_strips_no_guard_objects_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_adopt_guard_objects_with_extracted_entitlements",
         expect_enhanced_security_keys_in_extra_keys = True,
@@ -2573,7 +2573,7 @@ Apple enhanced security features were requested, but the build is missing the re
         tags = [name],
     )
 
-    enhanced_security_entitlements_options_enabled_action_test(
+    enhanced_security_entitlements_options_action_test(
         name = "{}_without_entitlements_or_profile_omits_strip_disallowed_secure_features_keys_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app_without_entitlements_or_profile",
         expect_enhanced_security_keys_in_extra_keys = True,
@@ -2592,9 +2592,6 @@ Apple enhanced security features were requested, but the build is missing the re
     apple_verification_test(
         name = "{}_validate_enhanced_security_entitlements_enabled_device_test".format(name),
         build_type = "device",
-        build_settings = {
-            build_settings_labels.validate_enhanced_security_entitlements: "True",
-        },
         target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app",
         verifier_script = "verifier_scripts/entitlements_verifier.sh",
         env = {
@@ -2636,9 +2633,6 @@ Apple enhanced security features were requested, but the build is missing the re
     apple_verification_test(
         name = "{}_validate_enhanced_security_entitlements_enabled_without_profile_device_test".format(name),
         build_type = "device",
-        build_settings = {
-            build_settings_labels.validate_enhanced_security_entitlements: "True",
-        },
         target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_app_without_entitlements_or_profile",
         verifier_script = "verifier_scripts/entitlements_verifier.sh",
         env = {
@@ -2656,7 +2650,7 @@ Apple enhanced security features were requested, but the build is missing the re
         tags = [name],
     )
 
-    enhanced_security_entitlements_options_action_test(
+    enhanced_security_entitlements_options_disabled_action_test(
         name = "{}_checked_allocations_always_matched_profile_keys_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:simple_enhanced_security_checked_allocations_app",
         expect_enhanced_security_keys_in_extra_keys = False,
@@ -2682,7 +2676,7 @@ Apple enhanced security features were requested, but the build is missing the re
         tags = [name],
     )
 
-    enhanced_security_entitlements_options_action_test(
+    enhanced_security_entitlements_options_disabled_action_test(
         name = "{}_checked_allocations_always_matched_profile_keys_on_ios_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations",
         expect_enhanced_security_keys_in_extra_keys = False,
@@ -2692,7 +2686,7 @@ Apple enhanced security features were requested, but the build is missing the re
         tags = [name],
     )
 
-    enhanced_security_entitlements_options_action_test(
+    enhanced_security_entitlements_options_disabled_action_test(
         name = "{}_checked_allocations_all_subfeatures_always_matched_profile_keys_on_ios_action_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_checked_allocations_all_subfeatures",
         expect_enhanced_security_keys_in_extra_keys = False,
