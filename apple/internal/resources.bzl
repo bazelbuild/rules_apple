@@ -36,23 +36,24 @@ During propagation, each target will need to merge multiple AppleResourceInfo pr
 from dependencies. Merging will then aggressively minimize the tuples in order to only have one
 tuple per parent_dir per swift_module per bucket.
 
-AppleResourceInfo also has a `owners` field which contains a map with the short paths of every
-resource in the buckets as keys, and a depset of the targets that declare usage as owner of that
-resource as values. This dictionary is meant to be used during the deduplication phase, to account
-for each usage of the resources in the dependency graph and avoid deduplication if the resource is
-used in code higher level bundles. With this, every target is certain that the resource they
-reference will be packaged in the same bundle as the code they implement, ensuring that
-`[NSBundle bundleForClass:[self class]]` will always return a bundle containing the requested
-resource.
+AppleResourceInfo also has an `owners` field containing a depset of `(resource_identity, owner)`
+pairs (with `resource_identity` from `resources_support.file_identity`) associating each resource in
+the buckets with the targets that declare usage as owner of that resource. These ownership pairs are
+used during the deduplication phase to account for each usage of the resources in the dependency
+graph and avoid deduplication if the resource is used in code in higher-level bundles. With this,
+every target is certain that the resource they reference will be packaged in the same bundle as the
+code they implement, ensuring that `[NSBundle bundleForClass:[self class]]` will always return a
+bundle containing the requested resource.
 
-In some cases the value for certain keys in `owners` may be None. This value is used to signal that
-the target referencing the resource should not be considered the owner, and that the next target in
-the dependency chain that can own resources should set itself as the owner. A good example of this
-is is the apple_bundle_import rule. This rule doesn't contain any code, so the resources represented
-by these targets should not be bound to the apple_bundle_import target, as they should be marked as
-being owned by the objc_library or swift_library targets that reference them.
+In some cases a resource has no initial owner and is recorded in `unowned_resources` rather than
+`owners`. This signals that the target referencing the resource should not be considered the owner,
+and that the next target in the dependency chain that can own resources should set itself as the
+owner. A good example of this is the apple_bundle_import rule. This rule doesn't contain any code,
+so the resources represented by these targets should not be bound to the apple_bundle_import target,
+as they should be marked as being owned by the objc_library or swift_library targets that reference
+them.
 
-The None values in the `owners` dictionary are then replaced with a default owner in the
+Entries in `unowned_resources` are then assigned a default owner in `owners` by the
 `merge_providers` method, which should be called to merge a list of providers into a single
 AppleResourceInfo provider to be returned as the provider of the target, and to bundle the
 resources contained within in the top-level bundling rules.
@@ -231,11 +232,12 @@ def _bucketize_data(
         for resource in target.files.to_list():
             # Local cache of the resource short path since it gets used quite a bit below.
             resource_short_path = resource.short_path
+            resource_identity = resources_support.file_identity(resource)
 
             if owner:
-                owners.append((resource_short_path, owner))
+                owners.append((resource_identity, owner))
             else:
-                unowned_resources.append(resource_short_path)
+                unowned_resources.append(resource_identity)
 
             if types.is_string(parent_dir_param) or parent_dir_param == None:
                 parent = parent_dir_param
@@ -398,10 +400,11 @@ def _bucketize_typed_data(
 
     for resource in all_resources:
         resource_short_path = resource.short_path
+        resource_identity = resources_support.file_identity(resource)
         if owner:
-            owners.append((resource_short_path, owner))
+            owners.append((resource_identity, owner))
         else:
-            unowned_resources.append(resource_short_path)
+            unowned_resources.append(resource_identity)
 
         if types.is_string(parent_dir_param) or parent_dir_param == None:
             parent = parent_dir_param
@@ -561,10 +564,11 @@ def _process_bucketized_data(
             # Add owners information for each of the processed files.
             for _, _, processed_files in result.files:
                 for processed_file in processed_files.to_list():
+                    processed_identity = resources_support.file_identity(processed_file)
                     if processing_owner:
-                        bucketized_owners.append((processed_file.short_path, processing_owner))
+                        bucketized_owners.append((processed_identity, processing_owner))
                     else:
-                        unowned_resources.append(processed_file.short_path)
+                        unowned_resources.append(processed_identity)
 
     return new_appleresourceinfo(
         owners = depset(bucketized_owners),
@@ -750,7 +754,7 @@ def _merge_providers(*, default_owner = None, providers, validate_all_resources_
         for field in fields:
             buckets.setdefault(field, []).extend(getattr(provider, field))
 
-    # unowned_resources is a depset of resource paths.
+    # unowned_resources is a depset of zero-`File` resource identities.
     unowned_resources = depset(transitive = [provider.unowned_resources for provider in providers])
 
     # processed_origins is a depset of `(processed_identity, (source_bucket, origin_identities))`
@@ -765,7 +769,7 @@ def _merge_providers(*, default_owner = None, providers, validate_all_resources_
     else:
         processed_origins = None
 
-    # owners is a depset of (resource_path, owner) pairs.
+    # owners is a depset of `(resource_identity, owner)` pairs.
     transitive_owners = [provider.owners for provider in providers]
 
     # If owner is set, this rule now owns all previously unowned resources.

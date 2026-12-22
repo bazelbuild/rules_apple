@@ -50,6 +50,7 @@ load(
 load(
     "//test/starlark_tests/rules:resource_deduplication_helpers.bzl",
     "aliased_file_resource",
+    "alternate_config_framework_wrapper",
     "generated_directory_resource",
 )
 load(
@@ -617,6 +618,149 @@ ios_application(
 bool_flag(
     name = "resource_deduplication_alternate_config",
     build_setting_default = False,
+)
+
+config_setting(
+    name = "resource_deduplication_alternate_config_enabled",
+    flag_values = {
+        ":resource_deduplication_alternate_config": "True",
+    },
+)
+
+aliased_file_resource(
+    name = "aliased_avoid_producer_a",
+    content = "from_framework\n",
+    output_name = "aliased_avoid.txt",
+    tags = common.fixture_tags,
+)
+
+aliased_file_resource(
+    name = "aliased_avoid_producer_b",
+    content = "from_app\n",
+    output_name = "aliased_avoid.txt",
+    tags = common.fixture_tags,
+    use_alternate_config = True,
+)
+
+apple_resource_group(
+    name = "aliased_avoid_unowned_group",
+    resources = select({
+        ":resource_deduplication_alternate_config_enabled": [":aliased_avoid_producer_a"],
+        "//conditions:default": [":aliased_avoid_producer_b"],
+    }),
+    tags = common.fixture_tags,
+)
+
+objc_library(
+    name = "aliased_avoid_owner_lib",
+    srcs = [
+        "//test/starlark_tests/resources:shared.h",
+        "//test/starlark_tests/resources:shared.m",
+    ],
+    data = [":aliased_avoid_unowned_group"],
+    tags = common.fixture_tags,
+)
+
+ios_framework(
+    name = "aliased_avoid_framework",
+    bundle_id = "com.google.example.aliasedavoidframework",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    tags = common.fixture_tags,
+    deps = [":aliased_avoid_owner_lib"],
+)
+
+alternate_config_framework_wrapper(
+    name = "aliased_avoid_framework_alternate",
+    tags = common.fixture_tags,
+    target = ":aliased_avoid_framework",
+    use_alternate_config = True,
+)
+
+ios_application(
+    name = "app_with_aliased_avoid_framework",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    frameworks = [":aliased_avoid_framework_alternate"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    tags = common.fixture_tags,
+    deps = [
+        ":aliased_avoid_owner_lib",
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
+)
+
+aliased_file_resource(
+    name = "avoid_root_dir_file",
+    content = "root_dir_avoid_test\n",
+    output_name = "root/avoid_root_collision.txt",
+    tags = common.fixture_tags,
+)
+
+apple_resource_group(
+    name = "avoid_root_dir_group",
+    resources = select({
+        ":resource_deduplication_alternate_config_enabled": [],
+        "//conditions:default": [":avoid_root_dir_file"],
+    }),
+    structured_resources = select({
+        ":resource_deduplication_alternate_config_enabled": [":avoid_root_dir_file"],
+        "//conditions:default": [],
+    }),
+    tags = common.fixture_tags,
+)
+
+objc_library(
+    name = "avoid_root_dir_owner_lib",
+    srcs = [
+        "//test/starlark_tests/resources:shared.h",
+        "//test/starlark_tests/resources:shared.m",
+    ],
+    data = [":avoid_root_dir_group"],
+    tags = common.fixture_tags,
+)
+
+ios_framework(
+    name = "avoid_root_dir_framework",
+    bundle_id = "com.google.example.avoidrootdirframework",
+    families = ["iphone"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    tags = common.fixture_tags,
+    deps = [":avoid_root_dir_owner_lib"],
+)
+
+alternate_config_framework_wrapper(
+    name = "avoid_root_dir_framework_alternate",
+    tags = common.fixture_tags,
+    target = ":avoid_root_dir_framework",
+    use_alternate_config = True,
+)
+
+ios_application(
+    name = "app_with_avoid_root_dir_framework",
+    bundle_id = "com.google.example",
+    families = ["iphone"],
+    frameworks = [":avoid_root_dir_framework_alternate"],
+    infoplists = [
+        "//test/starlark_tests/resources:Info.plist",
+    ],
+    minimum_os_version = common.min_os_ios.min_deployment_target,
+    provisioning_profile = "//test/testdata/provisioning:integration_testing_ios.mobileprovision",
+    tags = common.fixture_tags,
+    deps = [
+        ":avoid_root_dir_owner_lib",
+        "//test/starlark_tests/resources:objc_main_lib",
+    ],
 )
 
 aliased_file_resource(

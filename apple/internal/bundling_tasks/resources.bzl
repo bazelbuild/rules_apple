@@ -128,10 +128,11 @@ def _merge_root_infoplists(
     return [(location, None, depset(direct = files))]
 
 def _expand_owners(*, owners):
-    """Converts a depset of (path, owner) to a dict of paths to dict of owners.
+    """Converts a depset of `(resource_identity, owner)` pairs to a dict of identity to owners.
 
     Args:
-      owners: A depset of (path, owner) pairs.
+      owners: A depset of `(resource_identity, owner)` pairs where each identity is produced by
+          `resources_support.file_identity`.
     """
     dict = {}
     for resource, owner in owners.to_list():
@@ -207,8 +208,11 @@ def _deduplicate(
     avoid_dict = {}
     if avoid_provider and hasattr(avoid_provider, field):
         for parent_dir, swift_module, files in getattr(avoid_provider, field):
-            key = "%s_%s" % (parent_dir or "root", swift_module or "root")
-            avoid_dict[key] = {x.short_path: None for x in files.to_list()}
+            key = (parent_dir or "", swift_module or "")
+            avoid_dict.setdefault(key, set()).update([
+                resources_support.file_identity(x)
+                for x in files.to_list()
+            ])
 
     # Get the resources to keep, compare them to the avoid_dict under the same
     # key, and remove the duplicated file references. Then recreate the original
@@ -216,7 +220,7 @@ def _deduplicate(
     deduped_tuples = []
 
     for parent_dir, swift_module, files in getattr(resources_provider, field):
-        key = "%s_%s" % (parent_dir or "root", swift_module or "root")
+        key = (parent_dir or "", swift_module or "")
 
         # Set of zero-`File` canonical identities marking files already seen to deduplicate
         # generated files that may appear more than once across split architectures without
@@ -237,7 +241,7 @@ def _deduplicate(
                     locales_dropped.add(locale)
                     continue
             multi_architecture_deduplication_set.add(identity)
-            if key in avoid_dict and short_path in avoid_dict[key]:
+            if key in avoid_dict and identity in avoid_dict[key]:
                 # If the resource file is present in the provider of resources to avoid, we compare
                 # the owners of the resource through the owners dictionaries of the providers. If
                 # there are owners present in resources_provider which are not present in
@@ -246,8 +250,8 @@ def _deduplicate(
                 # add the resource to be bundled in the bundle represented by resource_provider.
                 deduped_owners = [
                     o
-                    for o in owners[short_path]
-                    if o not in avoid_owners[short_path]
+                    for o in owners[identity]
+                    if o not in avoid_owners[identity]
                 ]
                 if not deduped_owners:
                     continue

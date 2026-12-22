@@ -46,6 +46,10 @@ load(
     "archive_contents_test",
 )
 load(
+    "//test/starlark_tests/rules:resource_deduplication_helpers.bzl",
+    "analysis_resource_owners_identity_test",
+)
+load(
     ":common.bzl",
     "common",
 )
@@ -1318,6 +1322,66 @@ Each apple_bundle_import target must reference files from a single .bundle direc
         name = "{}_aliased_short_path_text_not_conflated_test".format(name),
         expected_error = 'Multiple files would be placed at "Payload/app_with_aliased_short_path_text_fail.app/aliased_generated.txt" in the bundle',
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_aliased_short_path_text_fail",
+        tags = [name],
+    )
+
+    # Tests that `avoid_provider`, `owners`, and `unowned_resources` do not drop an app resource
+    # when an embedded framework owns a distinct producer sharing the same `short_path` and owner
+    # target label under an alternate configuration.
+    archive_contents_test(
+        name = "{}_aliased_short_path_avoid_provider_keeps_app_copy_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$BUNDLE_ROOT/aliased_avoid.txt",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_aliased_avoid_framework",
+        text_test_file = "$BUNDLE_ROOT/aliased_avoid.txt",
+        text_test_values = ["from_app"],
+        tags = [name],
+    )
+
+    archive_contents_test(
+        name = "{}_aliased_short_path_avoid_provider_keeps_framework_copy_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$BUNDLE_ROOT/aliased_avoid.txt",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:aliased_avoid_framework_alternate",
+        text_test_file = "$BUNDLE_ROOT/aliased_avoid.txt",
+        text_test_values = ["from_framework"],
+        tags = [name],
+    )
+
+    analysis_resource_owners_identity_test(
+        name = "{}_resource_owners_uses_file_identity_test".format(name),
+        expected_owner_entries = {
+            "/aliased_avoid.txt": ":aliased_avoid_producer_a|:aliased_avoid_owner_lib",
+        },
+        expected_unowned_count = 0,
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:aliased_avoid_framework_alternate",
+        tags = [name],
+    )
+
+    # Tests that `avoid_dict` keys `(parent_dir, swift_module)` as a tuple rather than a formatted
+    # string so a framework's structured resource under `root/` does not collide with and drop the
+    # host app's bundle-root copy of the same file.
+    archive_contents_test(
+        name = "{}_avoid_provider_root_dir_does_not_collide_with_bundle_root_app_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$BUNDLE_ROOT/avoid_root_collision.txt",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_avoid_root_dir_framework",
+        tags = [name],
+    )
+
+    archive_contents_test(
+        name = "{}_avoid_provider_root_dir_does_not_collide_with_bundle_root_framework_test".format(name),
+        build_type = "simulator",
+        contains = [
+            "$BUNDLE_ROOT/root/avoid_root_collision.txt",
+        ],
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:avoid_root_dir_framework_alternate",
         tags = [name],
     )
 
