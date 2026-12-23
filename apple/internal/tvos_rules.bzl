@@ -767,6 +767,7 @@ def _tvos_framework_impl(ctx):
                 resource_deps,
                 AppleEmbeddedFrameworkBundleInfo,
             ),
+            framework_bundle_name = bundle_name + bundle_extension,
             frameworks = [archive],
             signed_frameworks = depset(signed_frameworks),
         ),

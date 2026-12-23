@@ -1048,6 +1048,7 @@ def _macos_framework_impl(ctx):
             ),
             framework_bundle_name = bundle_name + bundle_extension,
             frameworks = [archive_for_embedding],
+            propagate_bundle_symlinks = True,
             signed_frameworks = depset(signed_frameworks),
         ),
         bundling_tasks.framework_provider(

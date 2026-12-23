@@ -40,6 +40,7 @@ def _embedded_bundles_bundling_task_impl(
         embeddable_providers,
         embedded_framework_providers,
         framework_bundle_name,
+        propagate_bundle_symlinks,
         signed_frameworks,
         **input_bundles_by_type):
     """Implementation for the embedded bundles processing bundling task."""
@@ -145,6 +146,23 @@ def _embedded_bundles_bundling_task_impl(
         # If no transitive signed frameworks were found, pass signed_frameworks.
         embeddedable_info_fields["signed_frameworks"] = signed_frameworks
 
+    # Collect canonical `<bundle_name><bundle_extension>` names for embedded frameworks
+    # unconditionally (independent of whether they were pre-signed).
+    transitive_framework_bundle_name_depsets = []
+    if not bundle_embedded_bundles:
+        for provider in embeddable_providers:
+            if hasattr(provider, "framework_bundle_names") and provider.framework_bundle_names:
+                transitive_framework_bundle_name_depsets.append(provider.framework_bundle_names)
+        for provider in embedded_framework_providers:
+            if hasattr(provider, "framework_bundle_names") and provider.framework_bundle_names:
+                transitive_framework_bundle_name_depsets.append(provider.framework_bundle_names)
+    direct_framework_bundle_names = [framework_bundle_name] if framework_bundle_name else []
+    if direct_framework_bundle_names or transitive_framework_bundle_name_depsets:
+        embeddedable_info_fields["framework_bundle_names"] = depset(
+            direct_framework_bundle_names,
+            transitive = transitive_framework_bundle_name_depsets,
+        )
+
     # Collect transitive framework bundle symlinks (such as macOS versioned framework symlinks)
     # so tree-artifact top-level bundles can include embedded framework symlinks in their dossiers.
     transitive_framework_symlink_depsets = []
@@ -178,7 +196,7 @@ def _embedded_bundles_bundling_task_impl(
                 task_output_fields["embedded_bundle_symlinks"] = embedded_bundle_symlinks
         transitive_framework_symlink_depsets = []
 
-    if not bundle_embedded_bundles and framework_bundle_name:
+    if not bundle_embedded_bundles and propagate_bundle_symlinks and framework_bundle_name:
         def _build_deferred_providers(*, bundle_symlinks = []):
             direct_symlinks = [
                 struct(
@@ -199,6 +217,7 @@ def _embedded_bundles_bundling_task_impl(
                 AppleEmbeddableInfo(**fields),
                 AppleEmbeddedFrameworkBundleInfo(
                     frameworks = fields.get("frameworks", depset()),
+                    framework_bundle_names = fields.get("framework_bundle_names", depset()),
                     framework_bundle_symlinks = all_framework_symlinks,
                     signed_frameworks = fields.get("signed_frameworks", depset()),
                 ),
@@ -219,6 +238,10 @@ def _embedded_bundles_bundling_task_impl(
         output_providers.append(
             AppleEmbeddedFrameworkBundleInfo(
                 frameworks = embeddedable_info_fields.get("frameworks", depset()),
+                framework_bundle_names = embeddedable_info_fields.get(
+                    "framework_bundle_names",
+                    depset(),
+                ),
                 framework_bundle_symlinks = embeddedable_info_fields.get(
                     "framework_bundle_symlinks",
                     depset(),
@@ -243,6 +266,7 @@ def embedded_bundles_bundling_task(
         framework_bundle_name = None,
         frameworks = [],
         plugins = [],
+        propagate_bundle_symlinks = False,
         signed_frameworks = depset(),
         watch_bundles = [],
         xpc_services = []):
@@ -268,12 +292,16 @@ def embedded_bundles_bundling_task(
         extensions: List of ExtensionKit extension bundles that should be propagated downstream for
             a top level target to bundle inside `Extensions`.
         framework_bundle_name: Optional basename of this framework bundle (for example,
-            `"Foo.framework"`) used to tag propagated `framework_bundle_symlinks` on
-            `AppleEmbeddableInfo` and `AppleEmbeddedFrameworkBundleInfo`.
+            `"Foo.framework"`) used to tag propagated `framework_bundle_symlinks` and populate
+            `framework_bundle_names` on `AppleEmbeddableInfo` and
+            `AppleEmbeddedFrameworkBundleInfo`.
         frameworks: List of framework bundles that should be propagated downstream for a top level
             target to bundle inside `Frameworks`.
         plugins: List of plugin bundles that should be propagated downstream for a top level
             target to bundle inside `PlugIns`.
+        propagate_bundle_symlinks: If True (used by macOS frameworks with versioned symlinks),
+            return a `deferred_providers` closure so this framework's own `bundle_symlinks` are
+            tagged with `framework_bundle_name` and propagated via `framework_bundle_symlinks`.
         signed_frameworks: A depset of strings referencing frameworks that have already been
             codesigned.
         watch_bundles: List of watchOS application bundles that should be propagated downstream for
@@ -294,6 +322,7 @@ def embedded_bundles_bundling_task(
         framework_bundle_name = framework_bundle_name,
         frameworks = frameworks,
         plugins = plugins,
+        propagate_bundle_symlinks = propagate_bundle_symlinks,
         signed_frameworks = signed_frameworks,
         watch_bundles = watch_bundles,
         xpc_services = xpc_services,

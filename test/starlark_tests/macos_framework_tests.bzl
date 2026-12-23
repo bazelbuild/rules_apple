@@ -518,6 +518,8 @@ Please address the minimum_os_version on framework //test/starlark_tests/targets
         name = "{}_unprovisioned_signed_frameworks_empty_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/macos:fmwk",
         expected_signed_frameworks = [],
+        expected_framework_bundle_names = ["fmwk.framework"],
+        expect_framework_bundle_symlinks = "nonempty",
         tags = [name],
     )
 

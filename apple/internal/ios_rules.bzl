@@ -1511,6 +1511,7 @@ def _ios_standard_framework_impl(ctx):
                 common.resource_deps,
                 AppleEmbeddedFrameworkBundleInfo,
             ),
+            framework_bundle_name = common.bundle_name + common.bundle_extension,
             frameworks = [archive_for_embedding],
             signed_frameworks = depset(signed_frameworks),
         ),

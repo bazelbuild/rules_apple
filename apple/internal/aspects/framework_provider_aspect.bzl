@@ -189,12 +189,24 @@ Frameworks with `requires_manual_loading = True` may only be passed to \
                 rule_label = ctx.label,
             )
             framework_bundle_symlinks = depset()
+            transitive_framework_bundle_names = []
             if AppleEmbeddableInfo in target:
+                embeddable_info = target[AppleEmbeddableInfo]
                 framework_bundle_symlinks = getattr(
-                    target[AppleEmbeddableInfo],
+                    embeddable_info,
                     "framework_bundle_symlinks",
                     depset(),
                 )
+                embeddable_bundle_names = getattr(
+                    embeddable_info,
+                    "framework_bundle_names",
+                    None,
+                )
+                if embeddable_bundle_names:
+                    transitive_framework_bundle_names.append(embeddable_bundle_names)
+            target_bundle_names = (
+                [target[AppleBundleInfo].bundle_name + target[AppleBundleInfo].bundle_extension] if AppleBundleInfo in target else []
+            )
             apple_embedded_framework_infos.append(
                 AppleEmbeddedFrameworkBundleInfo(
                     frameworks = depset([
@@ -205,6 +217,10 @@ Frameworks with `requires_manual_loading = True` may only be passed to \
                         # belong in the shipping framework bundle itself.
                         if not f.basename.endswith(".dSYM") and f.extension != "linkmap"
                     ]),
+                    framework_bundle_names = depset(
+                        target_bundle_names,
+                        transitive = transitive_framework_bundle_names,
+                    ),
                     framework_bundle_symlinks = framework_bundle_symlinks,
                     signed_frameworks = depset(),
                 ),
@@ -235,6 +251,11 @@ Frameworks with `requires_manual_loading = True` may only be passed to \
             for x in apple_embedded_framework_infos
             if hasattr(x, "frameworks") and x.frameworks
         ]
+        framework_bundle_name_depsets = [
+            x.framework_bundle_names
+            for x in apple_embedded_framework_infos
+            if hasattr(x, "framework_bundle_names") and x.framework_bundle_names
+        ]
         framework_symlink_depsets = [
             x.framework_bundle_symlinks
             for x in apple_embedded_framework_infos
@@ -245,10 +266,14 @@ Frameworks with `requires_manual_loading = True` may only be passed to \
             for x in apple_embedded_framework_infos
             if hasattr(x, "signed_frameworks") and x.signed_frameworks
         ]
-        if framework_depsets or framework_symlink_depsets or signed_framework_depsets:
+        if (framework_depsets or
+            framework_bundle_name_depsets or
+            framework_symlink_depsets or
+            signed_framework_depsets):
             providers.append(
                 AppleEmbeddedFrameworkBundleInfo(
                     frameworks = depset(transitive = framework_depsets),
+                    framework_bundle_names = depset(transitive = framework_bundle_name_depsets),
                     framework_bundle_symlinks = depset(transitive = framework_symlink_depsets),
                     signed_frameworks = depset(transitive = signed_framework_depsets),
                 ),

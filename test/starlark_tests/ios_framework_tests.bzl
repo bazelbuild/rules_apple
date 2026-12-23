@@ -820,6 +820,8 @@ Please remove one of the two from your rule definition.
         name = "{}_provisioned_signed_frameworks_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:fmwk_with_provisioning",
         expected_signed_frameworks = ["fmwk_with_provisioning.framework"],
+        expected_framework_bundle_names = ["fmwk_with_provisioning.framework"],
+        expect_framework_bundle_symlinks = "empty",
         tags = [name],
     )
 
@@ -827,6 +829,8 @@ Please remove one of the two from your rule definition.
         name = "{}_unprovisioned_signed_frameworks_empty_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:fmwk_no_version",
         expected_signed_frameworks = [],
+        expected_framework_bundle_names = ["fmwk_no_version.framework"],
+        expect_framework_bundle_symlinks = "empty",
         tags = [name],
     )
 
@@ -834,6 +838,20 @@ Please remove one of the two from your rule definition.
         name = "{}_provisioned_disable_legacy_signing_signed_frameworks_empty_test".format(name),
         target_under_test = "//test/starlark_tests/targets_under_test/ios:fmwk_with_provisioning",
         expected_signed_frameworks = [],
+        expected_framework_bundle_names = ["fmwk_with_provisioning.framework"],
+        expect_framework_bundle_symlinks = "empty",
+        tags = [name],
+    )
+
+    apple_embedded_framework_bundle_info_disable_legacy_signing_test(
+        name = "{}_transitive_framework_bundle_names_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:fmwk_with_fmwk",
+        expected_signed_frameworks = [],
+        expected_framework_bundle_names = [
+            "fmwk.framework",
+            "fmwk_with_fmwk.framework",
+        ],
+        expect_framework_bundle_symlinks = "empty",
         tags = [name],
     )
 

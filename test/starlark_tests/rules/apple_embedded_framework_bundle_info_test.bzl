@@ -29,11 +29,11 @@ load(
 
 visibility("//test/starlark_tests/...")
 
-def _assert_expected_signed_frameworks(
+def _assert_expected_embedded_framework_bundle_info(
         ctx,
         env,
         apple_embedded_framework_bundle_info):
-    """Assert AppleEmbeddedFrameworkBundleInfo contains expected signed_frameworks."""
+    """Assert AppleEmbeddedFrameworkBundleInfo contains expected fields."""
     actual_signed_frameworks = sorted(
         apple_embedded_framework_bundle_info.signed_frameworks.to_list(),
     )
@@ -49,7 +49,55 @@ def _assert_expected_signed_frameworks(
         ),
     )
 
+    if ctx.attr.expected_framework_bundle_names:
+        actual_bundle_names = sorted(
+            apple_embedded_framework_bundle_info.framework_bundle_names.to_list(),
+        )
+        expected_bundle_names = sorted(ctx.attr.expected_framework_bundle_names)
+        asserts.equals(
+            env,
+            expected_bundle_names,
+            actual_bundle_names,
+            "Expected framework_bundle_names {expected}, but got {actual}".format(
+                actual = actual_bundle_names,
+                expected = expected_bundle_names,
+            ),
+        )
+
+    if ctx.attr.expect_framework_bundle_symlinks == "empty":
+        actual_symlinks = apple_embedded_framework_bundle_info.framework_bundle_symlinks.to_list()
+        asserts.equals(
+            env,
+            [],
+            actual_symlinks,
+            "Expected empty framework_bundle_symlinks, but got {actual}".format(
+                actual = actual_symlinks,
+            ),
+        )
+    elif ctx.attr.expect_framework_bundle_symlinks == "nonempty":
+        actual_symlinks = apple_embedded_framework_bundle_info.framework_bundle_symlinks.to_list()
+        asserts.true(
+            env,
+            bool(actual_symlinks),
+            "Expected non-empty framework_bundle_symlinks, but got []",
+        )
+
 _SHARED_ATTRS = {
+    "expect_framework_bundle_symlinks": attr.string(
+        default = "",
+        values = ["", "empty", "nonempty"],
+        doc = """
+Optional assertion on whether `AppleEmbeddedFrameworkBundleInfo.framework_bundle_symlinks` is
+empty or non-empty.
+""",
+    ),
+    "expected_framework_bundle_names": attr.string_list(
+        mandatory = False,
+        doc = """
+Optional list of canonical framework bundle names expected in
+`AppleEmbeddedFrameworkBundleInfo.framework_bundle_names`.
+""",
+    ),
     "expected_signed_frameworks": attr.string_list(
         mandatory = False,
         doc = """
@@ -71,7 +119,7 @@ def make_apple_embedded_framework_bundle_info_test(config_settings = {}):
     """
     return make_provider_test_rule(
         provider = AppleEmbeddedFrameworkBundleInfo,
-        assertion_fn = _assert_expected_signed_frameworks,
+        assertion_fn = _assert_expected_embedded_framework_bundle_info,
         attrs = _SHARED_ATTRS,
         config_settings = config_settings,
     )
