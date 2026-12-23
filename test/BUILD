@@ -68,6 +68,7 @@ sh_test(
     data = [
         "unittest.bash",
         "//apple/testing/default_runner:apple_xctestrun_runner.template.sh",
+        "//apple/testing/default_runner:apple_xctestrun_runner.template.xctestrun",
     ],
 )
 

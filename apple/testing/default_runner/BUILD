@@ -1,5 +1,6 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load(
     "//apple/testing/default_runner:apple_xctestrun_runner.bzl",
@@ -85,6 +86,14 @@ py_binary(
     visibility = ["//visibility:public"],
 )
 
+py_test(
+    name = "simulator_creator_test",
+    srcs = [
+        "simulator_creator.py",
+        "simulator_creator_test.py",
+    ],
+)
+
 sh_binary(
     name = "simulator_cleanup",
     srcs = ["simulator_cleanup.sh"],
@@ -119,6 +128,7 @@ apple_xctestrun_runner(
 
 apple_xctestrun_runner(
     name = "macos_default_runner",
+    attachment_lifetime = "",
     # Used by the rule implementations, so it needs to be public; but
     # should be considered an implementation detail of the rules and
     # not used by other things.

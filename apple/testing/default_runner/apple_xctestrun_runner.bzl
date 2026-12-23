@@ -28,6 +28,8 @@ def _get_template_substitutions(
         device_type,
         disable_aggressive_symbolication,
         ios_sdk_version,
+        ios_simulator_device,
+        ios_simulator_version,
         macos_sdk_version,
         macos_xctestrun_insert_libraries,
         os_version,
@@ -37,7 +39,6 @@ def _get_template_substitutions(
         random,
         reuse_simulator,
         screen_capture_format,
-        test_platform_type,
         tvos_sdk_version,
         visionos_sdk_version,
         watchos_sdk_version,
@@ -54,6 +55,8 @@ def _get_template_substitutions(
         "device_type": device_type,
         "disable_aggressive_symbolication": disable_aggressive_symbolication,
         "ios_sdk_version": ios_sdk_version,
+        "ios_simulator_device": ios_simulator_device,
+        "ios_simulator_version": ios_simulator_version,
         "macos_sdk_version": macos_sdk_version,
         "macos_xctestrun_insert_libraries": macos_xctestrun_insert_libraries,
         "os_version": os_version,
@@ -62,7 +65,6 @@ def _get_template_substitutions(
         "pre_action_binary": pre_action_binary,
         "reuse_simulator": reuse_simulator,
         "screen_capture_format": screen_capture_format,
-        "test_platform_type": test_platform_type,
         "tvos_sdk_version": tvos_sdk_version,
         "visionos_sdk_version": visionos_sdk_version,
         "watchos_sdk_version": watchos_sdk_version,
@@ -101,17 +103,6 @@ def _ios_simulator_version(ctx):
             # TODO: Remove when we drop Bazel 9.x support.
             getattr(ctx.fragments.objc, "ios_simulator_version", None))
 
-def _test_platform_type(ctx):
-    single_arch_platform = getattr(ctx.fragments.apple, "single_arch_platform", None)
-    if single_arch_platform:
-        return str(single_arch_platform.platform_type)
-
-    platform_type = getattr(ctx.fragments.apple, "platform_type", None)
-    if platform_type:
-        return str(platform_type)
-
-    fail("Unable to derive the Apple test platform for {}".format(ctx.label))
-
 def _apple_xctestrun_runner_impl(ctx):
     apple_mac_toolchain_info = apple_toolchain_utils.get_mac_toolchain(ctx)
     clean_up_simulator_action = ctx.attr.clean_up_simulator_action or apple_mac_toolchain_info.simulator_cleanup
@@ -121,10 +112,7 @@ def _apple_xctestrun_runner_impl(ctx):
     xcode_properties_attr = getattr(apple_common, "XcodeProperties", None) or XcodeVersionPropertiesInfo
     xcode_properties = ctx.attr._xcode_config[xcode_properties_attr]
     os_version = str(ctx.attr.os_version or _ios_simulator_version(ctx) or "")
-    device_type = ctx.attr.device_type or _ios_simulator_device(ctx) or ""
-    if not device_type and _test_platform_type(ctx) == "ios":
-        # TODO: Ideally we would be smarter about picking a device, but we don't know what the current version of Xcode supports
-        device_type = "iPhone 15"
+    device_type = ctx.attr.device_type or _ios_simulator_device(ctx) or "iPhone 15"
 
     runfiles = ctx.runfiles(files = [
         ctx.file._xctestrun_template,
@@ -148,6 +136,7 @@ def _apple_xctestrun_runner_impl(ctx):
         post_action_determines_exit_code = ctx.attr.post_action_determines_exit_code
         runfiles = runfiles.merge(ctx.attr.post_action[DefaultInfo].default_runfiles)
 
+    # The consuming test substitutes its platform so runners can be shared across test configurations.
     ctx.actions.expand_template(
         template = ctx.file._test_template,
         output = ctx.outputs.test_runner_template,
@@ -158,19 +147,20 @@ def _apple_xctestrun_runner_impl(ctx):
             create_simulator_action_binary = create_simulator_action[DefaultInfo].files_to_run.executable.short_path,
             create_xcresult_bundle = "true" if ctx.attr.create_xcresult_bundle else "false",
             destination_timeout = "" if ctx.attr.destination_timeout == 0 else str(ctx.attr.destination_timeout),
-            device_type = device_type,
+            device_type = ctx.attr.device_type,
             disable_aggressive_symbolication = "true" if ctx.attr.disable_aggressive_symbolication else "false",
             ios_sdk_version = str(xcode_properties.default_ios_sdk_version),
+            ios_simulator_device = _ios_simulator_device(ctx) or "iPhone 15",
+            ios_simulator_version = str(_ios_simulator_version(ctx) or ""),
             macos_sdk_version = str(xcode_properties.default_macos_sdk_version),
             macos_xctestrun_insert_libraries = _macos_xctestrun_insert_libraries(),
-            os_version = os_version,
+            os_version = ctx.attr.os_version,
             post_action_binary = post_action_binary,
             post_action_determines_exit_code = "true" if post_action_determines_exit_code else "false",
             pre_action_binary = pre_action_binary,
             random = ctx.attr.random,
             reuse_simulator = "true" if ctx.attr.reuse_simulator else "false",
             screen_capture_format = ctx.attr.screen_capture_format,
-            test_platform_type = _test_platform_type(ctx),
             tvos_sdk_version = str(xcode_properties.default_tvos_sdk_version),
             visionos_sdk_version = str(getattr(xcode_properties, "default_visionos_sdk_version", "")),
             watchos_sdk_version = str(xcode_properties.default_watchos_sdk_version),
@@ -203,6 +193,7 @@ apple_xctestrun_runner = rule(
 Attachment lifetime to set in the xctestrun file when running the test bundle - `"keepNever"` (default), `"keepAlways"`
 or `"deleteOnSuccess"`. This affects presence of attachments in the XCResult output. This does not force using
 `xcodebuild` or an XCTestRun file but the value will be used in that case.
+An empty value preserves Xcode's default attachment lifetimes.
 """,
         ),
         "clean_up_simulator_action": attr.label(
@@ -234,8 +225,8 @@ A binary that produces a UDID for a simulator that matches the given device type
 When executed, the binary will have the following environment variables available to it:
 
 <ul>
-<li>`SIMULATOR_DEVICE_TYPE`: The device type of the simulator to create. The supported types correspond to the output of `xcrun simctl list devicetypes`. E.g., iPhone 6, iPad Air. The value will either be the value of the `device_type` attribute, or the `ios_simulator_device` build setting. If empty, the default simulator creator selects a platform-appropriate device type.</li>
-<li>`SIMULATOR_OS_VERSION`: The OS version of the simulator to create. The supported OS versions correspond to the output of `xcrun simctl list runtimes`. E.g., 11.2, 9.3. The value will either be the value of the `os_version` attribute, or the `ios_simulator_version` build setting.</li>
+<li>`SIMULATOR_DEVICE_TYPE`: The device type of the simulator to create. The supported types correspond to the output of `xcrun simctl list devicetypes`. E.g., iPhone 6, iPad Air. The value comes from the `device_type` attribute, falling back to the `ios_simulator_device` build setting for iOS. If empty, the default simulator creator selects a platform-appropriate device type.</li>
+<li>`SIMULATOR_OS_VERSION`: The OS version of the simulator to create. The supported OS versions correspond to the output of `xcrun simctl list runtimes`. E.g., 11.2, 9.3. The value comes from the `os_version` attribute, falling back to the `ios_simulator_version` build setting for iOS.</li>
 <li>`SIMULATOR_REUSE_SIMULATOR`: Whether to reuse an existing simulator or create a new one. The value will be set to "1" if the `reuse_simulator` attribute is true, and unset otherwise. Whether or not this variable is respected should be treated as an implementation detail of the simulator creator tool.</li>
 <li>`SIMULATOR_PLATFORM_TYPE`: The Apple platform type of the simulator to create, derived from the consuming test rule.</li>
 <li>`SIMULATOR_SDK_VERSION`: The SDK version of the simulator to create. The supported SDK builds correspond to the output of `xcrun simctl runtime match list`. E.g., 11.2, 9.3. The value will be derived from the corresponding default SDK version for the current Xcode version.</li>
@@ -257,7 +248,7 @@ always use `xcodebuild test-without-building` to run the test bundle.
             doc = """
 The device type of the Apple simulator to run test. The supported types correspond
 to the output of `xcrun simctl list devicetypes`. E.g., iPhone X, iPad Air.
-The default reads from the `ios_simulator_device` build setting. If empty, iOS
+For iOS, the default reads from the `ios_simulator_device` build setting. If empty, iOS
 uses iPhone 15 and other platforms let the simulator creator select a device type.
 """,
         ),
@@ -293,7 +284,7 @@ the runner. In most common cases, this should not be used.
             doc = """
 The OS version of the Apple simulator to run test. The supported OS versions
 correspond to the output of `xcrun simctl list runtimes`. E.g., 15.5.
-The default reads the `ios_simulator_version` build setting and then falls back to the
+For iOS, the default reads the `ios_simulator_version` build setting and then falls back to the
 latest supported version.
 """,
         ),

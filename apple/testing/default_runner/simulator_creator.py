@@ -28,7 +28,7 @@ from typing import List, Optional
 _SIMCTL_RUNTIME_PLATFORMS = {
     "ios": "iOS",
     "tvos": "tvOS",
-    "visionos": "visionOS",
+    "visionos": "xrOS",
     "watchos": "watchOS",
 }
 

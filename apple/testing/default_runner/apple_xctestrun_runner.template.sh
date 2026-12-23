@@ -16,6 +16,13 @@ parse_args() {
   create_xcresult_bundle="%(create_xcresult_bundle)s"
   test_platform_type="%(test_platform_type)s"
   test_minimum_os_version="%(test_minimum_os_version)s"
+  simulator_device_type="%(device_type)s"
+  simulator_os_version="%(os_version)s"
+  if [[ "$test_platform_type" == "ios" ]]; then
+    simulator_device_type="${simulator_device_type:-%(ios_simulator_device)s}"
+    simulator_os_version="${simulator_os_version:-%(ios_simulator_version)s}"
+  fi
+
   if [[ -n "${CREATE_XCRESULT_BUNDLE:-}" ]]; then
     create_xcresult_bundle=true
   fi
@@ -77,7 +84,7 @@ platform_display_name() {
       echo "macOS"
       ;;
     visionos)
-      echo "visionOS"
+      echo "xrOS"
       ;;
     watchos)
       echo "watchOS"
@@ -101,7 +108,7 @@ simulator_platform_directory_name() {
       echo "MacOSX.platform"
       ;;
     visionos)
-      echo "XROSSimulator.platform"
+      echo "XRSimulator.platform"
       ;;
     watchos)
       echo "WatchSimulator.platform"
@@ -672,7 +679,7 @@ create_simulator() {
     return
   fi
   if [[ "$build_for_device" == false ]]; then
-    simulator_id="$(SIMULATOR_PLATFORM_TYPE="$test_platform_type" SIMULATOR_DEVICE_TYPE="%(device_type)s" SIMULATOR_OS_VERSION="%(os_version)s" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" SIMULATOR_SDK_VERSION="$(platform_sdk_version)" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(create_simulator_action_binary)s")"
+    simulator_id="$(SIMULATOR_PLATFORM_TYPE="$test_platform_type" SIMULATOR_DEVICE_TYPE="$simulator_device_type" SIMULATOR_OS_VERSION="$simulator_os_version" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" SIMULATOR_SDK_VERSION="$(platform_sdk_version)" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(create_simulator_action_binary)s")"
     simulator_to_clean_up="$simulator_id"
   fi
 }
@@ -752,10 +759,12 @@ run_with_xcodebuild() {
 
   # Set xctest attachment liftime
   xctestrun_attachment_lifetime_section=""
-  xctestrun_attachment_lifetime_section+="    <key>SystemAttachmentLifetime</key>\n"
-  xctestrun_attachment_lifetime_section+="    <string>$attachment_lifetime</string>\n"
-  xctestrun_attachment_lifetime_section+="    <key>UserAttachmentLifetime</key>\n"
-  xctestrun_attachment_lifetime_section+="    <string>$attachment_lifetime</string>"
+  if [[ -n "$attachment_lifetime" ]]; then
+    xctestrun_attachment_lifetime_section+="    <key>SystemAttachmentLifetime</key>\n"
+    xctestrun_attachment_lifetime_section+="    <string>$attachment_lifetime</string>\n"
+    xctestrun_attachment_lifetime_section+="    <key>UserAttachmentLifetime</key>\n"
+    xctestrun_attachment_lifetime_section+="    <string>$attachment_lifetime</string>"
+  fi
 
   xctestrun_screen_capture_format_section=""
   if [[ -n "$screen_capture_format" ]]; then
@@ -903,6 +912,7 @@ collect_coverage() {
     if [[ -s "$error_file" || "$llvm_cov_status" -ne 0 ]]; then
       echo "error: while exporting coverage report" >&2
       cat "$error_file" >&2
+      llvm_cov_status=1
     fi
 
     if [[ -n "${COVERAGE_PRODUCE_JSON:-}" ]]; then
@@ -918,6 +928,7 @@ collect_coverage() {
       if [[ -s "$error_file" || "$llvm_cov_json_export_status" -ne 0 ]]; then
         echo "error: while exporting json coverage report" >&2
         cat "$error_file" >&2
+        llvm_cov_json_export_status=1
       fi
     fi
     return
@@ -1071,36 +1082,31 @@ verify_tests_ran() {
   fi
 
   parallel_testing_enabled=false
-  if grep -q "-parallel-testing-enabled YES" "$testlog"; then
+  if grep -q -e "-parallel-testing-enabled YES" "$testlog"; then
     parallel_testing_enabled=true
   fi
 
-  # Fail when bundle executes nothing
-  no_tests_ran=false
+  # Swift Testing may run without an XCTest summary, or alongside an empty XCTest suite.
+  swift_testing_target_execution_count=$(grep -e "Test run with [[:digit:]]\{1,\} test.*" "$testlog" | tail -n1 || true)
+  no_tests_ran=true
+  if echo "$swift_testing_target_execution_count" | grep -q -e "Test run with [1-9][[:digit:]]* test"; then
+    no_tests_ran=false
+  fi
+
   if [[ $parallel_testing_enabled == true ]]; then
     echo "Parallel testing is enabled" >&2
     # When executing tests in parallel, test start markers are absent when no
     # tests are run.
-    test_execution_count=$(grep -c -e "Test suite '.*' started.*" "$testlog")
-    if [[ "$test_execution_count" == "0" ]]; then
-      no_tests_ran=true
+    if grep -q -e "Test suite '.*' started.*" "$testlog"; then
+      no_tests_ran=false
     fi
   else
     echo "Testing is serialized" >&2
     # Assume the final 'Executed N tests' or 'Executed 1 test' is the
     # total execution count for the test bundle.
     xctest_target_execution_count=$(grep -e "Executed [[:digit:]]\{1,\} test.*," "$testlog" | tail -n1 || true)
-    swift_testing_target_execution_count=$(grep -e "Test run with [[:digit:]]\{1,\} test.*" "$testlog" | tail -n1 || true)
-    if echo "$xctest_target_execution_count" | grep -q -e "Executed 0 tests, with 0 failures" && \
-      [ -z "$swift_testing_target_execution_count" ] ; then
-      echo "No tests ran -> no count lines found" >&2
-      no_tests_ran=true
-    fi
-
-    if echo "$xctest_target_execution_count" | grep -q -e "Executed 0 tests, with 0 failures" && \
-      echo "$swift_testing_target_execution_count" | grep -q -e "Test run with 0 tests" ; then
-      echo "No tests ran -> count lines were 0" >&2
-      no_tests_ran=true
+    if echo "$xctest_target_execution_count" | grep -q -e "Executed [1-9][[:digit:]]* test.*,"; then
+      no_tests_ran=false
     fi
   fi
 

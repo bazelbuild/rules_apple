@@ -43,6 +43,9 @@ def macos_test_runner(
       **kwargs: Additional keyword arguments forwarded to apple_xctestrun_runner.
     """
     runner_kwargs = dict(kwargs)
+
+    # Preserve Xcode's default attachment lifetimes for the legacy macOS runner.
+    runner_kwargs.setdefault("attachment_lifetime", "")
     runner_kwargs.update({
         "name": name,
         "post_action_determines_exit_code": post_action_determines_exit_code,
