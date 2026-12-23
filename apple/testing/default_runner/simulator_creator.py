@@ -166,6 +166,9 @@ def _selected_simulator_runtime(
 
 
 def _default_device_name(platform_type: str, device_type: str, os_version: str) -> str:
+    if platform_type == "ios":
+        return f"BAZEL_TEST_{device_type}_{os_version}"
+
     return f"BAZEL_TEST_{platform_type}_{device_type}_{os_version}"
 
 
