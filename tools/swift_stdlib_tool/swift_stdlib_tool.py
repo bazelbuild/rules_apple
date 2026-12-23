@@ -127,12 +127,11 @@ def _copy_swift_stdlibs(binaries_to_scan, sdk_platform, destination_path):
   # is old enough that it may run on OS versions that lack the Swift runtime,
   # so we detect this scenario and remove the Swift runtime from the output
   # path.
-  if not any(
+  libswiftcore_path = os.path.join(destination_path, "libswiftCore.dylib")
+  if os.path.isfile(libswiftcore_path) and not any(
       _binary_requires_bundled_swift_runtime(binary)
       for binary in binaries_to_scan):
-    libswiftcore_path = os.path.join(destination_path, "libswiftCore.dylib")
-    if os.path.exists(libswiftcore_path):
-      os.remove(libswiftcore_path)
+    os.remove(libswiftcore_path)
 
 
 def _lipo_exec_files(exec_files, target_archs, strip_bitcode, source_path,
