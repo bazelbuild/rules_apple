@@ -22,7 +22,7 @@
 
 source "$TEST_SRCDIR/$TEST_WORKSPACE/test/unittest.bash" || exit 1
 
-readonly template="$TEST_SRCDIR/$TEST_WORKSPACE/apple/testing/default_runner/ios_xctestrun_runner.template.sh"
+readonly template="$TEST_SRCDIR/$TEST_WORKSPACE/apple/testing/default_runner/apple_xctestrun_runner.template.sh"
 readonly udid="FAKE-SIMULATOR-UDID"
 
 # Writes an executable script at $1 with body $2.
@@ -39,6 +39,8 @@ function write_script() {
 #   POST_ACTION_DETERMINES_EXIT_CODE: "true" or "false".
 #   SIMCTL_SPAWN: body run by the stub `xcrun simctl spawn`.
 #   LLVM_PROFDATA: body run by the stub `xcrun llvm-profdata`.
+#   XCODEBUILD: body run by the stub `xcodebuild`.
+#   TEST_PLATFORM_TYPE, DEVICE_TYPE, OS_VERSION: runner settings.
 function set_up_runner() {
   local PRE_ACTION="exit 0"
   local POST_ACTION="exit 0"
@@ -46,6 +48,12 @@ function set_up_runner() {
   local POST_ACTION_DETERMINES_EXIT_CODE=false
   local SIMCTL_SPAWN="echo 'Executed 1 test, with 0 failures (0 unexpected)'"
   local LLVM_PROFDATA="exit 0"
+  local LLVM_COV="exit 0"
+  local ATTACHMENT_LIFETIME=keepNever
+  local XCODEBUILD="$SIMCTL_SPAWN"
+  local TEST_PLATFORM_TYPE=ios
+  local DEVICE_TYPE="iPhone 16"
+  local OS_VERSION=""
   local override
   for override in "$@"; do
     local "$override"
@@ -61,47 +69,62 @@ function set_up_runner() {
   write_script "$work/bin/xcode-select" "echo $work/Developer"
   write_script "$work/spawn" "$SIMCTL_SPAWN"
   write_script "$work/llvm-profdata" "$LLVM_PROFDATA"
+  write_script "$work/llvm-cov" "$LLVM_COV"
+  write_script "$work/bin/xcodebuild" "$XCODEBUILD"
   write_script "$work/bin/xcrun" "
 case \"\$1 \$2\" in
-  'simctl spawn') exec $work/spawn ;;
+  'simctl spawn') exec $work/spawn \"\$@\" ;;
   llvm-profdata*) exec $work/llvm-profdata ;;
+  llvm-cov*) exec $work/llvm-cov \"\$@\" ;;
   *) echo \"unexpected xcrun \$*\" >&2; exit 1 ;;
 esac"
 
-  write_script "$work/create" "$CREATE"
+  write_script "$work/create" "
+printf '%s\\n' \"\$SIMULATOR_PLATFORM_TYPE\" \"\$SIMULATOR_DEVICE_TYPE\" \"\$SIMULATOR_OS_VERSION\" > $work/simulator_settings
+$CREATE"
   write_script "$work/pre_action" "$PRE_ACTION"
   write_script "$work/post_action" "$POST_ACTION"
   write_script "$work/clean_up" "echo \"\$SIMULATOR_UDID\" >> $cleanup_log"
 
-  touch "$work/bundle/Tests.xctest/Tests"
+  mkdir -p "$work/bundle/Tests.xctest/Contents/MacOS"
+  touch "$work/bundle/Tests.xctest/Tests" "$work/bundle/Tests.xctest/Contents/MacOS/Tests"
   (cd "$work/bundle" && zip -qr "$work/Tests.zip" Tests.xctest)
 
   local -a substitutions=(
-    "attachment_lifetime=keepNever"
+    "attachment_lifetime=$ATTACHMENT_LIFETIME"
     "clean_up_simulator_action_binary=$work/clean_up"
     "command_line_args="
     "create_simulator_action_binary=$work/create"
     "create_xcresult_bundle=false"
     "destination_timeout="
-    "device_type=iPhone 16"
+    "device_type=$DEVICE_TYPE"
     "disable_aggressive_symbolication=false"
-    "os_version="
+    "os_version=$OS_VERSION"
     "post_action_binary=$work/post_action"
     "post_action_determines_exit_code=$POST_ACTION_DETERMINES_EXIT_CODE"
     "pre_action_binary=$work/pre_action"
     "reuse_simulator=false"
     "screen_capture_format="
-    "sdk_version=18.0"
+    "ios_sdk_version=18.0"
+    "ios_simulator_device=iPhone 17"
+    "ios_simulator_version=27.1"
+    "macos_sdk_version=15.0"
+    "macos_xctestrun_insert_libraries="
+    "test_platform_type=$TEST_PLATFORM_TYPE"
+    "tvos_sdk_version=18.0"
+    "visionos_sdk_version=2.0"
+    "watchos_sdk_version=11.0"
     "test_bundle_path=$work/Tests.zip"
     "test_coverage_manifest="
     "test_env="
     "test_env_inherit=()"
     "test_filter="
     "test_host_path="
+    "test_minimum_os_version=15.0"
     "test_order=ordered"
     "test_type=XCTEST"
     "xcodebuild_args="
-    "xctestrun_template=unused"
+    "xctestrun_template=$TEST_SRCDIR/$TEST_WORKSPACE/apple/testing/default_runner/apple_xctestrun_runner.template.xctestrun"
     "xctrunner_entitlements_template=unused"
   )
   # Substitute with sed: bash 3.2's ${var//pattern/replacement} takes many
@@ -192,6 +215,145 @@ function test_no_tests_ran_cleans_up() {
   run_runner
   expect_status 1
   expect_one_cleanup
+}
+
+function test_swift_testing_only_zero_tests_fails() {
+  set_up_runner XCODEBUILD="echo 'Test run with 0 tests passed after 0.001 seconds.'"
+  run_runner CREATE_XCRESULT_BUNDLE=1
+  expect_status 1
+  expect_log "error: no tests were executed"
+  expect_one_cleanup
+}
+
+function test_no_summaries_fails() {
+  set_up_runner XCODEBUILD="echo 'Testing finished'"
+  run_runner CREATE_XCRESULT_BUNDLE=1
+  expect_status 1
+  expect_log "error: no tests were executed"
+  expect_one_cleanup
+}
+
+function test_swift_testing_only_passes() {
+  set_up_runner XCODEBUILD="echo 'Test run with 12 tests passed after 0.001 seconds.'"
+  run_runner CREATE_XCRESULT_BUNDLE=1
+  expect_status 0
+  expect_one_cleanup
+}
+
+function test_empty_xctest_with_swift_testing_passes() {
+  set_up_runner XCODEBUILD="echo 'Executed 0 tests, with 0 failures'; echo 'Test run with 1 test passed after 0.001 seconds.'"
+  run_runner CREATE_XCRESULT_BUNDLE=1
+  expect_status 0
+  expect_one_cleanup
+}
+
+function test_xctest_with_empty_swift_testing_passes() {
+  set_up_runner XCODEBUILD="echo 'Executed 1 test, with 0 failures'; echo 'Test run with 0 tests passed after 0.001 seconds.'"
+  run_runner CREATE_XCRESULT_BUNDLE=1
+  expect_status 0
+  expect_one_cleanup
+}
+
+function test_both_frameworks_empty_fails() {
+  set_up_runner XCODEBUILD="echo 'Executed 0 tests, with 0 failures'; echo 'Test run with 0 tests passed after 0.001 seconds.'"
+  run_runner CREATE_XCRESULT_BUNDLE=1
+  expect_status 1
+  expect_one_cleanup
+}
+
+function test_no_tests_opt_out_passes() {
+  set_up_runner XCODEBUILD="echo 'Test run with 0 tests passed after 0.001 seconds.'"
+  run_runner CREATE_XCRESULT_BUNDLE=1 ERROR_ON_NO_TESTS_RAN=0
+  expect_status 0
+  expect_one_cleanup
+}
+
+function test_parallel_swift_testing_only_passes() {
+  set_up_runner XCODEBUILD="echo '-parallel-testing-enabled YES'; echo 'Test run with 1 test passed after 0.001 seconds.'"
+  run_runner CREATE_XCRESULT_BUNDLE=1
+  expect_status 0
+  expect_one_cleanup
+}
+
+function test_parallel_empty_run_fails() {
+  set_up_runner XCODEBUILD="echo '-parallel-testing-enabled YES'; echo 'Test run with 0 tests passed after 0.001 seconds.'"
+  run_runner CREATE_XCRESULT_BUNDLE=1
+  expect_status 1
+  expect_log "error: no tests were executed"
+  expect_one_cleanup
+}
+
+function test_parallel_xctest_passes() {
+  set_up_runner XCODEBUILD="echo '-parallel-testing-enabled YES'; echo \"Test suite 'Tests' started on 'iPhone 17'\""
+  run_runner CREATE_XCRESULT_BUNDLE=1
+  expect_status 0
+  expect_one_cleanup
+}
+
+function test_ios_defaults_use_ios_settings() {
+  set_up_runner DEVICE_TYPE=""
+  run_runner
+  expect_status 0
+  assert_equals $'ios\niPhone 17\n27.1' "$(<"$work/simulator_settings")"
+  expect_one_cleanup
+}
+
+function test_non_ios_defaults_ignore_ios_settings() {
+  local platform
+  for platform in tvos visionos watchos; do
+    set_up_runner TEST_PLATFORM_TYPE="$platform" DEVICE_TYPE=""
+    run_runner
+    expect_status 0
+    assert_equals "$platform" "$(<"$work/simulator_settings")"
+    expect_one_cleanup
+  done
+}
+
+function test_explicit_non_ios_settings_take_precedence() {
+  set_up_runner TEST_PLATFORM_TYPE=visionos DEVICE_TYPE="Apple Vision Pro" OS_VERSION="2.0"
+  run_runner
+  expect_status 0
+  assert_equals $'visionos\nApple Vision Pro\n2.0' "$(<"$work/simulator_settings")"
+  expect_one_cleanup
+}
+
+function test_visionos_uses_xrsimulator_platform() {
+  set_up_runner TEST_PLATFORM_TYPE=visionos SIMCTL_SPAWN="echo \"\$*\"; echo 'Executed 1 test, with 0 failures'"
+  run_runner
+  expect_status 0
+  expect_log 'Platforms/XRSimulator.platform/Developer/Library/Xcode/Agents/xctest'
+  expect_one_cleanup
+}
+
+function test_visionos_uses_xros_destination() {
+  set_up_runner TEST_PLATFORM_TYPE=visionos
+  run_runner DEBUG_XCTESTRUNNER=1
+  expect_status 0
+  expect_log 'xcodebuild_destination_platform=xrOS'
+  expect_one_cleanup
+}
+
+function test_macos_keeps_default_attachment_lifetimes() {
+  set_up_runner TEST_PLATFORM_TYPE=macos ATTACHMENT_LIFETIME=""
+  run_runner DEBUG_XCTESTRUNNER=1
+  expect_status 0
+  expect_not_log '<key>SystemAttachmentLifetime</key>'
+  expect_not_log '<key>UserAttachmentLifetime</key>'
+  assert_equals "" "$(<"$cleanup_log")"
+}
+
+function test_macos_coverage_warning_fails() {
+  set_up_runner TEST_PLATFORM_TYPE=macos LLVM_COV="echo 'warning: missing source' >&2"
+  run_runner COVERAGE=1 COVERAGE_MANIFEST=unused COVERAGE_OUTPUT_FILE="$work/coverage.lcov"
+  expect_status 1
+  expect_log 'error: while exporting coverage report'
+}
+
+function test_macos_json_coverage_warning_fails() {
+  set_up_runner TEST_PLATFORM_TYPE=macos LLVM_COV="if [[ \"\$*\" == *'-format text'* ]]; then echo 'warning: missing source' >&2; fi; exit 0"
+  run_runner COVERAGE=1 COVERAGE_MANIFEST=unused COVERAGE_OUTPUT_FILE="$work/coverage.lcov" COVERAGE_PRODUCE_JSON=1
+  expect_status 1
+  expect_log 'error: while exporting json coverage report'
 }
 
 function test_sigterm_during_test_cleans_up() {
