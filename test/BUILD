@@ -63,7 +63,7 @@ apple_shell_test(
 
 sh_test(
     name = "ios_xctestrun_runner_cleanup_test",
-    size = "small",
+    size = "medium",
     srcs = ["ios_xctestrun_runner_cleanup_test.sh"],
     data = [
         "unittest.bash",

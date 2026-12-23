@@ -150,7 +150,7 @@ def _create_apple_rule(
         exec_groups = apple_toolchain_utils.use_apple_exec_group_toolchain(),
         fragments = ["apple", "cpp", "objc"],
         toolchains = toolchains,
-        **extra_args
+        **extra_args,
     )
 
 def _create_apple_test_rule(*, doc, implementation, platform_type):
@@ -175,7 +175,7 @@ def _create_apple_test_rule(*, doc, implementation, platform_type):
         attrs = dicts.add(
             rule_attrs.common_tool_attrs(),
             _COMMON_TEST_ATTRS,
-            *ide_visible_attrs
+            *ide_visible_attrs,
         ),
         doc = doc,
         exec_groups = dicts.add(
