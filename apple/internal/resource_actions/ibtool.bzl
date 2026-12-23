@@ -166,6 +166,10 @@ def link_storyboards(
         xcode_config = platform_prerequisites.xcode_version_config,
     )
 
+def xib_output_name(file):
+    """Returns the compiled `.nib` output filename for a `.xib` file."""
+    return paths.replace_extension(paths.basename(file.short_path), ".nib")
+
 def compile_xib(
         *,
         actions,
@@ -194,7 +198,7 @@ def compile_xib(
         xcode_version_config = platform_prerequisites.xcode_version_config,
     )
 
-    nib_name = paths.replace_extension(paths.basename(input_file.short_path), ".nib")
+    nib_name = xib_output_name(input_file)
 
     args = actions.args()
     args.add("ibtool")

@@ -74,6 +74,13 @@ visibility("@build_bazel_rules_apple//apple/...")
 
 _PROCESSED_FIELDS = CACHEABLE_PROVIDER_FIELD_TO_ACTION.keys()
 
+# Map of resource provider fields to a tuple that contains the method to use to process those
+# resources and a boolean indicating whether the Swift module is required for that processing.
+_PROVIDER_FIELD_TO_ACTION = {
+    field: (bucket.process, bucket.requires_swift_module)
+    for field, bucket in resources_support.buckets.items()
+}
+
 def _merge_root_infoplists(
         *,
         actions,
@@ -369,126 +376,46 @@ def _collect_strings_for_validation(
             continue
         strings_to_validate.append(file)
 
-def _resources_bundling_task_impl(
+def _normalize_provider(
         *,
-        actions,
-        additional_forced_root_infoplist_values,
-        additional_overridable_root_infoplist_values,
-        apple_mac_toolchain_info,
-        apple_xplat_toolchain_info,
-        avoid_root_infoplist,
-        bundle_extension,
-        bundle_id,
-        bundle_name,
-        bundle_verification_targets,
-        environment_plist,
-        extensionkit_keys_required,
-        mac_exec_group,
-        output_discriminator,
-        platform_prerequisites,
-        primary_icon_name,
-        resource_locales,
-        resource_providers,
-        resource_providers_to_avoid,
-        rule_descriptor,
-        rule_label,
-        runfiles_providers,
-        settings_bundle,
-        strings_validation_warnings_collector,
-        targets_to_avoid_must_be_owned,
-        top_level_infoplists,
-        top_level_resources,
-        version,
-        version_keys_required,
-        xplat_exec_group):
-    """Implementation for the resource processing bundling task."""
-    providers = list(resource_providers)
-    runfiles_provider = None
+        avoid_provider = None,
+        locales_dropped = None,
+        locales_included = None,
+        locales_requested,
+        resource_provider):
+    """Deduplicates and locale-filters all populated buckets of an `AppleResourceInfo` provider.
 
-    if runfiles_providers:
-        runfiles_list = [x.runfiles for x in runfiles_providers]
-        runfiles_provider = new_applerunfilesinfo(
-            runfiles = runfiles_list[0].merge_all(runfiles_list[1:]),
+    Args:
+      avoid_provider: Optional `AppleResourceInfo` provider whose owned resources should be avoided.
+      locales_dropped: Optional mutable `set` accumulator for dropped locales.
+      locales_included: Optional mutable `set` accumulator for included locales.
+      locales_requested: Optional `set` of requested locales from `_locales_requested`, or `None`.
+      resource_provider: Optional `AppleResourceInfo` provider to normalize.
+
+    Returns:
+      A `struct(buckets = {field: [(parent_dir, swift_module, files_depset), ...]},
+      processed_origins = {processed_identity: (source_bucket, origin_identities)})`.
+    """
+    if not resource_provider:
+        return struct(
+            buckets = {},
+            processed_origins = {},
         )
 
-    if top_level_resources:
-        providers.append(resources.bucketize(
-            owner = str(rule_label),
-            resources = top_level_resources,
-        ))
+    if locales_included == None:
+        locales_included = set(["Base"])
+    if locales_dropped == None:
+        locales_dropped = set()
 
-    if top_level_infoplists:
-        providers.append(resources.bucketize_typed(
-            bucket_type = "infoplists",
-            owner = str(rule_label),
-            resources = top_level_infoplists,
-        ))
-
-    if not providers:
-        # If there are no resource providers, return early, since there is nothing to process.
-        # Most rules will always have at least one resource since they have a mandatory infoplists
-        # attribute, but not ios_static_framework. This rule can be perfectly valid without any
-        # resource.
-        if runfiles_provider:
-            return struct(providers = [runfiles_provider])
-        return struct()
-
-    final_provider = resources.merge_providers(
-        default_owner = str(rule_label),
-        providers = providers,
-    )
-
-    avoid_provider = None
-    if resource_providers_to_avoid:
-        if targets_to_avoid_must_be_owned:
-            # Call merge_providers with validate_all_resources_owned set, to ensure that all the
-            # resources from dependency bundles have an owner.
-            avoid_provider = resources.merge_providers(
-                providers = resource_providers_to_avoid,
-                validate_all_resources_owned = True,
-            )
-        else:
-            # Give the incoming avoid_providers a unique owner that distinguishes them from the rule
-            # being evaluated; an "avoid_deps_..." prefix works sufficiently by being an identifier
-            # that's impossible to accidentally build a fully qualified label from.
-            avoid_provider = resources.merge_providers(
-                default_owner = "avoid_deps_{}".format(str(rule_label)),
-                providers = resource_providers_to_avoid,
-            )
-
-    # Map of resource provider fields to a tuple that contains the method to use to process those
-    # resources and a boolean indicating whether the Swift module is required for that processing.
-    provider_field_to_action = {
-        field: (bucket.process, bucket.requires_swift_module)
-        for field, bucket in resources_support.buckets.items()
-    }
-
-    # List containing all the files that the Apple bundler will bundle in their
-    # configured location.
-    bundle_files = []
-    bundle_zips = []
-
-    fields = resources.populated_resource_fields(final_provider)
-
-    infoplists = []
-
-    locales_requested = _locales_requested(
-        build_settings = apple_xplat_toolchain_info.build_settings,
-        config_vars = platform_prerequisites.config_vars,
-        resource_locales = resource_locales,
-    )
-    locales_included = set(["Base"])
-    locales_dropped = set()
-
-    # Precompute owners, avoid_owners and processed_origins to avoid duplicate work in _deduplicate.
-    # Build a dictionary with the file paths under each key for the avoided resources.
+    # Precompute owners, avoid_owners, and processed_origins to avoid duplicate work in _deduplicate.
     avoid_owners = {}
     if avoid_provider:
         avoid_owners = _expand_owners(owners = avoid_provider.owners)
-    owners = _expand_owners(owners = final_provider.owners)
-    if final_provider.processed_origins:
+    owners = _expand_owners(owners = resource_provider.owners)
+    raw_processed_origins = getattr(resource_provider, "processed_origins", None)
+    if raw_processed_origins:
         processed_origins = _expand_processed_origins(
-            processed_origins = final_provider.processed_origins,
+            processed_origins = raw_processed_origins,
         )
     else:
         processed_origins = {}
@@ -496,6 +423,72 @@ def _resources_bundling_task_impl(
     # Create the deduplication map for library processable resources to be referenced across fields
     # for the purposes of deduplicating top level resources and multiple library scoped resources.
     processed_deduplication_state = _new_processed_deduplication_state()
+    buckets = {}
+
+    for field in resources.populated_resource_fields(resource_provider):
+        deduplicated = _deduplicate(
+            avoid_owners = avoid_owners,
+            avoid_provider = avoid_provider,
+            field = field,
+            locales_dropped = locales_dropped,
+            locales_included = locales_included,
+            locales_requested = locales_requested,
+            owners = owners,
+            processed_deduplication_state = processed_deduplication_state,
+            processed_origins = processed_origins,
+            resources_provider = resource_provider,
+        )
+        if deduplicated:
+            buckets[field] = deduplicated
+
+    return struct(
+        buckets = buckets,
+        processed_origins = processed_origins,
+    )
+
+def _compile_normalized_buckets(
+        *,
+        actions,
+        additional_forced_root_infoplist_values = [],
+        additional_overridable_root_infoplist_values = [],
+        apple_mac_toolchain_info,
+        apple_xplat_toolchain_info,
+        avoid_root_infoplist = False,
+        buckets,
+        bundle_extension = None,
+        bundle_id = None,
+        bundle_name = None,
+        bundle_verification_targets = [],
+        collect_compiled_files_by_field = False,
+        environment_plist = None,
+        extensionkit_keys_required = False,
+        final_provider = None,
+        locales_dropped = None,
+        locales_included = None,
+        locales_requested = None,
+        mac_exec_group,
+        output_discriminator = None,
+        platform_prerequisites,
+        primary_icon_name = None,
+        resource_locales = None,
+        rule_descriptor,
+        rule_label,
+        runfiles_provider = None,
+        settings_bundle = None,
+        strings_validation_warnings_collector = None,
+        target_module_name = None,
+        validate_locales = True,
+        version = None,
+        version_keys_required = True,
+        xplat_exec_group):
+    """Compiles already-normalized, already-minimized resource buckets and root Info.plist."""
+
+    # List containing all the files that the Apple bundler will bundle in their
+    # configured location.
+    bundle_files = []
+    bundle_zips = []
+    compiled_files_by_field = []
+    infoplists = []
 
     if resource_locales:
         default_lproj = resource_locales[AppleResourceLocalesInfo].default_locale + ".lproj"
@@ -510,21 +503,11 @@ def _resources_bundling_task_impl(
     matched_allowlist_entries = set()
     skipped_strings_files = set()
 
-    for field in fields:
-        deduplicated = _deduplicate(
-            avoid_owners = avoid_owners,
-            avoid_provider = avoid_provider,
-            field = field,
-            locales_dropped = locales_dropped,
-            locales_included = locales_included,
-            locales_requested = locales_requested,
-            owners = owners,
-            processed_origins = processed_origins,
-            processed_deduplication_state = processed_deduplication_state,
-            resources_provider = final_provider,
-        )
+    BUG_URL = "https://github.com/bazelbuild/rules_apple/issues/new"
 
-        processing_func, requires_swift_module = provider_field_to_action[field]
+    for field in sorted(buckets.keys()):
+        deduplicated = buckets[field]
+        processing_func, requires_swift_module = _PROVIDER_FIELD_TO_ACTION[field]
 
         # Map of `(owning_dir, table_name)` to the set of `.lproj` directories seen for that table,
         # used to verify that every mergeable table defines `default_lproj`.
@@ -533,8 +516,6 @@ def _resources_bundling_task_impl(
         # Map of `(owning_dir, table_name)` to list of merged files for that table. Used for
         # validation at the end so unrelated resource bundles never collide in `VerifyMergeStrings`.
         mergeable_strings_table_files = {}
-
-        BUG_URL = "https://github.com/bazelbuild/rules_apple/issues/new"
 
         for parent_dir, swift_module, files in deduplicated:
             # Aspect-visited `.strings`/`.stringsdict` files move into `"processed"` via a
@@ -587,10 +568,14 @@ def _resources_bundling_task_impl(
             # requires it.
             if requires_swift_module:
                 processing_args["swift_module"] = swift_module
+                if target_module_name != None:
+                    processing_args["target_module_name"] = target_module_name
 
             result = processing_func(**processing_args)
             if hasattr(result, "files"):
                 bundle_files.extend(result.files)
+                if collect_compiled_files_by_field:
+                    compiled_files_by_field.append((field, parent_dir, swift_module, result.files))
                 if field == "mergeable_strings":
                     for _, _, file_depset in result.files:
                         for f in file_depset.to_list():
@@ -707,25 +692,44 @@ def _resources_bundling_task_impl(
             all_validation_outputs.append(strings_validation_output)
             strings_validation_outputs.append(strings_validation_output)
 
-    if locales_requested:
+    if validate_locales and locales_requested:
         _validate_processed_locales(
             label = rule_label,
-            locales_dropped = locales_dropped,
-            locales_included = locales_included,
+            locales_dropped = locales_dropped if locales_dropped != None else set(),
+            locales_included = locales_included if locales_included != None else set(["Base"]),
             locales_requested = locales_requested,
             warning_handler = apple_xplat_toolchain_info.warning_handler,
         )
 
-    if not avoid_root_infoplist and not bundle_id:
-        fail("""
+    if not avoid_root_infoplist:
+        if not bundle_id:
+            fail("""
 Error: Attempted to generate a required root Info.plist, but no bundle ID was given for the target \
 "{label_name}". One is required to assign a unique identifier to this bundle target and verify it \
 with dependencies where applicable. Please add a bundle ID to your target definition.
 """.format(
-            label_name = rule_label.name,
-        ))
+                label_name = rule_label.name,
+            ))
 
-    if not avoid_root_infoplist:
+        # Check against None so an empty bundle_extension (e.g. command-line tools) stays valid.
+        missing_root_infoplist_args = [
+            name
+            for name, value in (
+                ("bundle_extension", bundle_extension),
+                ("bundle_name", bundle_name),
+                ("environment_plist", environment_plist),
+            )
+            if value == None
+        ]
+        if missing_root_infoplist_args:
+            fail(
+                ("Error: Attempted to generate a required root Info.plist for target \"%s\", " +
+                 "but missing required argument(s): %s.") % (
+                    rule_label.name,
+                    ", ".join(missing_root_infoplist_args),
+                ),
+            )
+
         bundle_verification_infoplists = [
             b.apple_bundle_info.infoplist
             for b in bundle_verification_targets
@@ -773,16 +777,154 @@ with dependencies where applicable. Please add a bundle ID to your target defini
             ),
         )
 
-    returned_providers = [final_provider]
+    returned_providers = []
+    if final_provider:
+        returned_providers.append(final_provider)
     if runfiles_provider:
         returned_providers.append(runfiles_provider)
 
     return struct(
         bundle_files = bundle_files,
         bundle_zips = bundle_zips,
+        compiled_files_by_field = compiled_files_by_field,
         providers = returned_providers,
         output_groups = {"_validation": depset(all_validation_outputs)} if all_validation_outputs else {},
         strings_validation_outputs = strings_validation_outputs,
+    )
+
+def _resources_bundling_task_impl(
+        *,
+        actions,
+        additional_forced_root_infoplist_values,
+        additional_overridable_root_infoplist_values,
+        apple_mac_toolchain_info,
+        apple_xplat_toolchain_info,
+        avoid_root_infoplist,
+        bundle_extension,
+        bundle_id,
+        bundle_name,
+        bundle_verification_targets,
+        environment_plist,
+        extensionkit_keys_required,
+        mac_exec_group,
+        output_discriminator,
+        platform_prerequisites,
+        primary_icon_name,
+        resource_locales,
+        resource_providers,
+        resource_providers_to_avoid,
+        rule_descriptor,
+        rule_label,
+        runfiles_providers,
+        settings_bundle,
+        strings_validation_warnings_collector,
+        targets_to_avoid_must_be_owned,
+        top_level_infoplists,
+        top_level_resources,
+        version,
+        version_keys_required,
+        xplat_exec_group):
+    """Implementation for the resource processing bundling task."""
+    providers = list(resource_providers)
+    runfiles_provider = None
+
+    if runfiles_providers:
+        runfiles_list = [x.runfiles for x in runfiles_providers]
+        runfiles_provider = new_applerunfilesinfo(
+            runfiles = runfiles_list[0].merge_all(runfiles_list[1:]),
+        )
+
+    if top_level_resources:
+        providers.append(resources.bucketize(
+            owner = str(rule_label),
+            resources = top_level_resources,
+        ))
+
+    if top_level_infoplists:
+        providers.append(resources.bucketize_typed(
+            bucket_type = "infoplists",
+            owner = str(rule_label),
+            resources = top_level_infoplists,
+        ))
+
+    if not providers:
+        # If there are no resource providers, return early, since there is nothing to process.
+        # Most rules will always have at least one resource since they have a mandatory infoplists
+        # attribute, but not ios_static_framework. This rule can be perfectly valid without any
+        # resource.
+        if runfiles_provider:
+            return struct(providers = [runfiles_provider])
+        return struct()
+
+    final_provider = resources.merge_providers(
+        default_owner = str(rule_label),
+        providers = providers,
+    )
+
+    avoid_provider = None
+    if resource_providers_to_avoid:
+        if targets_to_avoid_must_be_owned:
+            # Call merge_providers with validate_all_resources_owned set, to ensure that all the
+            # resources from dependency bundles have an owner.
+            avoid_provider = resources.merge_providers(
+                providers = resource_providers_to_avoid,
+                validate_all_resources_owned = True,
+            )
+        else:
+            # Give the incoming avoid_providers a unique owner that distinguishes them from the rule
+            # being evaluated; an "avoid_deps_..." prefix works sufficiently by being an identifier
+            # that's impossible to accidentally build a fully qualified label from.
+            avoid_provider = resources.merge_providers(
+                default_owner = "avoid_deps_{}".format(str(rule_label)),
+                providers = resource_providers_to_avoid,
+            )
+
+    locales_requested = _locales_requested(
+        build_settings = apple_xplat_toolchain_info.build_settings,
+        config_vars = platform_prerequisites.config_vars,
+        resource_locales = resource_locales,
+    )
+    locales_included = set(["Base"])
+    locales_dropped = set()
+    normalized = _normalize_provider(
+        avoid_provider = avoid_provider,
+        locales_dropped = locales_dropped,
+        locales_included = locales_included,
+        locales_requested = locales_requested,
+        resource_provider = final_provider,
+    )
+
+    return _compile_normalized_buckets(
+        actions = actions,
+        additional_forced_root_infoplist_values = additional_forced_root_infoplist_values,
+        additional_overridable_root_infoplist_values = additional_overridable_root_infoplist_values,
+        apple_mac_toolchain_info = apple_mac_toolchain_info,
+        apple_xplat_toolchain_info = apple_xplat_toolchain_info,
+        avoid_root_infoplist = avoid_root_infoplist,
+        buckets = normalized.buckets,
+        bundle_extension = bundle_extension,
+        bundle_id = bundle_id,
+        bundle_name = bundle_name,
+        bundle_verification_targets = bundle_verification_targets,
+        environment_plist = environment_plist,
+        extensionkit_keys_required = extensionkit_keys_required,
+        final_provider = final_provider,
+        locales_dropped = locales_dropped,
+        locales_included = locales_included,
+        locales_requested = locales_requested,
+        mac_exec_group = mac_exec_group,
+        output_discriminator = output_discriminator,
+        platform_prerequisites = platform_prerequisites,
+        primary_icon_name = primary_icon_name,
+        resource_locales = resource_locales,
+        rule_descriptor = rule_descriptor,
+        rule_label = rule_label,
+        runfiles_provider = runfiles_provider,
+        settings_bundle = settings_bundle,
+        strings_validation_warnings_collector = strings_validation_warnings_collector,
+        version = version,
+        version_keys_required = version_keys_required,
+        xplat_exec_group = xplat_exec_group,
     )
 
 def resources_bundling_task(
@@ -920,3 +1062,9 @@ def resources_bundling_task(
         *args,
         **kwargs
     )
+
+resources_task_helpers = struct(
+    compile_normalized_buckets = _compile_normalized_buckets,
+    locales_requested = _locales_requested,
+    normalize_provider = _normalize_provider,
+)

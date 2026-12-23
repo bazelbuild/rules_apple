@@ -28,6 +28,7 @@ load(
     _compile_storyboard = "compile_storyboard",
     _compile_xib = "compile_xib",
     _link_storyboards = "link_storyboards",
+    _xib_output_name = "xib_output_name",
 )
 load(
     "@build_bazel_rules_apple//apple/internal/resource_actions:plist.bzl",
@@ -69,4 +70,5 @@ resource_actions = struct(
     plisttool_action = _plisttool_action,
     validate_strings_files = _validate_strings_files,
     warn_skipped_strings_validation = _warn_skipped_strings_validation,
+    xib_output_name = _xib_output_name,
 )

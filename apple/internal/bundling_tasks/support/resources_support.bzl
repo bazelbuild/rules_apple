@@ -145,6 +145,198 @@ def _group_mergeable_strings_by_table(mergeable_files):
         mergeable_tables.setdefault(table_name, []).append(mergeable_file)
     return mergeable_tables
 
+def _as_file_list(files):
+    """Normalizes a `depset` or iterable of files to a `list` without copying existing lists."""
+    if type(files) == "depset":
+        return files.to_list()
+    if type(files) == "list":
+        return files
+    return list(files)
+
+def _build_per_file_output_units(*, files, include_directory_basename, parent_dir, swift_module):
+    """Builds one output unit per file for per-file resource buckets."""
+    parent_key = parent_dir or ""
+    return [
+        struct(
+            destination_path = (
+                paths.join(parent_key, f.basename) if (include_directory_basename or not f.is_directory) else parent_key
+            ),
+            file = f,
+            files = [f],
+            is_directory = f.is_directory,
+            output_name = f.basename,
+            parent_dir = parent_dir,
+            swift_module = swift_module,
+        )
+        for f in _as_file_list(files)
+    ]
+
+def _per_file_output_units(*, parent_dir, swift_module, files):
+    """Returns one output unit per file for per-file resource buckets."""
+    return _build_per_file_output_units(
+        files = files,
+        include_directory_basename = True,
+        parent_dir = parent_dir,
+        swift_module = swift_module,
+    )
+
+def _unprocessed_output_units(*, parent_dir, swift_module, files):
+    """Returns one output unit per file for `unprocessed` resources.
+
+    Unlike compiled `.momd` directories in `processed`, `apple_bundler` unpacks `unprocessed`
+    directory TreeArtifacts directly into `parent_dir` without appending `file.basename`.
+    """
+    return _build_per_file_output_units(
+        files = files,
+        include_directory_basename = False,
+        parent_dir = parent_dir,
+        swift_module = swift_module,
+    )
+
+def _xib_output_units(*, parent_dir, swift_module, files):
+    """Returns one compiled `.nib` output unit per `.xib` file."""
+    parent_key = parent_dir or ""
+    units = []
+    for f in _as_file_list(files):
+        stem = paths.replace_extension(f.basename, "")
+        output_name = resource_actions.xib_output_name(f)
+        units.append(struct(
+            destination_path = paths.join(parent_key, output_name),
+            file = f,
+            files = [f],
+            is_directory = True,
+            output_name = output_name,
+            parent_dir = parent_dir,
+            stem = stem,
+            swift_module = swift_module,
+        ))
+    return units
+
+def _storyboard_output_units(*, parent_dir, swift_module, files):
+    """Returns one compiled `.storyboardc` output unit per `.storyboard` file."""
+    parent_key = parent_dir or ""
+    units = []
+    for f in _as_file_list(files):
+        stem = paths.replace_extension(f.basename, "")
+        output_name = _storyboard_output_name(f)
+        units.append(struct(
+            destination_path = paths.join(parent_key, output_name),
+            file = f,
+            files = [f],
+            is_directory = True,
+            output_name = output_name,
+            parent_dir = parent_dir,
+            stem = stem,
+            swift_module = swift_module,
+        ))
+    return units
+
+def _datamodel_output_units(*, parent_dir, swift_module, files):
+    """Returns compiled `.momd`, `.mom`, and `.cdm` output units for datamodel files."""
+    parent_key = parent_dir or ""
+    grouped = _group_datamodel_files(_as_file_list(files))
+    units = []
+    for model_path, group_files in grouped.datamodel_groups.items():
+        kind = "momd" if model_path.endswith(".xcdatamodeld") else "mom"
+        output_name = _datamodel_output_name(model_path)
+        units.append(struct(
+            destination_path = paths.join(parent_key, output_name),
+            files = group_files.to_list(),
+            is_directory = kind == "momd",
+            kind = kind,
+            output_name = output_name,
+            parent_dir = parent_dir,
+            swift_module = swift_module,
+        ))
+    for model_path, group_files in grouped.mappingmodel_groups.items():
+        output_name = _mappingmodel_output_name(model_path)
+        units.append(struct(
+            destination_path = paths.join(parent_key, output_name),
+            files = group_files.to_list(),
+            is_directory = False,
+            kind = "cdm",
+            output_name = output_name,
+            parent_dir = parent_dir,
+            swift_module = swift_module,
+        ))
+    return units
+
+def _texture_atlas_output_units(*, parent_dir, swift_module, files):
+    """Returns compiled `.atlasc` output units for texture atlas files."""
+    parent_key = parent_dir or ""
+    units = []
+    for atlas_path, group_files in _group_texture_atlas_files(_as_file_list(files)).items():
+        output_name = _texture_atlas_output_name(atlas_path)
+        units.append(struct(
+            destination_path = paths.join(parent_key, output_name),
+            files = group_files.to_list(),
+            is_directory = True,
+            output_name = output_name,
+            parent_dir = parent_dir,
+            swift_module = swift_module,
+        ))
+    return units
+
+def _infoplist_output_units(*, parent_dir, swift_module, files):
+    """Returns the merged `Info.plist` output unit for an `infoplists` bucket tuple."""
+    parent_key = parent_dir or ""
+    return [struct(
+        destination_path = paths.join(parent_key, _BUNDLE_INFOPLIST_NAME),
+        files = _as_file_list(files),
+        is_directory = False,
+        is_root = not parent_dir,
+        output_name = _BUNDLE_INFOPLIST_NAME,
+        parent_dir = parent_dir,
+        swift_module = swift_module,
+    )]
+
+def _asset_catalog_output_units(*, parent_dir, swift_module, files):
+    """Returns the compiled `Assets.car` output unit for an `asset_catalogs` bucket tuple."""
+    parent_key = parent_dir or ""
+    return [struct(
+        destination_path = paths.join(parent_key, _ASSET_CATALOG_OUTPUT_NAME),
+        files = _as_file_list(files),
+        is_directory = False,
+        output_name = _ASSET_CATALOG_OUTPUT_NAME,
+        parent_dir = parent_dir,
+        swift_module = swift_module,
+    )]
+
+def _mergeable_strings_output_units(*, parent_dir, swift_module, files):
+    """Returns per-table `.strings` output units for `.mergeable.strings` files."""
+    file_list = _as_file_list(files)
+    if not parent_dir:
+        return [struct(
+            destination_path = "",
+            files = file_list,
+            is_directory = False,
+            lproj_dir = "",
+            output_name = "",
+            owning_dir = "",
+            parent_dir = parent_dir,
+            swift_module = swift_module,
+            table_name = "",
+            ungrouped = True,
+        )]
+    components = parent_dir.split("/")
+    lproj_dir = components[-1]
+    owning_dir = "/".join(components[:-1])
+    units = []
+    for table_name, table_files in _group_mergeable_strings_by_table(file_list).items():
+        units.append(struct(
+            destination_path = paths.join(owning_dir, lproj_dir, table_name),
+            files = table_files,
+            is_directory = False,
+            lproj_dir = lproj_dir,
+            output_name = table_name,
+            owning_dir = owning_dir,
+            parent_dir = parent_dir,
+            swift_module = swift_module,
+            table_name = table_name,
+            ungrouped = False,
+        ))
+    return units
+
 def _compile_datamodels(
         *,
         actions,
@@ -155,10 +347,11 @@ def _compile_datamodels(
         parent_dir,
         platform_prerequisites,
         xctoolrunner,
-        swift_module):
+        swift_module,
+        target_module_name = None):
     "Compiles datamodels into mom files."
     output_files = []
-    module_name = swift_module or label_name
+    module_name = swift_module or target_module_name or label_name
     processed_origins = {}
     for datamodel_path, files in datamodel_groups.items():
         output_name = _datamodel_output_name(datamodel_path)
@@ -319,6 +512,7 @@ def _datamodels(
         platform_prerequisites,
         rule_label,
         swift_module,
+        target_module_name = None,
         **_kwargs):
     "Processes datamodel related files."
     grouped = _group_datamodel_files(files.to_list())
@@ -334,6 +528,7 @@ def _datamodels(
         platform_prerequisites = platform_prerequisites,
         xctoolrunner = apple_mac_toolchain_info.xctoolrunner_alternative,
         swift_module = swift_module,
+        target_module_name = target_module_name,
     )
     processed_origins.update(compiled_data_outputs.processed_origins)
 
@@ -618,9 +813,10 @@ def _storyboards(
         platform_prerequisites,
         rule_label,
         swift_module,
+        target_module_name = None,
         **_kwargs):
     """Processes storyboard files."""
-    swift_module = swift_module or rule_label.name
+    swift_module = swift_module or target_module_name or rule_label.name
 
     # First, compile all the storyboard files and collect the output folders.
     compiled_storyboardcs = []
@@ -723,9 +919,10 @@ def _xibs(
         platform_prerequisites,
         rule_label,
         swift_module,
+        target_module_name = None,
         **_kwargs):
     """Processes Xib files."""
-    swift_module = swift_module or rule_label.name
+    swift_module = swift_module or target_module_name or rule_label.name
     nib_files = []
     for file in files.to_list():
         basename = paths.replace_extension(file.basename, "")
@@ -818,64 +1015,88 @@ def _mergeable_strings(
 
     return struct(files = merged)
 
+# Central registry of `AppleResourceInfo` buckets processed by `resources_bundling_task`.
+#
+# Each entry defines:
+#   - `cacheable`: Whether the resource aspect may pre-compile files in this bucket ahead of
+#     bundling (`CACHEABLE_PROVIDER_FIELD_TO_ACTION` in `apple/internal/resources.bzl`).
+#   - `output_units`: Function `(*, parent_dir, swift_module, files)` accepting a `depset` or `list`
+#     of files and describing the compiled bundle output units (each with a `list` in `unit.files`)
+#     and destination paths produced for a bucket tuple.
+#   - `process`: Processor function registered during bundling.
+#   - `requires_swift_module`: Whether `process` requires the `swift_module` keyword argument.
+#
+# Insertion order is significant: derived dispatch tables preserve this order.
 _RESOURCE_BUCKETS = {
     "asset_catalogs": struct(
         cacheable = False,
+        output_units = _asset_catalog_output_units,
         process = _asset_catalogs,
         requires_swift_module = False,
     ),
     "datamodels": struct(
         cacheable = True,
+        output_units = _datamodel_output_units,
         process = _datamodels,
         requires_swift_module = True,
     ),
     "infoplists": struct(
         cacheable = True,
+        output_units = _infoplist_output_units,
         process = _infoplists,
         requires_swift_module = False,
     ),
     "mergeable_strings": struct(
         cacheable = False,
+        output_units = _mergeable_strings_output_units,
         process = _mergeable_strings,
         requires_swift_module = False,
     ),
     "plists": struct(
         cacheable = True,
+        output_units = _per_file_output_units,
         process = _plists_and_strings,
         requires_swift_module = False,
     ),
     "pngs": struct(
         cacheable = True,
+        output_units = _per_file_output_units,
         process = _pngs,
         requires_swift_module = False,
     ),
     "processed": struct(
         cacheable = False,
+        output_units = _per_file_output_units,
         process = _noop,
         requires_swift_module = False,
     ),
     "storyboards": struct(
         cacheable = False,
+        output_units = _storyboard_output_units,
         process = _storyboards,
         requires_swift_module = True,
     ),
     "strings": struct(
         cacheable = True,
+        output_units = _per_file_output_units,
         process = _plists_and_strings,
         requires_swift_module = False,
     ),
     "texture_atlases": struct(
         cacheable = False,
+        output_units = _texture_atlas_output_units,
         process = _texture_atlases,
         requires_swift_module = False,
     ),
     "unprocessed": struct(
         cacheable = False,
+        output_units = _unprocessed_output_units,
         process = _noop,
         requires_swift_module = False,
     ),
     "xibs": struct(
         cacheable = False,
+        output_units = _xib_output_units,
         process = _xibs,
         requires_swift_module = True,
     ),
