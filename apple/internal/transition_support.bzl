@@ -285,6 +285,34 @@ def _environment_archs(
             ]
     return environment_archs
 
+def _warn_on_ios_x86_64_fallback(*, cpu_value, platform):
+    """Warns when the iOS architecture falls back to x86_64 with no x86_64 signal.
+
+    The fallback is expected on Intel Macs, where `--cpu` is `darwin_x86_64`. It is usually a
+    mistake when `--platforms` is a custom arm64 platform (for example, one used to select a
+    remote execution pool), since transitions can only match known platform labels and can't
+    read a platform's constraints.
+
+    Args:
+        cpu_value: Value of the `--cpu` flag.
+        platform: Value of the first `--platforms` entry.
+    """
+    if cpu_value == "darwin_x86_64":
+        return
+    if platform == Label("@apple_support//platforms:darwin_x86_64"):
+        return
+
+    # buildifier: disable=print
+    print(
+        ("warning: Building iOS targets for the x86_64 simulator because the iOS architecture " +
+         "could not be inferred from --platforms={platform} or --cpu={cpu}. If this platform is " +
+         "Apple silicon, pass --ios_multi_cpus=sim_arm64 (and --macos_cpus=arm64 for macOS " +
+         "targets); otherwise pass --ios_multi_cpus=x86_64 to silence this warning.").format(
+            cpu = cpu_value,
+            platform = platform,
+        ),
+    )
+
 def _cpu_string(*, environment_arch, minimum_os_version, platform_type, settings = {}):
     """Generates a <platform>_<environment?>_<arch> string for the current target based on args.
 
@@ -319,6 +347,10 @@ def _cpu_string(*, environment_arch, minimum_os_version, platform_type, settings
             return cpu_value
         if cpu_value == "darwin_arm64":
             return "ios_sim_arm64"
+        _warn_on_ios_x86_64_fallback(
+            cpu_value = cpu_value,
+            platform = settings["//command_line_option:platforms"][0],
+        )
         return "ios_x86_64"
     if platform_type == "visionos":
         if environment_arch:
