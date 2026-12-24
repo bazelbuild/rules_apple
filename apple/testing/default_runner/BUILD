@@ -1,5 +1,6 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load(
     "//apple/testing/default_runner:ios_test_runner.bzl",
@@ -111,6 +112,22 @@ sh_binary(
     name = "simulator_cleanup",
     srcs = ["simulator_cleanup.sh"],
     visibility = ["//visibility:public"],
+)
+
+py_binary(
+    name = "test_enumerator",
+    srcs = ["test_enumerator.py"],
+    python_version = "PY3",
+    srcs_version = "PY3",
+)
+
+py_test(
+    name = "test_enumerator_test",
+    srcs = [
+        "test_enumerator.py",
+        "test_enumerator_test.py",
+    ],
+    python_version = "PY3",
 )
 
 ios_test_runner(

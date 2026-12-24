@@ -130,9 +130,31 @@ function create_test_host_app() {
   cat > ios/main.m <<EOF
 #import <UIKit/UIKit.h>
 
+@interface SceneDelegate : NSObject <UIWindowSceneDelegate>
+@end
+
+@implementation SceneDelegate
+@end
+
+@interface AppDelegate : NSObject <UIApplicationDelegate>
+@end
+
+@implementation AppDelegate
+
+- (UISceneConfiguration *)application:(UIApplication *)application
+      configurationForConnectingSceneSession:(UISceneSession *)connectingSceneSession
+      options:(UISceneConnectionOptions *)options API_AVAILABLE(ios(13.0)) {
+  UISceneConfiguration *config =
+      [[UISceneConfiguration alloc] initWithName:nil sessionRole:connectingSceneSession.role];
+  config.delegateClass = [SceneDelegate class];
+  return config;
+}
+
+@end
+
 int main(int argc, char * argv[]) {
   @autoreleasepool {
-    return UIApplicationMain(argc, argv, nil, nil);
+    return UIApplicationMain(argc, argv, nil, NSStringFromClass([AppDelegate class]));
   }
 }
 EOF
@@ -1281,6 +1303,304 @@ function test_ios_unit_test_parallel_testing_no_tests_fail() {
   expect_not_log "Test suite 'SmallUnitTest2' started"
   expect_log "FAIL: //ios:SmallUnitTest"
   expect_log "Executed 1 out of 1 test: 1 fails locally."
+}
+
+function create_ios_unit_sharded_tests() {
+  if [[ ! -f ios/BUILD ]]; then
+    fail "create_sim_runners must be called first."
+  fi
+
+  cat > ios/sharded_unit_test_1.m <<EOF
+#import <XCTest/XCTest.h>
+
+@interface ShardedUnitTest1 : XCTestCase
+
+@end
+
+@implementation ShardedUnitTest1
+- (void)testPass1 {
+  XCTAssertEqual(1, 1, @"should pass");
+}
+- (void)testPass2 {
+  XCTAssertEqual(1, 1, @"should pass");
+}
+@end
+EOF
+
+  cat > ios/sharded_unit_test_2.m <<EOF
+#import <XCTest/XCTest.h>
+
+@interface ShardedUnitTest2 : XCTestCase
+
+@end
+
+@implementation ShardedUnitTest2
+- (void)testPass1 {
+  XCTAssertEqual(1, 1, @"should pass");
+}
+- (void)testPass2 {
+  XCTAssertEqual(1, 1, @"should pass");
+}
+@end
+EOF
+
+  cat > ios/sharded_unit_test_fail.m <<EOF
+#import <XCTest/XCTest.h>
+
+@interface ShardedFailingUnitTest : XCTestCase
+
+@end
+
+@implementation ShardedFailingUnitTest
+- (void)testFail {
+  XCTAssertEqual(0, 1, @"should fail");
+}
+- (void)testPass1 {
+  XCTAssertEqual(1, 1, @"should pass");
+}
+@end
+EOF
+
+cat > ios/ShardedPassingUnitTest-Info.plist <<EOF
+<plist version="1.0">
+<dict>
+        <key>CFBundleExecutable</key>
+        <string>ShardedPassingUnitTest</string>
+</dict>
+</plist>
+EOF
+
+  cat >> ios/BUILD <<EOF
+# Shards run in parallel, so the shards must not share a reused simulator;
+# concurrent xcodebuild sessions on one simulator can hang. Without reuse,
+# each shard creates its own simulator.
+ios_xctestrun_runner(
+    name = "ios_sim_sharding_runner",
+    reuse_simulator = False,
+)
+
+objc_library(
+    name = "sharded_passing_test_lib",
+    srcs = ["sharded_unit_test_1.m", "sharded_unit_test_2.m"],
+)
+
+ios_unit_test(
+    name = "ShardedPassingUnitTest",
+    infoplists = ["ShardedPassingUnitTest-Info.plist"],
+    deps = [":sharded_passing_test_lib"],
+    minimum_os_version = "${MIN_OS_IOS}",
+    runner = ":ios_sim_sharding_runner",
+    shard_count = 2,
+)
+
+ios_unit_test(
+    name = "ShardedPassingWithManyShards",
+    infoplists = ["ShardedPassingUnitTest-Info.plist"],
+    deps = [":sharded_passing_test_lib"],
+    minimum_os_version = "${MIN_OS_IOS}",
+    runner = ":ios_sim_sharding_runner",
+    shard_count = 5,
+)
+
+# A post action that fails with a distinctive exit code when the test log
+# shows that no tests were executed, and passes otherwise.
+genrule(
+    name = "post_action_no_tests_fail_gen",
+    executable = True,
+    outs = ["post_action_no_tests_fail.bash"],
+    cmd = """
+echo '#!/bin/bash' > \$@
+echo 'if [[ -f "\$\$TEST_LOG_FILE" ]] && grep -q "Test Case" "\$\$TEST_LOG_FILE"; then' >> \$@
+echo '  exit 0' >> \$@
+echo 'fi' >> \$@
+echo 'echo "POST-ACTION: No tests were executed." >&2' >> \$@
+echo 'exit 7' >> \$@
+""",
+)
+
+sh_binary(
+    name = "post_action_no_tests_fail",
+    srcs = [":post_action_no_tests_fail_gen"],
+)
+
+ios_xctestrun_runner(
+    name = "ios_sim_sharding_post_action_runner",
+    reuse_simulator = False,
+    post_action = ":post_action_no_tests_fail",
+    post_action_determines_exit_code = True,
+)
+
+ios_xctestrun_runner(
+    name = "ios_sim_sharding_post_action_soft_runner",
+    reuse_simulator = False,
+    post_action = ":post_action_no_tests_fail",
+)
+
+objc_library(
+    name = "sharded_failing_test_lib",
+    srcs = ["sharded_unit_test_fail.m"],
+)
+
+ios_unit_test(
+    name = "ShardedFailingUnitTest",
+    infoplists = ["ShardedPassingUnitTest-Info.plist"],
+    deps = [":sharded_failing_test_lib"],
+    minimum_os_version = "${MIN_OS_IOS}",
+    runner = ":ios_sim_sharding_runner",
+    shard_count = 2,
+)
+
+ios_unit_test(
+    name = "ShardedPassingWithPostAction",
+    infoplists = ["ShardedPassingUnitTest-Info.plist"],
+    deps = [":sharded_passing_test_lib"],
+    minimum_os_version = "${MIN_OS_IOS}",
+    runner = ":ios_sim_sharding_post_action_runner",
+    shard_count = 5,
+)
+
+ios_unit_test(
+    name = "ShardedPassingWithPostActionSoft",
+    infoplists = ["ShardedPassingUnitTest-Info.plist"],
+    deps = [":sharded_passing_test_lib"],
+    minimum_os_version = "${MIN_OS_IOS}",
+    runner = ":ios_sim_sharding_post_action_soft_runner",
+    shard_count = 5,
+)
+EOF
+}
+
+# Tests that a sharded test target distributes all of its tests across the
+# shards, with each test running exactly once.
+function test_ios_unit_test_with_sharding_pass() {
+  create_sim_runners
+  create_ios_unit_sharded_tests
+  do_ios_test //ios:ShardedPassingUnitTest || fail "should pass"
+
+  expect_log "note: Enumerating tests to select those assigned to shard 1 of 2"
+  expect_log "note: Enumerating tests to select those assigned to shard 2 of 2"
+  expect_log "Test Case '-\[ShardedUnitTest1 testPass1\]' passed"
+  expect_log "Test Case '-\[ShardedUnitTest1 testPass2\]' passed"
+  expect_log "Test Case '-\[ShardedUnitTest2 testPass1\]' passed"
+  expect_log "Test Case '-\[ShardedUnitTest2 testPass2\]' passed"
+  # Each shard runs two of the four tests; a shard running the whole bundle
+  # would report four.
+  expect_log "Executed 2 tests, with 0 failures"
+  expect_not_log "Executed 4 tests"
+}
+
+# Tests that a sharded test target with a test host distributes all of its
+# tests across the shards, with each test running exactly once.
+function test_ios_unit_test_with_sharding_with_host_pass() {
+  create_sim_runners
+  create_test_host_app
+  create_ios_unit_sharded_tests
+  cat >> ios/BUILD <<EOF
+ios_unit_test(
+    name = "ShardedPassingWithHost",
+    infoplists = ["ShardedPassingUnitTest-Info.plist"],
+    deps = [":sharded_passing_test_lib"],
+    minimum_os_version = "${MIN_OS_IOS}",
+    test_host = ":app",
+    runner = ":ios_sim_sharding_runner",
+    shard_count = 2,
+)
+EOF
+  do_ios_test //ios:ShardedPassingWithHost || fail "should pass"
+
+  expect_log "note: Enumerating tests to select those assigned to shard 1 of 2"
+  expect_log "note: Enumerating tests to select those assigned to shard 2 of 2"
+  expect_log "Test Case '-\[ShardedUnitTest1 testPass1\]' passed"
+  expect_log "Test Case '-\[ShardedUnitTest1 testPass2\]' passed"
+  expect_log "Test Case '-\[ShardedUnitTest2 testPass1\]' passed"
+  expect_log "Test Case '-\[ShardedUnitTest2 testPass2\]' passed"
+  expect_log "Executed 2 tests, with 0 failures"
+  expect_not_log "Executed 4 tests"
+}
+
+# Tests that shards which are not assigned any tests are skipped instead of
+# failing the sharded target.
+function test_ios_unit_test_with_sharding_more_shards_than_tests() {
+  create_sim_runners
+  create_ios_unit_sharded_tests
+  do_ios_test //ios:ShardedPassingWithManyShards --test_timeout=900 || fail "should pass"
+
+  expect_log "note: No tests were assigned to this shard; skipping"
+  expect_log "Test Case '-\[ShardedUnitTest1 testPass1\]' passed"
+  expect_log "Test Case '-\[ShardedUnitTest1 testPass2\]' passed"
+  expect_log "Test Case '-\[ShardedUnitTest2 testPass1\]' passed"
+  expect_log "Test Case '-\[ShardedUnitTest2 testPass2\]' passed"
+  # Each shard runs at most one of the four tests.
+  expect_log "Executed 1 test, with 0 failures"
+  expect_not_log "Executed 2 tests, with 0 failures"
+  expect_not_log "Executed 4 tests"
+}
+
+# Tests that a test filter is applied to the tests assigned to each shard, and
+# that a shard left with no tests is skipped.
+function test_ios_unit_test_with_sharding_with_filter() {
+  create_sim_runners
+  create_ios_unit_sharded_tests
+  do_ios_test --test_filter="ShardedUnitTest1/testPass1" //ios:ShardedPassingUnitTest || fail "should pass"
+
+  expect_log "note: Enumerating tests to select those assigned to shard 1 of 2"
+  expect_log "note: Enumerating tests to select those assigned to shard 2 of 2"
+  expect_log "Test Case '-\[ShardedUnitTest1 testPass1\]' passed"
+  expect_not_log "Test Case '-\[ShardedUnitTest1 testPass2\]' passed"
+  expect_not_log "Test Case '-\[ShardedUnitTest2 testPass1\]' passed"
+  expect_not_log "Test Case '-\[ShardedUnitTest2 testPass2\]' passed"
+  expect_log "note: No tests were assigned to this shard; skipping"
+  expect_not_log "Executed 2 tests, with 0 failures"
+}
+
+# Tests that a failing test only fails the shard it is assigned to; the other
+# shard still runs and passes its tests.
+function test_ios_unit_test_with_sharding_failing_test_fails() {
+  create_sim_runners
+  create_ios_unit_sharded_tests
+  ! do_ios_test //ios:ShardedFailingUnitTest || fail "should fail"
+
+  expect_log "Test Case '-\[ShardedFailingUnitTest testFail\]' failed"
+  expect_log "Executed 1 test, with 1 failure"
+  expect_log "Test Case '-\[ShardedFailingUnitTest testPass1\]' passed"
+  expect_log "Executed 1 test, with 0 failures"
+}
+
+# Tests that a test filter that matches no tests fails every shard, matching
+# how an unsharded target fails when its filter selects no tests.
+function test_ios_unit_test_with_sharding_no_matching_tests_fails() {
+  create_sim_runners
+  create_ios_unit_sharded_tests
+  ! do_ios_test //ios:ShardedPassingUnitTest \
+    --test_filter="ShardedUnitTest1/testNoSuchTest" || fail "should fail"
+
+  expect_log "note: Using 'xcodebuild' because test sharding was requested"
+  expect_log "error: could not enumerate tests: Xcode did not enumerate any runnable tests"
+}
+
+# Tests that an empty shard runs the post action and that a failing post
+# action fails the shard when post_action_determines_exit_code is true.
+function test_ios_unit_test_with_sharding_post_action_empty_shard_exit_code() {
+  create_sim_runners
+  create_ios_unit_sharded_tests
+  ! do_ios_test //ios:ShardedPassingWithPostAction --test_timeout=900 || fail "should fail"
+
+  expect_log "note: No tests were assigned to this shard; skipping"
+  expect_log "POST-ACTION: No tests were executed."
+  expect_log "Test Case '-\[ShardedUnitTest1 testPass1\]' passed"
+  expect_log "Executed 1 test, with 0 failures"
+}
+
+# Tests that an empty shard still passes when its post action fails but
+# post_action_determines_exit_code is false.
+function test_ios_unit_test_with_sharding_post_action_empty_shard_soft_fails() {
+  create_sim_runners
+  create_ios_unit_sharded_tests
+  do_ios_test //ios:ShardedPassingWithPostActionSoft --test_timeout=900 || fail "should pass"
+
+  expect_log "note: No tests were assigned to this shard; skipping"
+  expect_log "POST-ACTION: No tests were executed."
+  expect_log "Executed 1 test, with 0 failures"
 }
 
 run_suite "ios_unit_test with iOS xctestrun runner bundling tests"
