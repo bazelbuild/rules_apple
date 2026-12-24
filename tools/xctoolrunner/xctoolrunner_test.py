@@ -240,6 +240,47 @@ class TestACTOOL(unittest.TestCase):
     self.assertEqual(out, "[][ipad][76x76][][][2x][][][][]: error: (null)\n")
     self.assertEqual(err, "")
 
+  def testFilteringHidesLegacyIphoneIconNotices(self):
+    # Exact notice lines from Xcode 27.3 actool for 57x57 icon slots with
+    # deployment target 15.0: 1x omits the scale suffix, 2x includes "@2x".
+    for line in [
+        "[][iphone][57x57][][][1x][][][][]: notice: 57x57 app icons only "
+        "apply to iPhone apps targeting releases of iOS prior to 7.0",
+        "[][iphone][57x57][][][2x][][][][]: notice: 57x57@2x app icons only "
+        "apply to iPhone apps targeting releases of iOS prior to 7.0",
+    ]:
+      with self.subTest(line=line):
+        stdout = "/* com.apple.actool.document.notices */\n" + line + "\n"
+
+        (tool_exit_status, out, err) = xctoolrunner.actool_filtering(
+            0, stdout, "")
+
+        self.assertEqual(tool_exit_status, 0)
+        self.assertEqual(out, "")
+        self.assertEqual(err, "")
+
+  def testFilteringHidesLegacyIpadIconNotices(self):
+    # Exact notice lines from Xcode 27.3 actool for 72x72 and 50x50 slots.
+    for line in [
+        "[][ipad][72x72][][][1x][][][][]: notice: 72x72 app icons only "
+        "apply to iPad apps targeting releases of iOS prior to 7.0",
+        "[][ipad][72x72][][][2x][][][][]: notice: 72x72@2x app icons only "
+        "apply to iPad apps targeting releases of iOS prior to 7.0",
+        "[][ipad][50x50][][][1x][][][][]: notice: 50x50 iPad spotlight icons "
+        "only apply to iPad apps targeting releases of iOS prior to 7.0",
+        "[][ipad][50x50][][][2x][][][][]: notice: 50x50 iPad spotlight icons "
+        "only apply to iPad apps targeting releases of iOS prior to 7.0",
+    ]:
+      with self.subTest(line=line):
+        stdout = "/* com.apple.actool.document.notices */\n" + line + "\n"
+
+        (tool_exit_status, out, err) = xctoolrunner.actool_filtering(
+            0, stdout, "")
+
+        self.assertEqual(tool_exit_status, 0)
+        self.assertEqual(out, "")
+        self.assertEqual(err, "")
+
   def testFilteringPromotesWarningsToErrors(self):
     stdout = (
         "/* com.apple.actool.document.warnings */\n"
