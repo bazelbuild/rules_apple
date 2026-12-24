@@ -681,11 +681,15 @@ def _apple_static_xcframework_import_impl(ctx):
     if xcframework.bundle_type == _BUNDLE_TYPE.frameworks:
         framework_paths = framework_import_support.embeddable_framework_paths(xcframework_imports)
         if xcframework_library.framework_files:
-            bundling_imports = framework_import_support.embedded_static_framework_files(
-                bundle_name = xcframework.library_name,
-                framework_files = xcframework_library.framework_imports,
-                framework_paths = framework_paths,
-            )
+            # Only macOS has versioned frameworks; embedding them elsewhere breaks code signing.
+            if target_triplet.os == "macos" or not framework_import_support.has_versioned_framework_files(
+                xcframework_library.framework_imports,
+            ):
+                bundling_imports = framework_import_support.embedded_static_framework_files(
+                    bundle_name = xcframework.library_name,
+                    framework_files = xcframework_library.framework_imports,
+                    framework_paths = framework_paths,
+                )
         elif (len(framework_paths) == len(xcframework.files_by_category.binary_imports) and
               not framework_import_support.has_versioned_framework_files(xcframework_imports)):
             # The xcframework_processor_tool selects the library during execution, so only embed

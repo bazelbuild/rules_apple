@@ -394,6 +394,22 @@ def _create_framework(
             actions.write(output = privacy_manifest, content = _PRIVACY_MANIFEST_CONTENT)
             framework_files.append(privacy_manifest)
 
+    if not is_macos_framework and include_versioned_frameworks:
+        # Simulate a malformed non-macOS XCFramework with a versioned Info.plist (like opencv2 on
+        # iOS): the binary stays at the flat path so xcodebuild can package the xcframework, but
+        # the extra Info.plist at Versions/A/Resources/ triggers has_versioned_framework_files.
+        versioned_plist = intermediates.file(
+            actions = actions,
+            file_name = paths.join(versions_directory, "A", "Resources", "Info.plist"),
+            output_discriminator = None,
+            target_name = label.name,
+        )
+        actions.write(
+            output = versioned_plist,
+            content = _FRAMEWORK_PLIST_TEMPLATE.format(bundle_name),
+        )
+        framework_files.append(versioned_plist)
+
     if include_resource_bundle:
         for framework_directory in framework_directories:
             resources_directory = paths.join(framework_directory, "Resources")

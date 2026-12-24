@@ -433,6 +433,19 @@ def apple_static_xcframework_import_test_suite(name):
             tags = [name],
         )
 
+    # Verify Static Framework XCFrameworks with a versioned iOS slice (malformed, like opencv2) are
+    # not embedded: embedding them would break code signing because the symlink structure is absent.
+    ios_versioned_app = "//test/starlark_tests/targets_under_test/ios:app_with_imported_static_versioned_ios_framework_xcframework"
+    ios_versioned_fw_path = "$BUNDLE_ROOT/Frameworks/generated_static_versioned_ios_framework_xcframework.framework"
+    archive_contents_test(
+        name = "{}_versioned_ios_framework_xcframework_not_embedded_test".format(name),
+        build_type = "simulator",
+        target_under_test = ios_versioned_app,
+        cpus = {"ios_multi_cpus": ["x86_64"]},
+        not_contains = [ios_versioned_fw_path + "/"],
+        tags = [name],
+    )
+
     native.test_suite(
         name = name,
         tags = [name],
