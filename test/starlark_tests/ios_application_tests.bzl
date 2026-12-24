@@ -21,6 +21,7 @@ load(
 load(
     "//test/starlark_tests/rules:action_command_line_test.bzl",
     "action_command_line_test",
+    "make_action_command_line_test_rule",
 )
 load(
     "//test/starlark_tests/rules:action_inputs_test.bzl",
@@ -113,6 +114,12 @@ _analysis_ios_strip_disabled_dbg_test = make_analysis_target_actions_test(
         "//command_line_option:compilation_mode": "dbg",
         "//command_line_option:ios_multi_cpus": "x86_64",
         "//command_line_option:objc_enable_binary_stripping": True,
+    },
+)
+
+_action_command_line_with_dsym_test = make_action_command_line_test_rule(
+    config_settings = {
+        "//command_line_option:apple_generate_dsym": "true",
     },
 )
 
@@ -978,6 +985,15 @@ def ios_application_test_suite(name):
         build_type = "simulator",
         tags = [name],
         target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_app_clip_and_symbols_in_bundle",
+    )
+
+    # Tests that .symbols files are generated with deferred demangling, as Xcode does.
+    _action_command_line_with_dsym_test(
+        name = "{}_generate_apple_symbols_file_uses_deferred_demangling_test".format(name),
+        target_under_test = "//test/starlark_tests/targets_under_test/ios:app_with_ext_and_fmwk_and_symbols_in_bundle",
+        mnemonic = "GenerateAppleSymbolsFile",
+        expected_argv = ["-deferredDemangling"],
+        tags = [name],
     )
 
     # Tests that the archive contains .symbols package files generated from

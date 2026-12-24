@@ -79,7 +79,7 @@ def _apple_symbols_file_partial_impl(
             outputs = [output],
             command = (
                 "mkdir -p {output} && /usr/bin/xcrun symbols -noTextInSOD " +
-                "-noDaemon -arch all -symbolsPackageDir {output} {inputs} >/dev/null"
+                "-noDaemon -arch all -deferredDemangling -symbolsPackageDir {output} {inputs} >/dev/null"
             ).format(
                 output = shell.quote(output.path),
                 inputs = " ".join([shell.quote(i.path) for i in inputs]),
