@@ -14,6 +14,9 @@
 # limitations under the License.
 
 import argparse
+import contextlib
+import fcntl
+import hashlib
 import json
 import os
 import random
@@ -21,8 +24,8 @@ import string
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
-from typing import List, Optional
+from dataclasses import dataclass, field
+from typing import Iterator, List, Optional
 
 
 def _simctl(extra_args: List[str]) -> str:
@@ -142,8 +145,135 @@ def _selected_simulator_runtime(
     raise RuntimeError("no matching runtimes found")
 
 
-def _default_device_name(device_type: str, os_version: str) -> str:
-    return f"BAZEL_TEST_{device_type}_{os_version}"
+class _SlimError(Exception):
+    """Raised when a simulator can't be slimmed the way that was asked for."""
+
+
+@dataclass
+class _SlimConfig:
+    """How to slim a simulator with https://github.com/MobAI-App/simslim."""
+
+    binary: str
+    profile: Optional[str] = None
+    except_categories: List[str] = field(default_factory=list)
+    required_features: List[str] = field(default_factory=list)
+    strict: bool = False
+
+    def profile_args(self) -> List[str]:
+        if self.profile:
+            return ["--profile", self.profile]
+        if self.except_categories:
+            return ["--except", ",".join(self.except_categories)]
+        return []
+
+    def variant(self) -> str:
+        """A short string that is different for each set of disabled daemons."""
+        if self.profile:
+            with open(self.profile, "rb") as profile:
+                return "-" + hashlib.sha256(profile.read()).hexdigest()[:8]
+        return "".join(f"+{category}" for category in self.except_categories)
+
+
+def _default_device_name(
+    device_type: str, os_version: str, slim: Optional[_SlimConfig] = None
+) -> str:
+    if not slim:
+        return f"BAZEL_TEST_{device_type}_{os_version}"
+    # The daemons simslim disables are stored in the device and survive
+    # reboots, so slim simulators must not share a name (and therefore a reused
+    # device) with stock ones, nor with slim ones that keep other daemons.
+    return f"BAZEL_TEST_SLIM{slim.variant()}_{device_type}_{os_version}"
+
+
+def _run_simslim(binary: str, args: List[str], quiet: bool = False) -> int:
+    # stdout of this script is the simulator UDID, so simslim's output has to
+    # go to stderr.
+    try:
+        return subprocess.run(
+            [binary, *args],
+            stdout=subprocess.DEVNULL if quiet else sys.stderr,
+            stderr=sys.stderr,
+            check=False,
+        ).returncode
+    except OSError as e:
+        # Reported like any other failure to slim, instead of as a crash that
+        # would leak the simulator that was just created.
+        print(f"Unable to run '{binary}': {e}", file=sys.stderr)
+        return 127
+
+
+@contextlib.contextmanager
+def _device_lock(device_name: str) -> Iterator[None]:
+    """Serializes the tests that share a reused simulator while it is set up.
+
+    Without it, concurrently starting tests would each create and slim their
+    own device with the same name.
+    """
+    # Not the default temporary directory: Bazel gives every test its own.
+    digest = hashlib.sha256(device_name.encode()).hexdigest()[:16]
+    lock_path = f"/tmp/rules_apple_simulator_{os.getuid()}_{digest}.lock"
+    with open(lock_path, "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _slim_shutdown_simulator(simulator_id: str, slim: _SlimConfig) -> None:
+    """Slims a simulator that has never been booted, and boots it.
+
+    On the runtimes that support it simslim configures a shutdown simulator
+    before booting it, so the daemons are never started at all. This is much
+    cheaper than booting a stock simulator and stopping them afterwards.
+    Failures are ignored: `_ensure_slim` runs after the boot and reports them.
+    """
+    _run_simslim(slim.binary, ["on", simulator_id, *slim.profile_args()])
+
+
+def _ensure_slim(simulator_id: str, slim: _SlimConfig) -> None:
+    """Makes sure that a booted simulator is slim, slimming it if needed."""
+
+    def _fail(message: str) -> bool:
+        if slim.strict:
+            raise _SlimError(message)
+        print(
+            f"warning: {message}; continuing with the simulator as is",
+            file=sys.stderr,
+        )
+        return False
+
+    def _slim() -> bool:
+        profile_args = slim.profile_args()
+        # `verify` lists every daemon that drifted, which for a stock device is
+        # all of them, so don't forward that.
+        verify_args = ["verify", simulator_id, *profile_args]
+        if _run_simslim(slim.binary, verify_args, quiet=True) == 0:
+            print(f"Simulator {simulator_id} is slim", file=sys.stderr)
+            return True
+        # Either an existing device that was never slimmed (or erased), or a
+        # runtime that can't persist the disabled daemons across boots.
+        start = time.monotonic()
+        exit_code = _run_simslim(
+            slim.binary, ["on", simulator_id, "--no-reboot", *profile_args]
+        )
+        elapsed = time.monotonic() - start
+        if exit_code != 0:
+            return _fail(
+                f"'simslim on' exited with {exit_code} after {elapsed:.1f}s"
+            )
+        print(
+            f"Slimmed simulator {simulator_id} in {elapsed:.1f}s", file=sys.stderr
+        )
+        return True
+
+    if _slim() and slim.required_features:
+        # Not subject to `strict`: these are features the tests were declared
+        # to need, so running them without is only a slower way of failing.
+        requires = ",".join(slim.required_features)
+        doctor_args = ["doctor", simulator_id, "--requires", requires]
+        if _run_simslim(slim.binary, doctor_args) != 0:
+            raise _SlimError(
+                f"the slim simulator doesn't provide the required features "
+                f"({requires}); leave the categories they need enabled"
+            )
 
 
 def _create_and_boot_simulator(
@@ -151,6 +281,7 @@ def _create_and_boot_simulator(
     device_type: str,
     runtime_identifier: str,
     reuse_simulator: bool,
+    slim: Optional[_SlimConfig] = None,
 ) -> str:
     devices = json.loads(_simctl(["list", "devices", "-j"]))["devices"]
     existing_device = None
@@ -182,6 +313,8 @@ def _create_and_boot_simulator(
             ["create", device_name, device_type, runtime_identifier]
         ).strip()
         print(f"Created new simulator '{device_name}' ({simulator_id})", file=sys.stderr)
+        if slim:
+            _slim_shutdown_simulator(simulator_id, slim)
         _boot_simulator(simulator_id)
 
     return simulator_id.strip()
@@ -193,6 +326,12 @@ class Namespace(argparse.Namespace):
     device_type: Optional[str]
     simulator_name: Optional[str]
     reuse_simulator: bool
+    slim: Optional[bool]
+    simslim: Optional[str]
+    slim_profile: Optional[str]
+    slim_except: Optional[str]
+    slim_requires: Optional[str]
+    slim_strict: Optional[bool]
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -227,7 +366,74 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Toggle simulator reuse; default is True",
     )
+    parser.add_argument(
+        "--slim",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Disable the background daemons of the simulator that tests don't need with simslim; default is False",
+    )
+    parser.add_argument(
+        "--simslim",
+        required=False,
+        default=None,
+        help="The simslim binary to slim the simulator with; required by --slim",
+    )
+    parser.add_argument(
+        "--slim-profile",
+        required=False,
+        default=None,
+        help="A simslim profile file with the categories and daemons to leave enabled",
+    )
+    parser.add_argument(
+        "--slim-except",
+        required=False,
+        default=None,
+        help="Comma-separated simslim categories to leave enabled, ex: store,icloud",
+    )
+    parser.add_argument(
+        "--slim-requires",
+        required=False,
+        default=None,
+        help="Comma-separated `simslim doctor` features that must work in the slim simulator, ex: push,storekit",
+    )
+    parser.add_argument(
+        "--slim-strict",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Fail instead of using a stock simulator when it can't be slimmed; default is False",
+    )
     return parser
+
+
+def _split(value: Optional[str]) -> List[str]:
+    return sorted({item.strip() for item in (value or "").split(",") if item.strip()})
+
+
+def _slim_config(
+    parser: argparse.ArgumentParser, args: Namespace
+) -> Optional[_SlimConfig]:
+    if not args.slim:
+        return None
+
+    # Deliberately not looked up in the machine: which simslim is used, and
+    # with it what gets disabled, is decided by the build.
+    if not args.simslim:
+        parser.error("--slim requires the simslim binary to be passed with --simslim")
+    binary = os.path.abspath(args.simslim)
+    if not os.access(binary, os.X_OK):
+        parser.error(f"simslim binary '{binary}' is not an executable file")
+
+    except_categories = _split(args.slim_except)
+    if args.slim_profile and except_categories:
+        parser.error("A slim profile can't be combined with categories to leave enabled")
+
+    return _SlimConfig(
+        binary=binary,
+        profile=args.slim_profile,
+        except_categories=except_categories,
+        required_features=_split(args.slim_requires),
+        strict=bool(args.slim_strict),
+    )
 
 
 def _main() -> None:
@@ -247,16 +453,41 @@ def _main() -> None:
         os.getenv("SIMULATOR_REUSE_SIMULATOR", default = "1").lower() in ("1", "true")
     )
 
+    slim = _slim_config(parser, args)
+
     selected_runtime = _selected_simulator_runtime(os_version, sdk_version)
     device_name = args.name or _default_device_name(
-        device_type, selected_runtime.version
+        device_type, selected_runtime.version, slim
     )
 
     print("Selected simulator runtime", selected_runtime.identifier, file=sys.stderr)
 
-    simulator_id = _create_and_boot_simulator(
-        device_name, device_type, selected_runtime.identifier, reuse_simulator
-    )
+    if not slim:
+        simulator_id = _create_and_boot_simulator(
+            device_name, device_type, selected_runtime.identifier, reuse_simulator
+        )
+        print(simulator_id.strip())
+        return
+
+    # Simulators that aren't reused have a unique name, nothing to serialize.
+    lock = _device_lock(device_name) if reuse_simulator else contextlib.nullcontext()
+    simulator_id = None
+    try:
+        with lock:
+            simulator_id = _create_and_boot_simulator(
+                device_name,
+                device_type,
+                selected_runtime.identifier,
+                reuse_simulator,
+                slim,
+            )
+            _ensure_slim(simulator_id, slim)
+    except _SlimError as e:
+        if simulator_id and not reuse_simulator:
+            # The test runner only cleans up the simulators it is told about.
+            _simctl(["delete", simulator_id])
+        print(f"error: {e}", file=sys.stderr)
+        sys.exit(1)
 
     print(simulator_id.strip())
 

@@ -59,6 +59,16 @@ system_sdk.configure_sdks(
 )
 use_repo(system_sdk, "system_sdk")
 
+# Only fetched by the builds that use `slim_simulator_creator`.
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "simslim",
+    build_file_content = 'exports_files(["simslim"])',
+    sha256 = "3624ae9ed9fe22f9ad74f50ef29d37ed90f7e99eaf49b4c9e62c7b19ac0d72ad",
+    urls = ["https://github.com/MobAI-App/simslim/releases/download/v0.16.0/simslim-v0.16.0-macos-arm64.tar.gz"],
+)
+
 bazel_dep(name = "stardoc", version = "0.8.1", dev_dependency = True)
 
 provisioning_profile_repository = use_extension("//apple:apple.bzl", "provisioning_profile_repository_extension")

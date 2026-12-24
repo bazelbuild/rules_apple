@@ -56,6 +56,10 @@ load(
     "//apple/testing/default_runner:ios_xctestrun_runner.bzl",
     _ios_xctestrun_runner = "ios_xctestrun_runner",
 )
+load(
+    "//apple/testing/default_runner:slim_simulator_creator.bzl",
+    _slim_simulator_creator = "slim_simulator_creator",
+)
 
 # TODO(b/118104491): Remove these re-exports and move the rule definitions into this file.
 ios_application = _ios_application
@@ -71,6 +75,7 @@ ios_static_framework = _ios_static_framework
 
 ios_test_runner = _ios_test_runner
 ios_xctestrun_runner = _ios_xctestrun_runner
+slim_simulator_creator = _slim_simulator_creator
 
 _DEFAULT_TEST_RUNNER = Label("//apple/testing/default_runner:ios_default_runner")
 

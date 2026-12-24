@@ -156,6 +156,7 @@ bzl_library(
         "//apple/internal/testing:ios_rules",
         "//apple/testing/default_runner:ios_test_runner",
         "//apple/testing/default_runner:ios_xctestrun_runner",
+        "//apple/testing/default_runner:slim_simulator_creator",
         "@rules_cc//cc:find_cc_toolchain",
         "@rules_cc//cc/common:cc_common",
         "@rules_cc//cc/common:cc_info",

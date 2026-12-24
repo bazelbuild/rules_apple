@@ -725,6 +725,52 @@ in Xcode.
 | <a id="ios_xctestrun_runner-xcodebuild_args"></a>xcodebuild_args |  Arguments to pass to `xcodebuild` when running the test bundle. This means it will always use `xcodebuild test-without-building` to run the test bundle.   | List of strings | optional |  `[]`  |
 
 
+<a id="slim_simulator_creator"></a>
+
+## slim_simulator_creator
+
+<pre>
+load("@rules_apple//apple:ios.bzl", "slim_simulator_creator")
+
+slim_simulator_creator(<a href="#slim_simulator_creator-name">name</a>, <a href="#slim_simulator_creator-except_categories">except_categories</a>, <a href="#slim_simulator_creator-profile">profile</a>, <a href="#slim_simulator_creator-required_features">required_features</a>, <a href="#slim_simulator_creator-simslim">simslim</a>, <a href="#slim_simulator_creator-strict">strict</a>)
+</pre>
+
+Creates the simulator that tests run on like the default `create_simulator_action` of the iOS test runners does, and then disables the background daemons of the simulator that tests usually don't need (Siri, Spotlight, iCloud sync, widgets, ...) with [simslim](https://github.com/MobAI-App/simslim). This substantially reduces the memory used by each booted simulator, and with it the number of simulators that fit in a machine.
+
+Use it as the `create_simulator_action` of `ios_xctestrun_runner` or `ios_test_runner`:
+
+```starlark
+slim_simulator_creator(
+    name = "slim_simulator_creator",
+    except_categories = ["store"],
+    required_features = ["push"],
+)
+
+ios_xctestrun_runner(
+    name = "slim_runner",
+    create_simulator_action = ":slim_simulator_creator",
+)
+```
+
+Slimming is stored in the simulator, so slim simulators are created with a different name than stock ones (`BAZEL_TEST_SLIM...` instead of `BAZEL_TEST_...`), which also depends on `except_categories` and `profile`. With `reuse_simulator` a slim simulator is therefore never shared with tests that expect a stock one, and it is only slimmed the first time it is used. A new simulator is slimmed before its first boot, which takes about as long as booting a stock one.
+
+`simslim` has timeouts that may need to be raised in slow machines, which can be done with `--test_env=SIMSLIM_BOOT_TIMEOUT=15m` and `--test_env=SIMSLIM_SPAWN_TIMEOUT=5m`.
+
+Simulators that are no longer used, like the stock ones after switching to slim ones, can be listed and deleted with `bazel run @rules_apple//apple/testing/default_runner:simulator_pruner`.
+
+**ATTRIBUTES**
+
+
+| Name  | Description | Type | Mandatory | Default |
+| :------------- | :------------- | :------------- | :------------- | :------------- |
+| <a id="slim_simulator_creator-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
+| <a id="slim_simulator_creator-except_categories"></a>except_categories |  The `simslim` categories to leave enabled, for tests that depend on them. E.g. `["store", "icloud"]` for tests that use push notifications, StoreKit or the keychain. `simslim profiles` lists the categories and what they disable. Can't be combined with `profile`.   | List of strings | optional |  `[]`  |
+| <a id="slim_simulator_creator-profile"></a>profile |  A [`simslim` profile file](https://github.com/MobAI-App/simslim#profile-files) with the categories and the individual daemons to leave enabled. Can't be combined with `except_categories`.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
+| <a id="slim_simulator_creator-required_features"></a>required_features |  The features that the tests need, as known by `simslim doctor --list`. E.g. `["push", "storekit"]`. If any of them doesn't work in the slim simulator the tests fail before they run, with the list of disabled daemons that broke it.   | List of strings | optional |  `[]`  |
+| <a id="slim_simulator_creator-simslim"></a>simslim |  The `simslim` binary to use. The default is a release pinned by these rules, that is only fetched if a `slim_simulator_creator` is used and that only runs in Apple silicon Macs; set it to use another version or one built from source. The `simslim` installed on the machine running the tests, if any, is never used.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `"@simslim"`  |
+| <a id="slim_simulator_creator-strict"></a>strict |  Whether to fail the tests if the simulator can't be slimmed, e.g. because `simslim` doesn't support the simulator runtime. If disabled a warning is printed and the tests run on the simulator as is, which then uses as much memory as a stock one.   | Boolean | optional |  `True`  |
+
+
 <a id="ios_ui_test"></a>
 
 ## ios_ui_test

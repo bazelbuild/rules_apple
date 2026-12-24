@@ -38,6 +38,10 @@ load(
     "@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl",
     "ios_xctestrun_runner"
 )
+load(
+    "@rules_apple//apple/testing/default_runner:slim_simulator_creator.bzl",
+    "slim_simulator_creator"
+)
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 
@@ -119,6 +123,83 @@ ios_xctestrun_runner(
     device_type = "iPhone Xs",
     test_environment = {"RUNNER_ENV_KEY1": "RUNNER_ENV_VALUE1"},
 )
+
+# Stand-ins for simslim, so that the tests don't depend on it being installed:
+# they only log how they are called.
+genrule(
+  name = "fake_simslim_gen",
+  executable = True,
+  outs = ["fake_simslim.bash"],
+  cmd = """
+echo '#!/bin/bash' > \$@
+echo 'echo "FAKE-SIMSLIM: \$\$*" >&2' >> \$@
+""",
+)
+
+sh_binary(
+  name = "fake_simslim",
+  srcs = [":fake_simslim_gen"],
+)
+
+genrule(
+  name = "failing_simslim_gen",
+  executable = True,
+  outs = ["failing_simslim.bash"],
+  cmd = """
+echo '#!/bin/bash' > \$@
+echo 'echo "FAKE-SIMSLIM: \$\$*" >&2; exit 1' >> \$@
+""",
+)
+
+sh_binary(
+  name = "failing_simslim",
+  srcs = [":failing_simslim_gen"],
+)
+
+slim_simulator_creator(
+    name = "slim_simulator_creator",
+    except_categories = ["store"],
+    required_features = ["push"],
+    simslim = ":fake_simslim",
+)
+
+slim_simulator_creator(
+    name = "slim_simulator_creator_with_profile",
+    profile = "slim_profile.json",
+    simslim = ":fake_simslim",
+)
+
+slim_simulator_creator(
+    name = "failing_slim_simulator_creator",
+    simslim = ":failing_simslim",
+)
+
+slim_simulator_creator(
+    name = "not_strict_slim_simulator_creator",
+    simslim = ":failing_simslim",
+    strict = False,
+)
+
+# Simulator reuse is disabled so that the simulators, that aren't actually
+# slim, don't stay around.
+[
+    ios_xctestrun_runner(
+        name = "ios_x86_64_sim_runner_with_" + creator,
+        create_simulator_action = ":" + creator,
+        device_type = "iPhone Xs",
+        reuse_simulator = False,
+    )
+    for creator in [
+        "slim_simulator_creator",
+        "slim_simulator_creator_with_profile",
+        "failing_slim_simulator_creator",
+        "not_strict_slim_simulator_creator",
+    ]
+]
+EOF
+
+  cat > ios/slim_profile.json <<EOF
+{"name": "test", "except": ["search"]}
 EOF
 }
 
@@ -357,6 +438,23 @@ ios_unit_test(
     env = test_env,
     runner = ":ios_x86_64_sim_runner",
 )
+
+[
+    ios_unit_test(
+        name = "PassingWith" + name,
+        infoplists = ["PassUnitTest-Info.plist"],
+        deps = [":pass_unit_test_lib"],
+        minimum_os_version = "${MIN_OS_IOS}",
+        env = test_env,
+        runner = ":ios_x86_64_sim_runner_with_" + creator,
+    )
+    for name, creator in {
+        "SlimSimulator": "slim_simulator_creator",
+        "SlimSimulatorProfile": "slim_simulator_creator_with_profile",
+        "FailingSlimSimulator": "failing_slim_simulator_creator",
+        "NotStrictSlimSimulator": "not_strict_slim_simulator_creator",
+    }.items()
+]
 
 ios_unit_test(
     name = "PassingWithHostSimReuseDisabled",
@@ -860,6 +958,48 @@ function test_ios_unit_test_with_host_sim_reuse_disabled_pass() {
   expect_log "Test Suite 'PassingUnitTest' passed"
   expect_log "Test Suite 'PassingWithHostSimReuseDisabled.xctest' passed"
   expect_log "Executed 4 tests, with 0 failures"
+}
+
+function test_ios_unit_test_slim_simulator_pass() {
+  create_sim_runners
+  create_ios_unit_tests
+  do_ios_test //ios:PassingWithSlimSimulator || fail "should pass"
+
+  expect_log "Created new simulator 'BAZEL_TEST_SLIM+store_iPhone Xs_"
+  # Slimmed before the first boot, and checked after it.
+  expect_log "FAKE-SIMSLIM: on [0-9A-F-]* --except store"
+  expect_log "FAKE-SIMSLIM: verify [0-9A-F-]* --except store"
+  expect_log "FAKE-SIMSLIM: doctor [0-9A-F-]* --requires push"
+  expect_log "Test Suite 'PassingWithSlimSimulator.xctest' passed"
+  expect_log "Executed 4 tests, with 0 failures"
+}
+
+function test_ios_unit_test_slim_simulator_profile_pass() {
+  create_sim_runners
+  create_ios_unit_tests
+  do_ios_test //ios:PassingWithSlimSimulatorProfile || fail "should pass"
+
+  expect_log "Created new simulator 'BAZEL_TEST_SLIM-[0-9a-f]*_iPhone Xs_"
+  expect_log "FAKE-SIMSLIM: verify [0-9A-F-]* --profile ios/slim_profile.json"
+  expect_log "Test Suite 'PassingWithSlimSimulatorProfile.xctest' passed"
+}
+
+function test_ios_unit_test_slim_simulator_strict_fail() {
+  create_sim_runners
+  create_ios_unit_tests
+  ! do_ios_test //ios:PassingWithFailingSlimSimulator || fail "should fail"
+
+  expect_log "error: 'simslim on' exited with 1"
+  expect_not_log "Test Suite 'PassingWithFailingSlimSimulator.xctest'"
+}
+
+function test_ios_unit_test_slim_simulator_not_strict_pass() {
+  create_sim_runners
+  create_ios_unit_tests
+  do_ios_test //ios:PassingWithNotStrictSlimSimulator || fail "should pass"
+
+  expect_log "warning: 'simslim on' exited with 1"
+  expect_log "Test Suite 'PassingWithNotStrictSlimSimulator.xctest' passed"
 }
 
 function test_ios_unit_test_with_hooks_pass() {
