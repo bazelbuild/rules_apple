@@ -73,6 +73,22 @@ fi
 
 runner_flags+=("--test_bundle_path=${TEST_BUNDLE_PATH}")
 
+# An x86_64-only test bundle can't be launched in a simulator on an Apple
+# silicon host, and the resulting simctl error doesn't mention the
+# architecture (for example, `LaunchdSimError` code 111, "Invalid or missing
+# Program/ProgramArguments"). Detect this up front and explain the fix.
+# `hw.optional.arm64` reports the hardware even when this script runs under
+# Rosetta.
+test_bundle_binary="${TEST_BUNDLE_PATH}/$(basename_without_extension "$TEST_BUNDLE_PATH")"
+if [[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" == 1 && -f "$test_bundle_binary" ]]; then
+  test_bundle_archs="$(lipo -archs "$test_bundle_binary" 2>/dev/null || true)"
+  if [[ -n "$test_bundle_archs" && " $test_bundle_archs " != *" arm64 "* ]]; then
+    echo "error: the test bundle is built for '$test_bundle_archs', but this host is arm64 (Apple silicon)." >&2
+    echo "error: build the test for the arm64 simulator, for example with '--ios_multi_cpus=sim_arm64'." >&2
+    exit 1
+  fi
+fi
+
 TEST_HOST_PATH="%(test_host_path)s"
 
 if [[ -n "$TEST_HOST_PATH" ]]; then
