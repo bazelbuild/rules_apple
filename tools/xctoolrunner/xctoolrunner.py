@@ -190,6 +190,8 @@ def actool_filtering(tool_exit_status, raw_stdout, raw_stderr):
           r"\[\]\[ipad\]\[76x76\]\[\]\[\]\[1x\](?:\[\])+: notice: 76x76@1x "
           r"app icons only apply to iPad apps targeting releases of iOS prior "
           r"to 10\.0\.",
+          # Other icon slots of iOS releases before the deployment target.
+          r": notice: .+ only apply to \w+ apps targeting releases of iOS prior to ",
       ]
   ]
 
