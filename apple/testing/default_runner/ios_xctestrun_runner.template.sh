@@ -8,6 +8,24 @@ if [[ -n "${TEST_PREMATURE_EXIT_FILE:-}" ]]; then
   touch "$TEST_PREMATURE_EXIT_FILE"
 fi
 
+# Advertise support for Bazel's test sharding contract: when the test target
+# uses `shard_count`, Bazel requires the runner to create this file or the
+# shard is treated as failed.
+if [[ -n "${TEST_SHARD_STATUS_FILE:-}" ]]; then
+  touch "$TEST_SHARD_STATUS_FILE"
+fi
+
+# Bazel sets these when the test target uses `shard_count`. Defaults keep the
+# non-sharded behavior.
+shard_index=0
+shard_total=1
+if [[ -n "${TEST_SHARD_INDEX:-}" ]]; then
+  shard_index="${TEST_SHARD_INDEX}"
+fi
+if [[ -n "${TEST_TOTAL_SHARDS:-}" ]]; then
+  shard_total="${TEST_TOTAL_SHARDS}"
+fi
+
 if [[ -n "${DEBUG_XCTESTRUNNER:-}" ]]; then
   set -x
 fi
@@ -476,6 +494,8 @@ function testing_identifiers_dict_body() {
 TEST_FILTER="%(test_filter)s"
 xctestrun_skip_test_section=""
 xctestrun_only_test_section=""
+SKIP_TESTS_ARRAY=()
+ONLY_TESTS_ARRAY=()
 
 # Use the 'TESTBRIDGE_TEST_ONLY' environment variable set by Bazel's
 # '--test_filter' flag to set the xctestrun's skip/only parameters.
@@ -491,8 +511,6 @@ if [[ -n "${TESTBRIDGE_TEST_ONLY:-}" || -n "${TEST_FILTER:-}" ]]; then
     ALL_TESTS="$TEST_FILTER"
   fi
 
-  SKIP_TESTS_ARRAY=()
-  ONLY_TESTS_ARRAY=()
   saved_IFS=$IFS
   IFS=","; for TEST in $ALL_TESTS; do
     if [[ $TEST == -* ]]; then
@@ -502,6 +520,15 @@ if [[ -n "${TESTBRIDGE_TEST_ONLY:-}" || -n "${TEST_FILTER:-}" ]]; then
     fi
   done
   IFS=$saved_IFS
+fi
+
+# Sets the xctestrun skip/only test sections from the SKIP_TESTS_ARRAY and
+# ONLY_TESTS_ARRAY arrays.
+function build_test_filter_sections() {
+  # Reset the sections so re-running this function (e.g. when selecting the
+  # tests assigned to a shard) doesn't reuse the previous call's filters.
+  xctestrun_skip_test_section=""
+  xctestrun_only_test_section=""
 
   # Starting with Xcode 26.4, Swift Testing tests are only filtered when using the
   # newer `[Skip|Only]TestingIdentifiers` dicts. Emit both the newer format and
@@ -516,7 +543,11 @@ if [[ -n "${TESTBRIDGE_TEST_ONLY:-}" || -n "${TEST_FILTER:-}" ]]; then
     xctestrun_only_test_section="    <key>OnlyTestIdentifiers</key>\n    <array>\n$(printf '      <string>%s</string>\\n' "${ONLY_TESTS_ARRAY[@]}")    </array>"
     xctestrun_only_test_section="$xctestrun_only_test_section\n    <key>OnlyTestingIdentifiers</key>\n    <dict>\n$(testing_identifiers_dict_body "${ONLY_TESTS_ARRAY[@]}")    </dict>"
   fi
-fi
+}
+
+# Apply the user-provided filter (--test_filter / TESTBRIDGE_TEST_ONLY), if
+# any, to the xctestrun skip/only test sections.
+build_test_filter_sections
 
 readonly profraw="$test_tmp_dir/coverage.profraw"
 
@@ -526,6 +557,10 @@ else
   reuse_simulator=
 fi
 
+# Capture the runner PID for the create and cleanup hooks outside their calls.
+# In Bash 4+, BASHPID can differ between the runner and a subshell.
+runner_pid="${BASHPID:-$$}"
+
 simulator_id="unused"
 if [[ "$build_for_device" == false ]]; then
   if [[ -z "%(device_type)s" ]]; then
@@ -533,7 +568,7 @@ if [[ "$build_for_device" == false ]]; then
     exit 1
   fi
 
-  simulator_id="$(SIMULATOR_DEVICE_TYPE="%(device_type)s" SIMULATOR_OS_VERSION="%(os_version)s" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" SIMULATOR_SDK_VERSION="%(sdk_version)s" XCTESTRUN_RUNNER_PID="${BASHPID:-$$}" "%(create_simulator_action_binary)s")"
+  simulator_id="$(SIMULATOR_DEVICE_TYPE="%(device_type)s" SIMULATOR_OS_VERSION="%(os_version)s" SIMULATOR_REUSE_SIMULATOR="${reuse_simulator:-}" SIMULATOR_SDK_VERSION="%(sdk_version)s" XCTESTRUN_RUNNER_PID="$runner_pid" "%(create_simulator_action_binary)s")"
 fi
 simulator_to_clean_up="$simulator_id"
 
@@ -574,6 +609,15 @@ if [[ -n "$xctestrun_skip_test_section" || -n "$xctestrun_only_test_section" ]];
   echo "note: Using 'xcodebuild' because test filter was provided"
   should_use_xcodebuild=true
 fi
+# A shard's share of the tests is applied through the xctestrun's filter
+# sections: 'xctest' takes test selections only as '-XCTest' args, which are
+# subject to OS argument-length limits a shard's test list can easily exceed.
+# '--test_filter' already routes through those sections, forcing the
+# 'xcodebuild' backend, and sharding follows the same route.
+if (( shard_total > 1 )); then
+  echo "note: Using 'xcodebuild' because test sharding was requested"
+  should_use_xcodebuild=true
+fi
 if (( ${#custom_xcodebuild_args[@]} )); then
   echo "note: Using 'xcodebuild' because '--xcodebuild_args' was provided"
   should_use_xcodebuild=true
@@ -600,45 +644,103 @@ if [[ "$should_use_xcodebuild" == true ]]; then
     exit 1
   fi
 
-  # Set xctest attachment liftime
-  xctestrun_attachment_lifetime_section+="    <key>SystemAttachmentLifetime</key>\n"
-  xctestrun_attachment_lifetime_section+="    <string>$attachment_lifetime</string>\n"
-  xctestrun_attachment_lifetime_section+="    <key>UserAttachmentLifetime</key>\n"
-  xctestrun_attachment_lifetime_section+="    <string>$attachment_lifetime</string>"
+  function write_xctestrun_file() {
+    # Reset the section so re-running this function (e.g. when selecting the
+    # tests assigned to a shard) doesn't duplicate it.
+    xctestrun_attachment_lifetime_section=""
 
-  # Set the preferred screen capture format (Xcode 15+). Left empty when the
-  # attribute is unset so we don't override Xcode's platform default.
-  xctestrun_screen_capture_format_section=""
-  if [[ -n "$screen_capture_format" ]]; then
-    xctestrun_screen_capture_format_section+="    <key>PreferredScreenCaptureFormat</key>\n"
-    xctestrun_screen_capture_format_section+="    <string>$screen_capture_format</string>"
+    # Set xctest attachment lifetime.
+    xctestrun_attachment_lifetime_section+="    <key>SystemAttachmentLifetime</key>\n"
+    xctestrun_attachment_lifetime_section+="    <string>$attachment_lifetime</string>\n"
+    xctestrun_attachment_lifetime_section+="    <key>UserAttachmentLifetime</key>\n"
+    xctestrun_attachment_lifetime_section+="    <string>$attachment_lifetime</string>"
+
+    # Set the preferred screen capture format (Xcode 15+). Left empty when the
+    # attribute is unset so we don't override Xcode's platform default.
+    xctestrun_screen_capture_format_section=""
+    if [[ -n "$screen_capture_format" ]]; then
+      xctestrun_screen_capture_format_section+="    <key>PreferredScreenCaptureFormat</key>\n"
+      xctestrun_screen_capture_format_section+="    <string>$screen_capture_format</string>"
+    fi
+
+    xctestrun_file="$test_tmp_dir/tests.xctestrun"
+    /usr/bin/sed \
+      -e "s${sed_delim}BAZEL_INSERT_LIBRARIES${sed_delim}$xctestrun_libraries${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_TEST_BUNDLE_PATH${sed_delim}$xcrun_test_bundle_path${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_TEST_ENVIRONMENT${sed_delim}$xctestrun_env${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_TEST_HOST_BASED${sed_delim}$xctestrun_test_host_based${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_TEST_HOST_PATH${sed_delim}$xctestrun_test_host_path${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_TEST_HOST_BUNDLE_IDENTIFIER${sed_delim}$xcrun_test_host_bundle_identifier${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_TEST_PRODUCT_MODULE_NAME${sed_delim}${test_bundle_name//-/_}${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_IS_XCTRUNNER_HOSTED_BUNDLE${sed_delim}$xcrun_is_xctrunner_hosted_bundle${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_IS_UI_TEST_BUNDLE${sed_delim}$xcrun_is_ui_test_bundle${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_TARGET_APP_PATH${sed_delim}$xcrun_target_app_path${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_TEST_ORDER_STRING${sed_delim}%(test_order)s${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_DYLD_LIBRARY_PATH${sed_delim}__PLATFORMS__/$test_execution_platform/Developer/usr/lib${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_COVERAGE_OUTPUT_DIR${sed_delim}$test_tmp_dir${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_COMMAND_LINE_ARGS_SECTION${sed_delim}$xctestrun_cmd_line_args_section${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_ATTACHMENT_LIFETIME_SECTION${sed_delim}$xctestrun_attachment_lifetime_section${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_SCREEN_CAPTURE_FORMAT_SECTION${sed_delim}$xctestrun_screen_capture_format_section${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_SKIP_TEST_SECTION${sed_delim}$xctestrun_skip_test_section${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_ONLY_TEST_SECTION${sed_delim}$xctestrun_only_test_section${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_ARCHITECTURE${sed_delim}$architecture${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_TEST_BUNDLE_NAME${sed_delim}$test_bundle_name.xctest${sed_delim}g" \
+      -e "s${sed_delim}BAZEL_PRODUCT_PATH${sed_delim}$xcrun_test_bundle_path${sed_delim}g" \
+      "%(xctestrun_template)s" \
+      > "$xctestrun_file"
+  }
+
+  # Write the xctestrun file from the current skip/only test sections.
+  write_xctestrun_file
+
+  if (( shard_total > 1 )); then
+    # Enumerate the runnable tests and select this shard's share of them. The
+    # enumeration drops the tests the xctestrun's filter sections exclude
+    # (i.e. the user-provided test filter), so only the selected tests are
+    # sharded.
+    shard_enumeration_file="$test_tmp_dir/test_enumeration.txt"
+    echo "note: Enumerating tests to select those assigned to shard $((shard_index + 1)) of $shard_total"
+    shard_destination="id=$simulator_id"
+    if [[ "$build_for_device" == true ]]; then
+      shard_destination="platform=iOS,id=$device_id"
+    fi
+    "%(test_enumerator_tool)s" \
+      --xctestrun "$xctestrun_file" \
+      --destination "$shard_destination" \
+      --output "$shard_enumeration_file" \
+      --shard-index="$shard_index" \
+      --shard-total="$shard_total"
+
+    # Read the enumerator's line-per-identifier output back into the array the
+    # test filter sections are built from, skipping blank lines.
+    ONLY_TESTS_ARRAY=()
+    while IFS= read -r shard_test_identifier; do
+      if [[ -n "$shard_test_identifier" ]]; then
+        ONLY_TESTS_ARRAY+=("$shard_test_identifier")
+      fi
+    done < "$shard_enumeration_file"
+
+    if (( ${#ONLY_TESTS_ARRAY[@]} == 0 )); then
+      echo "note: No tests were assigned to this shard; skipping"
+      # Run the post action, clean up the
+      # simulator, and exit successfully so the sharded target passes.
+      shard_post_action_exit_code=0
+      TEST_EXIT_CODE=0 TEST_LOG_FILE="$testlog" SIMULATOR_UDID="$simulator_id" "%(post_action_binary)s" || shard_post_action_exit_code=$?
+      clean_up_simulator
+      if [[ -f "${TEST_PREMATURE_EXIT_FILE:-}" ]]; then
+        rm -f "$TEST_PREMATURE_EXIT_FILE"
+      fi
+      if [[ "%(post_action_determines_exit_code)s" == true && "$shard_post_action_exit_code" -ne 0 ]]; then
+        exit "$shard_post_action_exit_code"
+      fi
+      exit 0
+    fi
+
+    # Rewrite the skip/only test sections with the tests assigned to this
+    # shard, then regenerate the xctestrun file so only those tests run.
+    build_test_filter_sections
+    write_xctestrun_file
   fi
-
-  readonly xctestrun_file="$test_tmp_dir/tests.xctestrun"
-  /usr/bin/sed \
-    -e "s${sed_delim}BAZEL_INSERT_LIBRARIES${sed_delim}$xctestrun_libraries${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_TEST_BUNDLE_PATH${sed_delim}$xcrun_test_bundle_path${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_TEST_ENVIRONMENT${sed_delim}$xctestrun_env${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_TEST_HOST_BASED${sed_delim}$xctestrun_test_host_based${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_TEST_HOST_PATH${sed_delim}$xctestrun_test_host_path${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_TEST_HOST_BUNDLE_IDENTIFIER${sed_delim}$xcrun_test_host_bundle_identifier${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_TEST_PRODUCT_MODULE_NAME${sed_delim}${test_bundle_name//-/_}${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_IS_XCTRUNNER_HOSTED_BUNDLE${sed_delim}$xcrun_is_xctrunner_hosted_bundle${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_IS_UI_TEST_BUNDLE${sed_delim}$xcrun_is_ui_test_bundle${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_TARGET_APP_PATH${sed_delim}$xcrun_target_app_path${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_TEST_ORDER_STRING${sed_delim}%(test_order)s${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_DYLD_LIBRARY_PATH${sed_delim}__PLATFORMS__/$test_execution_platform/Developer/usr/lib${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_COVERAGE_OUTPUT_DIR${sed_delim}$test_tmp_dir${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_COMMAND_LINE_ARGS_SECTION${sed_delim}$xctestrun_cmd_line_args_section${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_ATTACHMENT_LIFETIME_SECTION${sed_delim}$xctestrun_attachment_lifetime_section${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_SCREEN_CAPTURE_FORMAT_SECTION${sed_delim}$xctestrun_screen_capture_format_section${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_SKIP_TEST_SECTION${sed_delim}$xctestrun_skip_test_section${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_ONLY_TEST_SECTION${sed_delim}$xctestrun_only_test_section${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_ARCHITECTURE${sed_delim}$architecture${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_TEST_BUNDLE_NAME${sed_delim}$test_bundle_name.xctest${sed_delim}g" \
-    -e "s${sed_delim}BAZEL_PRODUCT_PATH${sed_delim}$xcrun_test_bundle_path${sed_delim}g" \
-    "%(xctestrun_template)s" \
-    > "$xctestrun_file"
 
   if [[ -n "${DEBUG_XCTESTRUNNER:-}" ]]; then
     echo

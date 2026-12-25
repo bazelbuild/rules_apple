@@ -38,6 +38,7 @@ def _get_template_substitutions(
         reuse_simulator,
         screen_capture_format,
         sdk_version,
+        test_enumerator_tool,
         xcodebuild_args,
         xctestrun_template,
         xctrunner_entitlements_template):
@@ -57,6 +58,7 @@ def _get_template_substitutions(
         "reuse_simulator": reuse_simulator,
         "screen_capture_format": screen_capture_format,
         "sdk_version": sdk_version,
+        "test_enumerator_tool": test_enumerator_tool,
         # "ordered" isn't a special string, but anything besides "random" for this field runs in order
         "test_order": "random" if random else "ordered",
         "xcodebuild_args": xcodebuild_args,
@@ -106,6 +108,7 @@ def _ios_xctestrun_runner_impl(ctx):
     ])
     runfiles = runfiles.merge(create_simulator_action[DefaultInfo].default_runfiles)
     runfiles = runfiles.merge(clean_up_simulator_action[DefaultInfo].default_runfiles)
+    runfiles = runfiles.merge(ctx.attr._test_enumerator_tool[DefaultInfo].default_runfiles)
 
     default_action_binary = "/usr/bin/true"
 
@@ -142,6 +145,7 @@ def _ios_xctestrun_runner_impl(ctx):
             reuse_simulator = "true" if ctx.attr.reuse_simulator else "false",
             screen_capture_format = ctx.attr.screen_capture_format,
             sdk_version = sdk_version,
+            test_enumerator_tool = ctx.attr._test_enumerator_tool[DefaultInfo].files_to_run.executable.short_path,
             xcodebuild_args = " ".join(ctx.attr.xcodebuild_args) if ctx.attr.xcodebuild_args else "",
             xctestrun_template = ctx.file._xctestrun_template.short_path,
             xctrunner_entitlements_template = ctx.file._xctrunner_entitlements_template.short_path,
@@ -314,6 +318,11 @@ into the XCTest invocation.
 Arguments to pass to `xcodebuild` when running the test bundle. This means it
 will always use `xcodebuild test-without-building` to run the test bundle.
 """,
+        ),
+        "_test_enumerator_tool": attr.label(
+            cfg = config.exec(exec_group = APPLE_MAC_EXEC_GROUP),
+            default = Label("//apple/testing/default_runner:test_enumerator"),
+            executable = True,
         ),
         "_test_template": attr.label(
             default = Label(
